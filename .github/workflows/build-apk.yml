@@ -1,0 +1,65 @@
+name: Build IPO Pulse APK
+
+on:
+  push:
+    branches: [main, master, ipo-pulse]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The signing key is never stored in the repo. It is created on the first
+      # build and kept in the Actions cache so later builds install as updates.
+      - name: Restore signing key
+        id: keycache
+        uses: actions/cache@v4
+        with:
+          path: app/ipopulse-release.jks
+          key: ipopulse-signing-key-v1
+
+      - name: Create signing key (first build only)
+        if: steps.keycache.outputs.cache-hit != 'true'
+        run: |
+          keytool -genkeypair -keystore app/ipopulse-release.jks -alias ipopulse \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass ipopulse123 -keypass ipopulse123 \
+            -dname "CN=IPO Pulse, O=Personal, C=IN"
+
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/IPO-Pulse-1.0.${{ github.run_number }}.apk"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IPO-Pulse-apk
+          path: out/*.apk
+
+      - name: Publish as a Release (easy download on your phone)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: IPO Pulse 1.0.${{ github.run_number }}
+          files: out/*.apk
+          make_latest: true
