@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.ipopulse.app.data.AutoAllotment
 import com.ipopulse.app.data.Fmt
 import com.ipopulse.app.data.Insights
+import com.ipopulse.app.data.Money
 import com.ipopulse.app.data.Level
 import com.ipopulse.app.data.Tone
 import com.ipopulse.app.data.Verdict
@@ -366,12 +367,33 @@ private fun MomentCard(v: IpoView) {
         if (v.phase == Phase.LISTED && gain != null) {
             Text("Listing gain", style = MaterialTheme.typography.labelMedium, color = Palette.muted())
             Text(Fmt.pct(gain), style = MaterialTheme.typography.displaySmall.merge(Figures), color = gmpColor(gain))
-            Text(
-                "Issue price ${v.priceLabel}, listed at ${Fmt.rupee(v.ipo.listingPrice)}" +
-                    (v.ipo.cmp?.let { ", now ${Fmt.rupee(it)}" } ?: ""),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Palette.secondary(),
-            )
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Fact("Issue price", v.priceLabel, Modifier.weight(1f))
+                Fact(
+                    "Listing price",
+                    v.ipo.listingPrice?.let { "${Fmt.rupee(it)}  ${Fmt.pct(Money.changePct(it, v.priceHigh))}" } ?: "—",
+                    Modifier.weight(1f),
+                    valueColor = gmpColor(Money.changePct(v.ipo.listingPrice, v.priceHigh)),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Fact(
+                    "Current price",
+                    v.ipo.cmp?.let { "${Fmt.rupee(it)}  ${Fmt.pct(Money.changePct(it, v.priceHigh))}" } ?: "Not available",
+                    Modifier.weight(1f),
+                    valueColor = gmpColor(Money.changePct(v.ipo.cmp, v.priceHigh)),
+                )
+                val lots = Money.retailLots(v)
+                val p = Money.currentProfit(v) ?: Money.listingProfit(v)
+                Fact(
+                    if (Money.currentProfit(v) != null) "Profit now, $lots lot${if (lots > 1) "s" else ""}" else "Profit at listing, $lots lot${if (lots > 1) "s" else ""}",
+                    p?.let { Fmt.signedRupee(it) } ?: "—",
+                    Modifier.weight(1f),
+                    valueColor = gmpColor(p),
+                )
+            }
         } else {
             Text("Grey market premium", style = MaterialTheme.typography.labelMedium, color = Palette.muted())
             Row(verticalAlignment = Alignment.Bottom) {
@@ -392,6 +414,24 @@ private fun MomentCard(v: IpoView) {
                 else -> ""
             }
             if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodyMedium, color = Palette.secondary())
+            val retail = Money.retailProfit(v)
+            if (retail != null) {
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    val rl = Money.retailLots(v)
+                    Fact(
+                        "Expected profit, retail ($rl lot${if (rl > 1) "s" else ""})",
+                        Fmt.signedRupee(retail),
+                        Modifier.weight(1f),
+                        valueColor = gmpColor(retail),
+                    )
+                    val sh = Money.shniProfit(v)
+                    val sl = Money.shniLots(v)
+                    if (sh != null && sl != null) {
+                        Fact("Expected profit, sHNI ($sl lots)", Fmt.signedRupee(sh), Modifier.weight(1f), valueColor = gmpColor(sh))
+                    }
+                }
+            }
         }
         val pts = v.detail?.gmpHistory.orEmpty()
         if (pts.size >= 2) {

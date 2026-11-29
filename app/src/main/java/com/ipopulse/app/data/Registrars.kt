@@ -15,7 +15,7 @@ object Registrars {
     val all = listOf(
         Registrar(
             "kfin", "KFin Technologies",
-            listOf("https://ipostatus.kfintech.com/", "https://kosmic.kfintech.com/ipostatus/"),
+            listOf("https://ipostatus.kfintech.com/"),
             listOf("kfin", "karvy"),
         ),
         Registrar(

@@ -26,11 +26,21 @@ PY
   fi
 }
 
-shot() { sleep "${2:-3}"; dismiss; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
+# If the app has left the foreground (and we didn't mean it to), bring it back.
+ALLOW_OTHER=0
+ensure_app() {
+  [ "$ALLOW_OTHER" = "1" ] && return
+  if ! adb shell dumpsys window | grep -E "mCurrentFocus" | grep -q "$PKG"; then
+    echo "app not in front, relaunching"; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3
+  fi
+}
+
+shot() { sleep "${2:-3}"; dismiss; ensure_app; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
 
 # Tap the centre of the first on-screen element whose text/description matches.
 tap_text() {
   dismiss
+  ensure_app
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
   python3 - "$1" "${2:-0}" <<'PY'
@@ -66,8 +76,8 @@ shot 02-home 45
 # Filters and search
 tap_text "SME"; shot 03-filter-sme
 tap_text "All"; sleep 1
-tap_text "Company name"; sleep 1; adb shell input text "crystal"; shot 04-search 3
-adb shell input keyevent KEYCODE_BACK; tap_text "Clear search"; sleep 1
+tap_text "Search IPOs"; sleep 1; adb shell input text "crystal"; shot 04-search 3
+adb shell input keyevent 111; tap_text "Clear search"; sleep 1
 
 # Upcoming IPO page
 tap_text "Upcoming"; shot 05-upcoming
@@ -117,17 +127,17 @@ tap_text "Whose card (e.g. Me, Mom)"; adb shell input text "Mom"
 tap_text "PAN number"; adb shell input text "ABC12"
 tap_text "Save PAN"; shot 23-pan-invalid 2
 tap_text "Cancel"; sleep 1
-tap_text "Back up to Google Drive"; shot 24-drive-picker 6
-adb shell input keyevent KEYCODE_BACK; sleep 3
+ALLOW_OTHER=1; tap_text "Back up to Google Drive"; sleep 6; adb exec-out screencap -p > "$OUT/24-drive-picker.png"
+adb shell input keyevent KEYCODE_BACK; sleep 3; ALLOW_OTHER=0
 swipe_up; shot 25-account-2
 tap_text "Send a test alert"; sleep 2
-adb shell cmd statusbar expand-notifications; shot 26-notification 2
-adb shell cmd statusbar collapse; sleep 1
+ALLOW_OTHER=1; adb shell cmd statusbar expand-notifications; sleep 2; adb exec-out screencap -p > "$OUT/26-notification.png"
+adb shell cmd statusbar collapse; sleep 1; ALLOW_OTHER=0
 swipe_up; shot 27-account-3
 
 # Allotment tab with a PAN saved, then the checker on a real registrar page
 tap_text "Allotment" -1; shot 28-allotment 3
-tap_text "Check 1 PAN card" 0; shot 29-checker 20
+tap_text "Check 1 PAN card" 0; ALLOW_OTHER=0; shot 29-checker 20
 adb shell input keyevent KEYCODE_BACK; sleep 2
 
 # Dark mode

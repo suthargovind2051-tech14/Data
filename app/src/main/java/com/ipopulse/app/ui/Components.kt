@@ -45,6 +45,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +57,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ipopulse.app.data.Countdown
 import com.ipopulse.app.data.DataTable
 import com.ipopulse.app.data.Fmt
 import com.ipopulse.app.data.IpoView
@@ -109,12 +112,33 @@ fun Dot(color: Color, modifier: Modifier = Modifier) {
     Box(modifier.size(8.dp).clip(CircleShape).background(color))
 }
 
+/** Current time, refreshed every [periodMs] while on screen. */
+@Composable
+fun rememberNow(periodMs: Long = 1000L): Long {
+    val now by produceState(System.currentTimeMillis(), periodMs) {
+        while (true) {
+            delay(periodMs)
+            value = System.currentTimeMillis()
+        }
+    }
+    return now
+}
+
 @Composable
 fun StatusLine(v: IpoView, modifier: Modifier = Modifier) {
+    // Tick every second only when a countdown is showing.
+    val live = v.phase == Phase.OPEN || v.phase == Phase.UPCOMING
+    val now = if (live) rememberNow(1000L) else System.currentTimeMillis()
+    val urgent = v.phase == Phase.OPEN && (Countdown.left(Countdown.closesAt(v), now) ?: Long.MAX_VALUE) < 86_400_000L
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Dot(statusColor(v))
+        Dot(if (urgent) Palette.today() else statusColor(v))
         Spacer(Modifier.width(8.dp))
-        Text(statusLine(v), style = MaterialTheme.typography.bodySmall, color = Palette.secondary(), maxLines = 1)
+        Text(
+            statusLine(v, now),
+            style = MaterialTheme.typography.bodySmall.merge(Figures),
+            color = if (urgent) Palette.today() else Palette.secondary(),
+            maxLines = 1,
+        )
     }
 }
 
@@ -230,6 +254,7 @@ fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
         style = MaterialTheme.typography.labelLarge,
         fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
         color = if (selected) MaterialTheme.colorScheme.onSurface else Palette.secondary(),
+        maxLines = 1,
     )
 }
 
@@ -335,11 +360,25 @@ fun statusColor(v: IpoView): Color {
 }
 
 /** What is happening with this IPO right now, in plain words. */
-fun statusLine(v: IpoView): String {
+fun statusLine(v: IpoView, nowMs: Long = System.currentTimeMillis()): String {
     val t = today()
     return when (v.phase) {
-        Phase.OPEN -> if (v.close == t) "Closes today" else "Open till ${Fmt.dw(v.close)}"
-        Phase.UPCOMING -> if (v.open == null) "Dates not announced" else "Opens ${Fmt.dw(v.open)}"
+        Phase.OPEN -> {
+            val left = Countdown.left(Countdown.closesAt(v), nowMs)
+            when {
+                left == null -> "Bidding closed"
+                left < 86_400_000L -> "Closes in ${Countdown.format(left)}"
+                else -> "Open till ${Fmt.dw(v.close)}, ${Countdown.format(left)} left"
+            }
+        }
+        Phase.UPCOMING -> {
+            val left = Countdown.left(Countdown.opensAt(v), nowMs)
+            when {
+                v.open == null -> "Dates not announced"
+                left != null && left < 86_400_000L -> "Opens in ${Countdown.format(left)}"
+                else -> "Opens ${Fmt.dw(v.open)}"
+            }
+        }
         Phase.CLOSED -> when {
             v.listing == t -> "Lists today"
             v.allotment == t -> "Allotment today"

@@ -47,10 +47,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ipopulse.app.data.Fmt
+import com.ipopulse.app.data.Money
 import com.ipopulse.app.data.Insights
 import com.ipopulse.app.data.IpoView
 import com.ipopulse.app.data.Phase
@@ -63,6 +66,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private data class DayEvent(val label: String, val v: IpoView)
+
+private val sortLabels = listOf("Default order", "Highest GMP", "Most subscribed", "Name A to Z")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +83,8 @@ fun HomeScreen(onOpen: (String) -> Unit, onGoAccount: () -> Unit = {}) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var seg by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableIntStateOf(0) }
+    var sortMenu by remember { mutableStateOf(false) }
     var tick by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -102,11 +109,17 @@ fun HomeScreen(onOpen: (String) -> Unit, onGoAccount: () -> Unit = {}) {
                     .thenByDescending { it.listing ?: it.close ?: LocalDate.MIN }
             )
     }
-    val shown: List<IpoView> = if (query.isNotBlank()) {
+    val base: List<IpoView> = if (query.isNotBlank()) {
         val q = query.trim().lowercase()
         segFiltered.filter { it.name.lowercase().contains(q) }.sortedBy { it.phase.ordinal }
     } else {
         when (tab) { 0 -> open; 1 -> upcoming; else -> past }
+    }
+    val shown = when (sort) {
+        1 -> base.sortedByDescending { if (it.phase == Phase.LISTED) it.ipo.listingGainPct ?: -999.0 else it.gmpPct ?: -999.0 }
+        2 -> base.sortedByDescending { it.subscriptionTimes ?: -1.0 }
+        3 -> base.sortedBy { it.name.lowercase() }
+        else -> base
     }
 
     val t = today()
@@ -172,8 +185,20 @@ fun HomeScreen(onOpen: (String) -> Unit, onGoAccount: () -> Unit = {}) {
                             Segmented(listOf("Open" to open.size, "Upcoming" to upcoming.size, "Past" to past.size), tab) { tab = it }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             listOf("All", "Mainboard", "SME").forEachIndexed { i, l -> Choice(l, seg == i) { seg = i } }
+                            Spacer(Modifier.weight(1f))
+                            Box {
+                                Choice(if (sort == 0) "Sort" else sortLabels[sort], sort != 0) { sortMenu = true }
+                                androidx.compose.material3.DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                                    sortLabels.forEachIndexed { i, l ->
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text(l, fontWeight = if (i == sort) FontWeight.Medium else FontWeight.Normal) },
+                                            onClick = { sort = i; sortMenu = false },
+                                        )
+                                    }
+                                }
+                            }
                         }
                         if (error != null && !refreshing && all.isNotEmpty()) {
                             Text(
@@ -272,7 +297,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search IPOs" },
             )
         }
         if (value.isNotEmpty()) {
@@ -367,16 +392,34 @@ fun IpoRow(v: IpoView, applied: Boolean, first: Boolean, last: Boolean, onClick:
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (v.phase == Phase.LISTED) {
-                    Mini("Issue price", v.priceLabel)
-                    Mini("Listed at", v.ipo.listingPrice?.let { Fmt.rupee(it) } ?: "—")
-                    val now = v.ipo.cmp
-                    if (now != null) Mini("Now", Fmt.rupee(now))
+                    val lp = v.ipo.listingPrice
+                    val cmp = v.ipo.cmp
+                    Mini("Issue price", v.priceLabel, Modifier.weight(1f))
+                    Mini(
+                        "Listed at",
+                        lp?.let { Fmt.rupee(it) } ?: "—",
+                        Modifier.weight(1f),
+                        change = Money.changePct(lp, v.priceHigh),
+                    )
+                    Mini(
+                        "Now",
+                        cmp?.let { Fmt.rupee(it) } ?: "—",
+                        Modifier.weight(1f),
+                        change = Money.changePct(cmp, v.priceHigh),
+                    )
                 } else {
-                    Mini("Price", v.priceLabel)
-                    Mini("Lot", v.lot?.toString() ?: "—")
-                    Mini("Subscribed", v.subscription ?: "—")
+                    Mini("Price", v.priceLabel, Modifier.weight(1.3f))
+                    Mini("Lot", v.lot?.toString() ?: "—", Modifier.weight(0.7f))
+                    Mini("Subscribed", v.subscription ?: "—", Modifier.weight(1f))
+                    val profit = Money.retailProfit(v)
+                    Mini(
+                        if (Money.retailLots(v) > 1) "Profit/${Money.retailLots(v)} lots" else "Profit/lot",
+                        profit?.let { Fmt.signedRupee(it) } ?: "—",
+                        Modifier.weight(1.1f),
+                        color = gmpColor(profit),
+                    )
                 }
             }
         }
@@ -385,9 +428,18 @@ fun IpoRow(v: IpoView, applied: Boolean, first: Boolean, last: Boolean, onClick:
 }
 
 @Composable
-private fun Mini(label: String, value: String) {
-    Column {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.muted())
-        Text(value, style = MaterialTheme.typography.bodyMedium.merge(Figures), maxLines = 1)
+private fun Mini(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    change: Double? = null,
+) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.muted(), maxLines = 1)
+        Text(value, style = MaterialTheme.typography.bodyMedium.merge(Figures), color = color, maxLines = 1)
+        if (change != null) {
+            Text(Fmt.pct(change), style = MaterialTheme.typography.labelSmall.merge(Figures), color = gmpColor(change))
+        }
     }
 }
