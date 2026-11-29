@@ -16,7 +16,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -82,6 +88,18 @@ fun ActionIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, label, Modifier.size(22.dp), tint = Palette.secondary())
+    }
+}
+
+/** Keeps scrolled content from running under the status bar (and, optionally, the navigation buttons). */
+@Composable
+fun SystemBarScrims(bottom: Boolean = false) {
+    val bg = MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(bg).align(Alignment.TopCenter))
+        if (bottom) {
+            Box(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(bg).align(Alignment.BottomCenter))
+        }
     }
 }
 

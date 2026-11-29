@@ -67,65 +67,68 @@ fun PanScreen() {
     var revealed by remember { mutableStateOf(setOf<String>()) }
     var confirmDelete by remember { mutableStateOf<PanCard?>(null) }
 
-    LazyColumn(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            PageHeader("Account", "${pans.size} PAN card${if (pans.size == 1) "" else "s"} on this phone")
-        }
-        item { Pad { DrivePanel() } }
-        item {
-            Pad {
-                Panel {
-                    SectionTitle("PAN cards")
-                    Text(
-                        "Encrypted on this phone, and kept in your Drive backup when it's on",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Palette.muted(),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    pans.forEachIndexed { i, p ->
-                        val show = p.id in revealed
-                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(p.name, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    if (show) p.pan else PanStore.mask(p.pan),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = Palette.muted(),
-                                )
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                PageHeader("Account", "${pans.size} PAN card${if (pans.size == 1) "" else "s"} on this phone")
+            }
+            item { Pad { DrivePanel() } }
+            item {
+                Pad {
+                    Panel {
+                        SectionTitle("PAN cards")
+                        Text(
+                            "Encrypted on this phone, and kept in your Drive backup when it's on",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Palette.muted(),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        pans.forEachIndexed { i, p ->
+                            val show = p.id in revealed
+                            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(p.name, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        if (show) p.pan else PanStore.mask(p.pan),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Palette.muted(),
+                                    )
+                                }
+                                TextButton(onClick = { revealed = if (show) revealed - p.id else revealed + p.id }) {
+                                    Text(if (show) "Hide" else "Show")
+                                }
+                                IconButton(onClick = { confirmDelete = p }) {
+                                    Icon(Icons.Outlined.Delete, "Remove ${p.name}", Modifier.size(20.dp), tint = Palette.muted())
+                                }
                             }
-                            TextButton(onClick = { revealed = if (show) revealed - p.id else revealed + p.id }) {
-                                Text(if (show) "Hide" else "Show")
-                            }
-                            IconButton(onClick = { confirmDelete = p }) {
-                                Icon(Icons.Outlined.Delete, "Remove ${p.name}", Modifier.size(20.dp), tint = Palette.muted())
-                            }
+                            if (i < pans.lastIndex) HorizontalDivider(color = Palette.hairline())
                         }
-                        if (i < pans.lastIndex) HorizontalDivider(color = Palette.hairline())
+                        Spacer(Modifier.height(12.dp))
+                        if (pans.isEmpty()) PrimaryButton("Add a PAN card", { showAdd = true }, Modifier.fillMaxWidth())
+                        else SecondaryButton("Add another PAN card", { showAdd = true }, Modifier.fillMaxWidth())
                     }
-                    Spacer(Modifier.height(12.dp))
-                    if (pans.isEmpty()) PrimaryButton("Add a PAN card", { showAdd = true }, Modifier.fillMaxWidth())
-                    else SecondaryButton("Add another PAN card", { showAdd = true }, Modifier.fillMaxWidth())
                 }
             }
+            item { Pad { AlertsPanel() } }
+            item { Pad { UpdatesPanel() } }
+            item { Pad { AppearancePanel() } }
+            item {
+                Text(
+                    "IPO list, GMP, subscription, dates and financials come from ipowatch.in; past listings from ipomarket.in. " +
+                        "GMP is unofficial and can change quickly. Allotment results come from the official registrar or " +
+                        "BSE/NSE pages. This app is not investment advice",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.muted(),
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
         }
-        item { Pad { AlertsPanel() } }
-        item { Pad { UpdatesPanel() } }
-        item { Pad { AppearancePanel() } }
-        item {
-            Text(
-                "IPO list, GMP, subscription, dates and financials come from ipowatch.in; past listings from ipomarket.in. " +
-                    "GMP is unofficial and can change quickly. Allotment results come from the official registrar or " +
-                    "BSE/NSE pages. This app is not investment advice",
-                style = MaterialTheme.typography.bodySmall,
-                color = Palette.muted(),
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
-        }
+        SystemBarScrims(bottom = false)
     }
 
     if (showAdd) AddPanDialog(onDismiss = { showAdd = false }, onSaved = { showAdd = false })

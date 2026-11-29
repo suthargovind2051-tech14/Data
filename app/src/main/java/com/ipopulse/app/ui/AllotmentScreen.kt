@@ -84,103 +84,106 @@ fun AllotmentScreen(onCheck: (String) -> Unit, onOpen: (String) -> Unit, onGoPan
     val open = remember(all) { all.filter { it.phase == Phase.OPEN }.sortedBy { it.close } }
     val outToday = due.count { it.allotment == t }
 
-    LazyColumn(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Column {
-                PageHeader(
-                    "Allotment",
-                    when {
-                        outToday > 0 -> "$outToday allotment${if (outToday > 1) "s" else ""} out today"
-                        due.isNotEmpty() -> "${due.size} IPO${if (due.size > 1) "s" else ""} waiting for allotment or listing"
-                        else -> "No allotments due right now"
-                    },
-                )
-                Text(
-                    "Check opens the official registrar page and fills in each PAN. You pick the IPO, type the captcha " +
-                        "and submit; the app reads the result and saves it per PAN",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Palette.secondary(),
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Column {
+                    PageHeader(
+                        "Allotment",
+                        when {
+                            outToday > 0 -> "$outToday allotment${if (outToday > 1) "s" else ""} out today"
+                            due.isNotEmpty() -> "${due.size} IPO${if (due.size > 1) "s" else ""} waiting for allotment or listing"
+                            else -> "No allotments due right now"
+                        },
+                    )
+                    Text(
+                        "Check opens the official registrar page and fills in each PAN. You pick the IPO, type the captcha " +
+                            "and submit; the app reads the result and saves it per PAN",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.secondary(),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
             }
-        }
-        if (pans.isEmpty()) {
+            if (pans.isEmpty()) {
+                item {
+                    Pad {
+                        Panel {
+                            Text("Add your PAN cards first", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Save them once and every allotment check goes through all of them.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Palette.muted(),
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            PrimaryButton("Add PAN cards", onGoPans)
+                        }
+                    }
+                }
+            }
+            items(due, key = { "due-" + it.id }) { v ->
+                Pad { DueCard(v, pans, results, v.id in applied, onCheck = { onCheck(v.id) }, onOpen = { onOpen(v.id) }) }
+            }
+            if (open.isNotEmpty()) {
+                item {
+                    Text(
+                        "Open now, mark the ones you applied for",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
+                    )
+                }
+                item {
+                    Pad {
+                        Panel(padding = 0) {
+                            open.forEachIndexed { i, v ->
+                                val on = v.id in applied
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { onOpen(v.id) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(v.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            "Closes ${Fmt.dw(v.close)}, allotment ${Fmt.dw(v.allotment)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Palette.muted(),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Choice(if (on) "Applied" else "Applied?", on) { Repo.setApplied(v.id, !on) }
+                                }
+                                if (i < open.lastIndex) {
+                                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 Pad {
                     Panel {
-                        Text("Add your PAN cards first", style = MaterialTheme.typography.titleMedium)
+                        SectionTitle("Exchange allotment pages")
                         Text(
-                            "Save them once and every allotment check goes through all of them.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            "These work for every IPO, whichever registrar it uses",
+                            style = MaterialTheme.typography.bodySmall,
                             color = Palette.muted(),
                         )
-                        Spacer(Modifier.height(16.dp))
-                        PrimaryButton("Add PAN cards", onGoPans)
-                    }
-                }
-            }
-        }
-        items(due, key = { "due-" + it.id }) { v ->
-            Pad { DueCard(v, pans, results, v.id in applied, onCheck = { onCheck(v.id) }, onOpen = { onOpen(v.id) }) }
-        }
-        if (open.isNotEmpty()) {
-            item {
-                Text(
-                    "Open now, mark the ones you applied for",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
-                )
-            }
-            item {
-                Pad {
-                    Panel(padding = 0) {
-                        open.forEachIndexed { i, v ->
-                            val on = v.id in applied
-                            Row(
-                                Modifier.fillMaxWidth().clickable { onOpen(v.id) }.padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(v.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        "Closes ${Fmt.dw(v.close)}, allotment ${Fmt.dw(v.allotment)}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Palette.muted(),
-                                    )
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Choice(if (on) "Applied" else "Applied?", on) { Repo.setApplied(v.id, !on) }
-                            }
-                            if (i < open.lastIndex) {
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Registrars.exchanges.forEach { (name, url) ->
+                                SecondaryButton(name.substringBefore(" ("), { openUrl(ctx, url) }, Modifier.weight(1f))
                             }
                         }
                     }
                 }
             }
         }
-        item {
-            Pad {
-                Panel {
-                    SectionTitle("Exchange allotment pages")
-                    Text(
-                        "These work for every IPO, whichever registrar it uses",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Palette.muted(),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Registrars.exchanges.forEach { (name, url) ->
-                            SecondaryButton(name.substringBefore(" ("), { openUrl(ctx, url) }, Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        }
+        SystemBarScrims(bottom = false)
     }
 }
 

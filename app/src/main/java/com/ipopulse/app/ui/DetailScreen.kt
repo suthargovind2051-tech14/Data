@@ -95,125 +95,128 @@ fun DetailScreen(id: String, onBack: () -> Unit, onCheck: (String) -> Unit) {
     val d = v.detail
     val isLoading = id in loading
 
-    LazyColumn(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Header(
-                v = v,
-                loading = isLoading,
-                onBack = onBack,
-                onRefresh = { scope.launch { Repo.refreshDetail(id, 0L) } },
-                onShare = { shareText(ctx, shareSummary(v)) },
-            )
-        }
-        item { Pad { MomentCard(v) } }
-        item { Pad { FactsPanel(v) } }
-        if (v.phase != Phase.UPCOMING) {
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             item {
-                Pad {
-                    AllotmentPanel(
-                        v = v,
-                        panCount = pans.size,
-                        applied = id in applied,
-                        onToggleApplied = { Repo.setApplied(id, !(id in applied)) },
-                        onCheck = { onCheck(id) },
-                    )
-                }
+                Header(
+                    v = v,
+                    loading = isLoading,
+                    onBack = onBack,
+                    onRefresh = { scope.launch { Repo.refreshDetail(id, 0L) } },
+                    onShare = { shareText(ctx, shareSummary(v)) },
+                )
             }
-        } else {
-            item {
-                Pad {
-                    Panel {
-                        SwitchRow(
-                            "I'm applying",
-                            "Get the allotment alert and a reminder until every PAN is checked",
-                            id in applied,
-                        ) { Repo.setApplied(id, it) }
+            item { Pad { MomentCard(v) } }
+            item { Pad { FactsPanel(v) } }
+            if (v.phase != Phase.UPCOMING) {
+                item {
+                    Pad {
+                        AllotmentPanel(
+                            v = v,
+                            panCount = pans.size,
+                            applied = id in applied,
+                            onToggleApplied = { Repo.setApplied(id, !(id in applied)) },
+                            onCheck = { onCheck(id) },
+                        )
+                    }
+                }
+            } else {
+                item {
+                    Pad {
+                        Panel {
+                            SwitchRow(
+                                "I'm applying",
+                                "Get the allotment alert and a reminder until every PAN is checked",
+                                id in applied,
+                            ) { Repo.setApplied(id, it) }
+                        }
                     }
                 }
             }
-        }
-        item { Pad { TimelinePanel(v) } }
-        if (d != null && d.subscription.isNotEmpty()) item { Pad { SubscriptionPanel(d.subscription) } }
-        if (d != null && d.kpis.isNotEmpty()) {
-            item {
-                Pad {
-                    Panel {
-                        SectionTitle("Valuation")
-                        d.kpis.entries.chunked(2).forEach { pair ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                                pair.forEach { (k, value) -> Fact(k, value, Modifier.weight(1f)) }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            item { Pad { TimelinePanel(v) } }
+            if (d != null && d.subscription.isNotEmpty()) item { Pad { SubscriptionPanel(d.subscription) } }
+            if (d != null && d.kpis.isNotEmpty()) {
+                item {
+                    Pad {
+                        Panel {
+                            SectionTitle("Valuation")
+                            d.kpis.entries.chunked(2).forEach { pair ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                                    pair.forEach { (k, value) -> Fact(k, value, Modifier.weight(1f)) }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
                 }
             }
-        }
-        if (d != null && d.facts.isNotEmpty()) {
-            item {
-                Pad {
-                    Panel {
-                        SectionTitle("Issue details")
-                        val entries = d.facts.entries.toList()
-                        entries.forEachIndexed { i, (k, value) -> KeyValueRow(k, value, divider = i < entries.lastIndex) }
+            if (d != null && d.facts.isNotEmpty()) {
+                item {
+                    Pad {
+                        Panel {
+                            SectionTitle("Issue details")
+                            val entries = d.facts.entries.toList()
+                            entries.forEachIndexed { i, (k, value) -> KeyValueRow(k, value, divider = i < entries.lastIndex) }
+                        }
                     }
                 }
             }
-        }
-        val about = d?.about
-        if (about != null) {
-            item {
-                Pad {
-                    var expanded by remember { mutableStateOf(false) }
-                    Panel {
-                        SectionTitle("About the company")
-                        Text(
-                            about,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = if (expanded) Int.MAX_VALUE else 5,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Read more") }
+            val about = d?.about
+            if (about != null) {
+                item {
+                    Pad {
+                        var expanded by remember { mutableStateOf(false) }
+                        Panel {
+                            SectionTitle("About the company")
+                            Text(
+                                about,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = if (expanded) Int.MAX_VALUE else 5,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Read more") }
+                        }
                     }
                 }
             }
-        }
-        if (d != null && d.tables.isNotEmpty()) {
+            if (d != null && d.tables.isNotEmpty()) {
+                item {
+                    Text(
+                        "From the prospectus",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 20.dp, top = 12.dp),
+                    )
+                }
+                items(d.tables) { t -> Pad { ExpandPanel(t.title) { DataTableView(t) } } }
+            }
+            if (d == null && !isLoading) {
+                item {
+                    Text(
+                        "Detailed data for this IPO isn't available yet. Tap refresh at the top to try again",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Palette.muted(),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+            }
             item {
-                Text(
-                    "From the prospectus",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 20.dp, top = 12.dp),
-                )
-            }
-            items(d.tables) { t -> Pad { ExpandPanel(t.title) { DataTableView(t) } } }
-        }
-        if (d == null && !isLoading) {
-            item {
-                Text(
-                    "Detailed data for this IPO isn't available yet. Tap refresh at the top to try again",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Palette.muted(),
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    Text(
+                        "GMP is the grey-market premium: an unofficial signal of demand, not a promise of the listing price. " +
+                            "Data from ipowatch.in, updated ${Fmt.ago(d?.fetchedAt ?: 0L)}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Palette.muted(),
+                    )
+                    v.ipo.url?.let { u -> TextButton(onClick = { openUrl(ctx, u) }) { Text("Open the source page") } }
+                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                }
             }
         }
-        item {
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                Text(
-                    "GMP is the grey-market premium: an unofficial signal of demand, not a promise of the listing price. " +
-                        "Data from ipowatch.in, updated ${Fmt.ago(d?.fetchedAt ?: 0L)}.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Palette.muted(),
-                )
-                v.ipo.url?.let { u -> TextButton(onClick = { openUrl(ctx, u) }) { Text("Open the source page") } }
-                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-            }
-        }
+        SystemBarScrims(bottom = true)
     }
 }
 
