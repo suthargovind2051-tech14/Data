@@ -59,9 +59,51 @@ jobs:
           path: out/*.apk
 
       - name: Publish as a Release (easy download on your phone)
+        if: contains(github.event.head_commit.message, '[release]') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: IPO Pulse 1.0.${{ github.run_number }}
           files: out/*.apk
           make_latest: true
+
+  # Runs the app on an Android emulator and saves screenshots to the 'screens' branch.
+  screens:
+    needs: build
+    if: contains(github.event.head_commit.message, '[screens]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: IPO-Pulse-apk
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run app on emulator and take screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/screens.sh
+
+      - name: Save screenshots to 'screens' branch
+        if: always()
+        run: |
+          mkdir -p screens && cd screens
+          git init -q -b screens
+          git config user.name "ci" && git config user.email "ci@users.noreply.github.com"
+          echo "${{ github.sha }}" > SOURCE_COMMIT.txt
+          git add -A && git commit -q -m "Screenshots for ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" screens
