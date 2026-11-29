@@ -1,19 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The pulse: a flat line, one beat, then a rise toward the status dot. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,78 L42,78 L42,66 L34,66 Z M48,78 L56,78 L56,58 L48,58 Z M62,78 L70,78 L70,50 L62,50 Z" />
-    <path
-        android:strokeColor="#34D399"
-        android:strokeWidth="4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M32,54 L45,42 L54,47 L72,32" />
-    <path
-        android:fillColor="#34D399"
-        android:pathData="M65,29 L77,27 L75,39 Z" />
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.86"
+        android:scaleY="0.86">
+        <path
+            android:pathData="M27,69 H42.5 L49.5,56.5 L56.5,66.5 L68.2,52.1"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="6.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FF5BEBA4"
+            android:pathData="M70,41a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z" />
+    </group>
 </vector>
