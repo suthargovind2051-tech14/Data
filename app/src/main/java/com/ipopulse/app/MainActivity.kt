@@ -2,6 +2,7 @@ package com.ipopulse.app
 
 import android.Manifest
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -16,10 +17,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBox
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -46,7 +49,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.ipopulse.app.data.MIN
+import com.ipopulse.app.data.Prefs
 import com.ipopulse.app.data.Repo
+import com.ipopulse.app.ui.isDarkMode
 import com.ipopulse.app.ui.AllotmentScreen
 import com.ipopulse.app.ui.CheckScreen
 import com.ipopulse.app.ui.DetailScreen
@@ -62,8 +67,7 @@ class MainActivity : ComponentActivity() {
     private val navRequest = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Light status-bar icons: every screen starts with the dark indigo header.
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        applyBarStyle(Prefs.themeMode)
         super.onCreate(savedInstanceState)
         handle(intent)
         setContent {
@@ -73,6 +77,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Status-bar icons follow the app's own light/dark choice.
+        lifecycleScope.launch { Prefs.theme.collect { applyBarStyle(it) } }
         // Keep data fresh while the app is on screen.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -82,6 +88,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun applyBarStyle(mode: String) {
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val t = android.graphics.Color.TRANSPARENT
+        val style = if (isDarkMode(mode, systemDark)) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t)
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -144,30 +157,34 @@ private fun AppRoot(navRequest: StateFlow<String?>, onNavConsumed: () -> Unit) {
         is Screen.Check -> CheckScreen(top.ipoId, onBack = pop)
         null -> {
             val tabs = listOf(
-                TabItem("IPOs", Icons.Filled.Home),
-                TabItem("Allotment", Icons.Filled.CheckCircle),
-                TabItem("Account", Icons.Filled.AccountBox),
+                TabItem("IPOs", Icons.AutoMirrored.Outlined.List),
+                TabItem("Allotment", Icons.Outlined.CheckCircle),
+                TabItem("Account", Icons.Outlined.Person),
             )
             Scaffold(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                        tabs.forEachIndexed { i, t ->
-                            NavigationBarItem(
-                                selected = tab == i,
-                                onClick = { tab = i },
-                                icon = { Icon(t.icon, null) },
-                                label = { Text(t.label, style = MaterialTheme.typography.labelMedium) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                            )
+                    androidx.compose.foundation.layout.Column {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                            tabs.forEachIndexed { i, t ->
+                                NavigationBarItem(
+                                    selected = tab == i,
+                                    onClick = { tab = i },
+                                    icon = { Icon(t.icon, null, Modifier.size(24.dp)) },
+                                    label = { Text(t.label, style = MaterialTheme.typography.labelMedium) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                )
+                            }
                         }
+                    
                     }
                 },
             ) { pad ->

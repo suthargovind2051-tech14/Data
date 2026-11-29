@@ -17,12 +17,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -218,29 +218,29 @@ fun CheckScreen(ipoId: String, onBack: () -> Unit) {
                         Text(
                             "${v?.name ?: ""} • ${portals.getOrNull(portal)?.first ?: ""}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = Palette.bandMuted,
+                            color = Palette.muted(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White,
-                    actionIconContentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = Palette.secondary(),
+                    actionIconContentColor = Palette.secondary(),
                 ),
                 actions = {
-                    IconButton(onClick = { web?.reload() }) { Icon(Icons.Filled.Refresh, "Reload page") }
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Choose site") }
+                    IconButton(onClick = { web?.reload() }) { Icon(Icons.Outlined.Refresh, "Reload page") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Choose site") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         portals.forEachIndexed { i, (name, _) ->
                             DropdownMenuItem(
                                 text = { Text(name) },
                                 onClick = { portal = i; menu = false },
                                 leadingIcon = if (i == portal) {
-                                    { Icon(Icons.Filled.Check, null) }
+                                    { Icon(Icons.Outlined.Check, null) }
                                 } else null,
                             )
                         }
@@ -250,8 +250,8 @@ fun CheckScreen(ipoId: String, onBack: () -> Unit) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                     if (pan == null) {
                         Text(
                             "No PAN cards saved. Add them in the PANs tab — you can still check manually below.",
@@ -260,7 +260,7 @@ fun CheckScreen(ipoId: String, onBack: () -> Unit) {
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { if (idx > 0) idx-- }, enabled = idx > 0) {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous PAN")
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous PAN")
                             }
                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
@@ -269,12 +269,12 @@ fun CheckScreen(ipoId: String, onBack: () -> Unit) {
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(pan.pan, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                                Text(pan.pan, style = MaterialTheme.typography.titleLarge.merge(Figures))
                                 val s = results[Repo.key(ipoId, pan.id)]
                                 Text(statusLabel(s), style = MaterialTheme.typography.labelSmall, color = statusColor(s))
                             }
                             IconButton(onClick = { if (idx < pans.lastIndex) idx++ }, enabled = idx < pans.lastIndex) {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next PAN")
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next PAN")
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -293,25 +293,18 @@ fun CheckScreen(ipoId: String, onBack: () -> Unit) {
                                     Text(
                                         "Page shows: ${statusLabel(d)}",
                                         color = statusColor(d),
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Medium,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    TextButton(onClick = { record(d) }) { Text("Save") }
+                                    TextButton(onClick = { record(d) }) { Text("Save result") }
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Button(
-                                onClick = { record(AllotStatus.ALLOTTED) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Palette.gain(), contentColor = Color.White),
-                                modifier = Modifier.weight(1f),
-                            ) { Text("Allotted", maxLines = 1) }
-                            OutlinedButton(onClick = { record(AllotStatus.NOT_ALLOTTED) }, modifier = Modifier.weight(1.1f)) {
-                                Text("Not allotted", maxLines = 1)
-                            }
-                            TextButton(onClick = { record(AllotStatus.NOT_APPLIED) }, modifier = Modifier.weight(0.9f)) {
-                                Text("Didn't apply", maxLines = 1)
-                            }
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrimaryButton("Allotted", { record(AllotStatus.ALLOTTED) }, Modifier.weight(1f))
+                            SecondaryButton("Not allotted", { record(AllotStatus.NOT_ALLOTTED) }, Modifier.weight(1f))
+                            SecondaryButton("Didn't apply", { record(AllotStatus.NOT_APPLIED) }, Modifier.weight(1f))
                         }
                     }
                 }

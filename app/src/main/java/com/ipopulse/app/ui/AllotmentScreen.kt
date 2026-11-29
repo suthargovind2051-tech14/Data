@@ -57,7 +57,7 @@ fun statusColor(s: String?): Color = when (s) {
     AllotStatus.ALLOTTED -> Palette.gain()
     AllotStatus.NOT_ALLOTTED -> Palette.loss()
     AllotStatus.NOT_APPLIED -> Palette.muted()
-    else -> Palette.today()
+    else -> Palette.secondary()
 }
 
 @Composable
@@ -90,27 +90,22 @@ fun AllotmentScreen(onCheck: (String) -> Unit, onOpen: (String) -> Unit, onGoPan
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Band {
-                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 20.dp)) {
-                    Text("Allotment", style = MaterialTheme.typography.headlineSmall, color = Color.White)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        when {
-                            outToday > 0 -> "$outToday allotment${if (outToday > 1) "s" else ""} out today"
-                            due.isNotEmpty() -> "${due.size} IPO${if (due.size > 1) "s" else ""} waiting for allotment or listing"
-                            else -> "No allotments due right now"
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Palette.bandToday,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Check fills in each PAN on the official registrar page. You pick the IPO, type the captcha " +
-                            "and submit; the app reads the result and saves it.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Palette.bandMuted,
-                    )
-                }
+            Column {
+                PageHeader(
+                    "Allotment",
+                    when {
+                        outToday > 0 -> "$outToday allotment${if (outToday > 1) "s" else ""} out today"
+                        due.isNotEmpty() -> "${due.size} IPO${if (due.size > 1) "s" else ""} waiting for allotment or listing"
+                        else -> "No allotments due right now"
+                    },
+                )
+                Text(
+                    "Check opens the official registrar page and fills in each PAN. You pick the IPO, type the captcha " +
+                        "and submit; the app reads the result and saves it per PAN",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Palette.secondary(),
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
             }
         }
         if (pans.isEmpty()) {
@@ -123,8 +118,8 @@ fun AllotmentScreen(onCheck: (String) -> Unit, onOpen: (String) -> Unit, onGoPan
                             style = MaterialTheme.typography.bodyMedium,
                             color = Palette.muted(),
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Button(onClick = onGoPans, shape = RoundedCornerShape(14.dp)) { Text("Add PAN cards") }
+                        Spacer(Modifier.height(16.dp))
+                        PrimaryButton("Add PAN cards", onGoPans)
                     }
                 }
             }
@@ -135,7 +130,7 @@ fun AllotmentScreen(onCheck: (String) -> Unit, onOpen: (String) -> Unit, onGoPan
         if (open.isNotEmpty()) {
             item {
                 Text(
-                    "Open now. Mark the ones you applied for",
+                    "Open now, mark the ones you applied for",
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
                 )
@@ -173,16 +168,14 @@ fun AllotmentScreen(onCheck: (String) -> Unit, onOpen: (String) -> Unit, onGoPan
                 Panel {
                     SectionTitle("Exchange allotment pages")
                     Text(
-                        "These work for every IPO, whichever registrar it uses.",
+                        "These work for every IPO, whichever registrar it uses",
                         style = MaterialTheme.typography.bodySmall,
                         color = Palette.muted(),
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Registrars.exchanges.forEach { (name, url) ->
-                            OutlinedButton(onClick = { openUrl(ctx, url) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
-                                Text(name.substringBefore(" ("))
-                            }
+                            SecondaryButton(name.substringBefore(" ("), { openUrl(ctx, url) }, Modifier.weight(1f))
                         }
                     }
                 }
@@ -213,8 +206,8 @@ private fun DueCard(
                 Text(v.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (v.isSme) Tag("SME", Palette.today())
-                    if (applied) Tag("Applied", MaterialTheme.colorScheme.primary, filled = true)
+                    if (v.isSme) Tag("SME")
+                    if (applied) Tag("Applied")
                     Text(
                         v.registrar?.name ?: "Registrar not known yet",
                         style = MaterialTheme.typography.labelMedium,
@@ -228,10 +221,14 @@ private fun DueCard(
             val (label, color) = when {
                 a == null -> "Date TBA" to Palette.muted()
                 a == t -> "Out today" to Palette.today()
-                a.isBefore(t) -> "Out" to Palette.gain()
-                else -> Fmt.dw(a) to MaterialTheme.colorScheme.primary
+                a.isBefore(t) -> "Out" to Palette.secondary()
+                else -> Fmt.dw(a) to Palette.secondary()
             }
-            Text(label, style = MaterialTheme.typography.labelLarge, color = color)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dot(if (a == t) Palette.today() else Palette.idle())
+                Spacer(Modifier.width(8.dp))
+                Text(label, style = MaterialTheme.typography.bodySmall, color = color)
+            }
         }
         if (pans.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
@@ -239,24 +236,22 @@ private fun DueCard(
                 val s = results[Repo.key(v.id, p.id)]
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(p.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                         Text(PanStore.mask(p.pan), style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = Palette.muted())
                     }
-                    Text(statusLabel(s), style = MaterialTheme.typography.labelLarge, color = statusColor(s))
+                    Text(statusLabel(s), style = MaterialTheme.typography.bodySmall, color = statusColor(s))
                 }
                 if (i < pans.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
         val pending = pans.count { results[Repo.key(v.id, it.id)] == null }
-        Button(onClick = onCheck, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
-            Text(
-                when {
-                    pans.isEmpty() -> "Check allotment"
-                    pending > 0 -> "Check $pending PAN card${if (pending > 1) "s" else ""}"
-                    else -> "Check again"
-                }
-            )
+        val label = when {
+            pans.isEmpty() -> "Check allotment"
+            pending > 0 -> "Check $pending PAN card${if (pending > 1) "s" else ""}"
+            else -> "Check again"
         }
+        if (pending > 0 || pans.isEmpty()) PrimaryButton(label, onCheck, Modifier.fillMaxWidth())
+        else SecondaryButton(label, onCheck, Modifier.fillMaxWidth())
     }
 }

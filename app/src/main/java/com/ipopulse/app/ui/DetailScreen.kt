@@ -17,14 +17,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ipopulse.app.data.Fmt
@@ -95,7 +97,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, onCheck: (String) -> Unit) {
 
     LazyColumn(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -107,6 +109,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, onCheck: (String) -> Unit) {
                 onShare = { shareText(ctx, shareSummary(v)) },
             )
         }
+        item { Pad { MomentCard(v) } }
         item { Pad { FactsPanel(v) } }
         if (v.phase != Phase.UPCOMING) {
             item {
@@ -135,7 +138,6 @@ fun DetailScreen(id: String, onBack: () -> Unit, onCheck: (String) -> Unit) {
         }
         item { Pad { TimelinePanel(v) } }
         if (d != null && d.subscription.isNotEmpty()) item { Pad { SubscriptionPanel(d.subscription) } }
-        if (d != null && d.gmpHistory.size >= 2) item { Pad { GmpPanel(d.gmpHistory) } }
         if (d != null && d.kpis.isNotEmpty()) {
             item {
                 Pad {
@@ -183,9 +185,9 @@ fun DetailScreen(id: String, onBack: () -> Unit, onCheck: (String) -> Unit) {
         if (d != null && d.tables.isNotEmpty()) {
             item {
                 Text(
-                    "Full data from the prospectus",
+                    "From the prospectus",
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 20.dp, top = 8.dp),
+                    modifier = Modifier.padding(start = 20.dp, top = 12.dp),
                 )
             }
             items(d.tables) { t -> Pad { ExpandPanel(t.title) { DataTableView(t) } } }
@@ -193,7 +195,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, onCheck: (String) -> Unit) {
         if (d == null && !isLoading) {
             item {
                 Text(
-                    "Detailed data for this IPO isn't available yet. Tap refresh at the top to try again.",
+                    "Detailed data for this IPO isn't available yet. Tap refresh at the top to try again",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Palette.muted(),
                     modifier = Modifier.padding(horizontal = 20.dp),
@@ -231,73 +233,79 @@ private fun shareSummary(v: IpoView): String = buildString {
 
 @Composable
 private fun Header(v: IpoView, loading: Boolean, onBack: () -> Unit, onRefresh: () -> Unit, onShare: () -> Unit) {
-    Band {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ActionIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
             Spacer(Modifier.weight(1f))
             if (loading) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                Spacer(Modifier.width(14.dp))
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(20.dp), color = Palette.secondary(), strokeWidth = 2.dp)
+                }
             } else {
-                IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "Refresh", tint = Color.White) }
+                ActionIcon(Icons.Outlined.Refresh, "Refresh", onRefresh)
             }
-            IconButton(onClick = onShare) { Icon(Icons.Filled.Share, "Share", tint = Color.White) }
+            ActionIcon(Icons.Outlined.Share, "Share", onShare)
         }
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 22.dp)) {
-            Text(v.name, style = MaterialTheme.typography.headlineMedium, color = Color.White)
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp)) {
+            Text(v.name, style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tag(if (v.isSme) "SME" else "Mainboard", Palette.bandMuted)
-                v.ipo.exchange?.takeIf { !it.equals("Mainboard", true) }?.let { Tag(it, Palette.bandMuted) }
-                Text(statusLine(v), style = MaterialTheme.typography.labelLarge, color = Palette.bandToday)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                StatusLine(v)
+                Tag(if (v.isSme) "SME" else "Mainboard")
+                v.ipo.exchange?.takeIf { !it.equals("Mainboard", true) }?.let { Tag(it) }
             }
-            Spacer(Modifier.height(18.dp))
-            val gain = v.ipo.listingGainPct
-            if (v.phase == Phase.LISTED && gain != null) {
-                Text("Listing gain", style = MaterialTheme.typography.labelLarge, color = Palette.bandMuted)
-                Text(
-                    Fmt.pct(gain),
-                    style = MaterialTheme.typography.displaySmall.merge(Figures),
-                    color = if (gain >= 0) Palette.bandGain else Palette.bandLoss,
-                )
-                Text(
-                    "Issue price ${v.priceLabel}, listed at ${Fmt.rupee(v.ipo.listingPrice)}" +
-                        (v.ipo.cmp?.let { ", now ${Fmt.rupee(it)}" } ?: ""),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White,
-                )
-            } else {
-                Text("Grey market premium", style = MaterialTheme.typography.labelLarge, color = Palette.bandMuted)
-                Row(verticalAlignment = Alignment.Bottom) {
+        }
+    }
+}
+
+/** The page's one rich moment: the GMP (or listing gain) and how it moved. */
+@Composable
+private fun MomentCard(v: IpoView) {
+    Panel {
+        val gain = v.ipo.listingGainPct
+        if (v.phase == Phase.LISTED && gain != null) {
+            Text("Listing gain", style = MaterialTheme.typography.labelMedium, color = Palette.muted())
+            Text(Fmt.pct(gain), style = MaterialTheme.typography.displaySmall.merge(Figures), color = gmpColor(gain))
+            Text(
+                "Issue price ${v.priceLabel}, listed at ${Fmt.rupee(v.ipo.listingPrice)}" +
+                    (v.ipo.cmp?.let { ", now ${Fmt.rupee(it)}" } ?: ""),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Palette.secondary(),
+            )
+        } else {
+            Text("Grey market premium", style = MaterialTheme.typography.labelMedium, color = Palette.muted())
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(Fmt.signedRupee(v.gmp), style = MaterialTheme.typography.displaySmall.merge(Figures), color = gmpColor(v.gmp))
+                if (v.gmpPct != null) {
+                    Spacer(Modifier.width(12.dp))
                     Text(
-                        Fmt.signedRupee(v.gmp),
-                        style = MaterialTheme.typography.displaySmall.merge(Figures),
-                        color = when {
-                            v.gmp == null || v.gmp == 0.0 -> Color.White
-                            v.gmp > 0 -> Palette.bandGain
-                            else -> Palette.bandLoss
-                        },
+                        Fmt.pct(v.gmpPct),
+                        style = MaterialTheme.typography.titleLarge.merge(Figures),
+                        color = Palette.secondary(),
+                        modifier = Modifier.padding(bottom = 4.dp),
                     )
-                    if (v.gmpPct != null) {
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            Fmt.pct(v.gmpPct),
-                            style = MaterialTheme.typography.titleLarge.merge(Figures),
-                            color = Color.White,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
-                }
-                val line = when {
-                    v.estListing != null -> "Expected listing price ${Fmt.rupee(v.estListing)} against ${v.priceLabel}"
-                    v.gmp == null -> "No grey-market quote yet"
-                    else -> ""
-                }
-                if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                v.ipo.gmpUpdated?.let {
-                    Text("GMP updated $it", style = MaterialTheme.typography.labelMedium, color = Palette.bandMuted)
                 }
             }
+            val line = when {
+                v.estListing != null -> "Expected listing ${Fmt.rupee(v.estListing)} against ${v.priceLabel}"
+                v.gmp == null -> "No grey-market quote yet"
+                else -> ""
+            }
+            if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodyMedium, color = Palette.secondary())
+        }
+        val pts = v.detail?.gmpHistory.orEmpty()
+        if (pts.size >= 2) {
+            Spacer(Modifier.height(16.dp))
+            GmpChart(pts)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text(pts.first().label, style = MaterialTheme.typography.labelSmall, color = Palette.muted(), modifier = Modifier.weight(1f))
+                Text("GMP by day", style = MaterialTheme.typography.labelSmall, color = Palette.muted(), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                Text(pts.last().label, style = MaterialTheme.typography.labelSmall, color = Palette.muted(), modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+            }
+        }
+        v.ipo.gmpUpdated?.let {
+            Spacer(Modifier.height(8.dp))
+            Text("Last GMP update $it", style = MaterialTheme.typography.labelSmall, color = Palette.muted())
         }
     }
 }
@@ -309,12 +317,12 @@ private fun FactsPanel(v: IpoView) {
             Fact("Price band", v.priceLabel, Modifier.weight(1f))
             Fact("Lot size", v.lot?.let { "$it shares" } ?: "—", Modifier.weight(1f))
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth()) {
             Fact("Minimum to apply", v.minInvest?.let { Fmt.rupee(it) } ?: "—", Modifier.weight(1f))
-            Fact("Subscribed", v.subscription ?: "—", Modifier.weight(1f), valueColor = subColor(v.subscriptionTimes))
+            Fact("Subscribed", v.subscription ?: "—", Modifier.weight(1f))
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth()) {
             Fact("Issue size", issueSize(v.detail?.issueSize), Modifier.weight(1f))
             Fact("Registrar", v.registrar?.name ?: v.detail?.registrar ?: "—", Modifier.weight(1f))
@@ -346,26 +354,20 @@ private fun AllotmentPanel(v: IpoView, panCount: Int, applied: Boolean, onToggle
         Text(
             if (a == null) "Allotment date not announced yet" else "${Fmt.dw(a)}, ${Fmt.rel(a)}$est",
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
         )
         Text(
             "Checked on ${v.registrar?.name ?: "the BSE/NSE allotment pages"}",
             style = MaterialTheme.typography.bodySmall,
             color = Palette.muted(),
         )
-        Spacer(Modifier.height(14.dp))
-        Button(
-            onClick = onCheck,
-            modifier = Modifier.fillMaxWidth().height(50.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-        ) {
-            Text(if (panCount > 0) "Check allotment for $panCount PAN card${if (panCount > 1) "s" else ""}" else "Check allotment")
-        }
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton(
+            if (panCount > 0) "Check allotment for $panCount PAN card${if (panCount > 1) "s" else ""}" else "Check allotment",
+            onCheck,
+            Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = onToggleApplied, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-            Text(if (applied) "Marked as applied. Tap to undo" else "I applied for this IPO")
-        }
+        SecondaryButton(if (applied) "Marked as applied, tap to undo" else "I applied for this IPO", onToggleApplied, Modifier.fillMaxWidth())
     }
 }
 
@@ -380,9 +382,9 @@ private fun TimelinePanel(v: IpoView) {
         Triple("Shares in demat", v.demat, false),
         Triple("Listing", v.listing, v.listingEstimated),
     ).filter { it.second != null || it.first == "IPO opens" || it.first == "Listing" }
-    val dotDone = Palette.gain()
+    val dotDone = MaterialTheme.colorScheme.primary
     val dotToday = Palette.today()
-    val dotLater = MaterialTheme.colorScheme.outline
+    val dotLater = Palette.idle()
     Panel {
         SectionTitle("Timeline")
         steps.forEachIndexed { i, (label, date, est) ->
@@ -394,23 +396,22 @@ private fun TimelinePanel(v: IpoView) {
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Column(Modifier.width(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.padding(top = 5.dp).size(12.dp).clip(CircleShape).background(color))
+                    Dot(color, Modifier.padding(top = 8.dp))
                     if (i < steps.lastIndex) {
-                        Box(Modifier.width(2.dp).height(34.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                        Box(Modifier.width(1.dp).height(36.dp).background(Palette.hairline()))
                     }
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(
                     label,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (date == t) FontWeight.Bold else FontWeight.Normal,
+                    color = if (date != null && date.isAfter(t)) Palette.secondary() else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         if (date == null) "To be announced" else Fmt.dw(date) + if (est) " (expected)" else "",
                         style = MaterialTheme.typography.bodyMedium.merge(Figures),
-                        fontWeight = FontWeight.SemiBold,
                         color = if (date == t) dotToday else MaterialTheme.colorScheme.onSurface,
                     )
                     if (date != null) {
@@ -429,39 +430,39 @@ private fun SubscriptionPanel(rows: List<SubRow>) {
         rows.forEachIndexed { i, r ->
             val x = TextParse.numbers(r.times).firstOrNull()
             val total = r.category.lowercase().startsWith("total")
-            Column(Modifier.padding(vertical = 7.dp)) {
+            Column(Modifier.padding(vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         r.category,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (total) FontWeight.Bold else FontWeight.Normal,
+                        fontWeight = if (total) FontWeight.Medium else FontWeight.Normal,
+                        color = if (total) MaterialTheme.colorScheme.onSurface else Palette.secondary(),
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         r.times,
-                        style = MaterialTheme.typography.bodyLarge.merge(Figures),
-                        fontWeight = FontWeight.Bold,
-                        color = subColor(x),
+                        style = MaterialTheme.typography.titleMedium.merge(Figures),
+                        color = if (total) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 if (x != null) {
                     val frac = (ln(1 + x) / ln(101.0)).toFloat().coerceIn(0.02f, 1f)
-                    val barColor = if (x >= 1) Palette.gain() else Palette.today()
+                    val barColor = if (total) MaterialTheme.colorScheme.primary else Palette.idle()
                     Box(
-                        Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        Modifier.padding(top = 8.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+                            .background(Palette.raised()),
                     ) {
-                        Box(Modifier.fillMaxWidth(frac).height(6.dp).clip(RoundedCornerShape(3.dp)).background(barColor))
+                        Box(Modifier.fillMaxWidth(frac).height(4.dp).clip(RoundedCornerShape(2.dp)).background(barColor))
                     }
                 }
             }
-            if (total && i < rows.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (total && i < rows.lastIndex) HorizontalDivider(color = Palette.hairline())
         }
         Text(
-            "Bars use a log scale, so 1x, 10x and 100x are evenly spaced.",
+            "Bars use a log scale, so 1x, 10x and 100x are evenly spaced",
             style = MaterialTheme.typography.labelSmall,
             color = Palette.muted(),
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = 8.dp),
         )
     }
 }
@@ -486,8 +487,8 @@ private fun GmpPanel(points: List<GmpPoint>) {
 @Composable
 private fun GmpChart(points: List<GmpPoint>) {
     val line = MaterialTheme.colorScheme.primary
-    val grid = MaterialTheme.colorScheme.outlineVariant
-    Canvas(Modifier.fillMaxWidth().height(140.dp).padding(vertical = 8.dp)) {
+    val grid = MaterialTheme.colorScheme.outline
+    Canvas(Modifier.fillMaxWidth().height(120.dp).padding(vertical = 8.dp)) {
         if (points.size < 2) return@Canvas
         val vals = points.map { it.gmp.toFloat() }
         val mn = min(vals.min(), 0f)
@@ -497,14 +498,7 @@ private fun GmpChart(points: List<GmpPoint>) {
         drawLine(grid, Offset(0f, y(0f)), Offset(size.width, y(0f)), strokeWidth = 1.dp.toPx())
         val path = Path()
         vals.forEachIndexed { i, v -> if (i == 0) path.moveTo(0f, y(v)) else path.lineTo(i * stepX, y(v)) }
-        val fill = Path().apply {
-            addPath(path)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        drawPath(fill, Brush.verticalGradient(listOf(line.copy(alpha = 0.22f), Color.Transparent)))
-        drawPath(path, line, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(line, 4.5.dp.toPx(), Offset((vals.size - 1) * stepX, y(vals.last())))
+        drawPath(path, line, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(line, 4.dp.toPx(), Offset((vals.size - 1) * stepX, y(vals.last())))
     }
 }

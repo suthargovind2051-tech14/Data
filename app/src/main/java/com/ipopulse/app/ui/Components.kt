@@ -10,25 +10,31 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,44 +55,73 @@ import com.ipopulse.app.data.IpoView
 import com.ipopulse.app.data.Phase
 import com.ipopulse.app.data.today
 
-/** The indigo header band. It runs under the status bar. */
+// Radii: controls 10, cards/panels 16, tags 6. Spacing on a 4px grid.
+val ControlShape = RoundedCornerShape(10.dp)
+val CardShape = RoundedCornerShape(16.dp)
+val TagShape = RoundedCornerShape(6.dp)
+
+/** Quiet page header: title, one line of context, and up to two icon actions. */
 @Composable
-fun Band(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .statusBarsPadding(),
-        content = content,
-    )
+fun PageHeader(title: String, subtitle: String?, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Palette.muted())
+        }
+        actions()
+    }
 }
 
-/** Small outlined tag, e.g. "SME" or "Closes today". */
 @Composable
-fun Tag(text: String, color: Color, modifier: Modifier = Modifier, filled: Boolean = false) {
+fun ActionIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(ControlShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, label, Modifier.size(22.dp), tint = Palette.secondary())
+    }
+}
+
+/** Signature detail: a small status dot. */
+@Composable
+fun Dot(color: Color, modifier: Modifier = Modifier) {
+    Box(modifier.size(8.dp).clip(CircleShape).background(color))
+}
+
+@Composable
+fun StatusLine(v: IpoView, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Dot(statusColor(v))
+        Spacer(Modifier.width(8.dp))
+        Text(statusLine(v), style = MaterialTheme.typography.bodySmall, color = Palette.secondary(), maxLines = 1)
+    }
+}
+
+/** Quiet tag for meta such as "SME". */
+@Composable
+fun Tag(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .then(
-                if (filled) Modifier.background(color.copy(alpha = 0.14f))
-                else Modifier.border(BorderStroke(1.dp, color.copy(alpha = 0.55f)), RoundedCornerShape(6.dp))
-            )
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-        color = color,
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), TagShape)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        color = Palette.muted(),
         style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.SemiBold,
         maxLines = 1,
     )
 }
 
-/** A white sheet on the grey page. */
+/** Card on the page: white with a hairline. */
 @Composable
-fun Panel(modifier: Modifier = Modifier, padding: Int = 16, content: @Composable ColumnScope.() -> Unit) {
+fun Panel(modifier: Modifier = Modifier, padding: Int = 20, content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = CardShape,
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, Palette.hairline()),
     ) {
         Column(Modifier.padding(padding.dp), content = content)
     }
@@ -93,7 +129,7 @@ fun Panel(modifier: Modifier = Modifier, padding: Int = 16, content: @Composable
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         trailing?.invoke()
     }
@@ -103,11 +139,10 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Compos
 fun Fact(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Color.Unspecified) {
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.muted(), maxLines = 1)
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             value,
-            style = MaterialTheme.typography.bodyLarge.merge(Figures),
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMedium.merge(Figures),
             color = valueColor,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -116,21 +151,68 @@ fun Fact(label: String, value: String, modifier: Modifier = Modifier, valueColor
 }
 
 @Composable
-fun KeyValueRow(label: String, value: String, valueColor: Color = Color.Unspecified, bold: Boolean = false, divider: Boolean = true) {
+fun KeyValueRow(label: String, value: String, valueColor: Color = Color.Unspecified, strong: Boolean = false, divider: Boolean = true) {
     Column {
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = Palette.muted(), modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.Top) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = Palette.secondary(), modifier = Modifier.weight(1f))
             Spacer(Modifier.width(16.dp))
             Text(
                 value,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
+                fontWeight = if (strong) FontWeight.Medium else FontWeight.Normal,
                 color = valueColor,
                 modifier = Modifier.weight(1.3f),
             )
         }
-        if (divider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (divider) HorizontalDivider(color = Palette.hairline())
     }
+}
+
+@Composable
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        modifier.heightIn(min = 48.dp).clip(ControlShape)
+            .background(if (enabled) c.primary else c.primary.copy(alpha = 0.4f))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = c.onPrimary, maxLines = 1)
+    }
+}
+
+@Composable
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.heightIn(min = 44.dp).clip(ControlShape)
+            .background(Palette.raised())
+            .border(BorderStroke(1.dp, Palette.hairline()), ControlShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+    }
+}
+
+/** Filter or option control: the selected one gets a surface step and a hairline. */
+@Composable
+fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text,
+        modifier = Modifier.clip(ControlShape)
+            .then(
+                if (selected) Modifier.background(MaterialTheme.colorScheme.surface)
+                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), ControlShape)
+                else Modifier
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+        color = if (selected) MaterialTheme.colorScheme.onSurface else Palette.secondary(),
+    )
 }
 
 @Composable
@@ -138,22 +220,24 @@ fun ExpandPanel(title: String, content: @Composable ColumnScope.() -> Unit) {
     var open by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
-        shape = RoundedCornerShape(18.dp),
+        shape = CardShape,
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, Palette.hairline()),
     ) {
         Column {
             Row(
-                Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 15.dp),
+                Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 2)
                 Icon(
-                    if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                     contentDescription = if (open) "Collapse" else "Expand",
                     tint = Palette.muted(),
+                    modifier = Modifier.size(20.dp),
                 )
             }
-            if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { content() }
+            if (open) Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) { content() }
         }
     }
 }
@@ -162,7 +246,7 @@ fun ExpandPanel(title: String, content: @Composable ColumnScope.() -> Unit) {
 fun DataTableView(t: DataTable) {
     val twoCol = t.headers.size <= 2 && t.rows.all { it.size <= 2 }
     if (twoCol) {
-        if (t.headers.size == 2) KeyValueRow(t.headers[0], t.headers[1], bold = true)
+        if (t.headers.size == 2) KeyValueRow(t.headers[0], t.headers[1], strong = true)
         t.rows.forEachIndexed { i, r ->
             KeyValueRow(r.getOrElse(0) { "" }, r.getOrElse(1) { "" }, divider = i < t.rows.lastIndex)
         }
@@ -176,13 +260,13 @@ fun DataTableView(t: DataTable) {
 
 @Composable
 private fun TableLine(cells: List<String>, header: Boolean) {
-    Row(Modifier.padding(vertical = 7.dp)) {
+    Row(Modifier.padding(vertical = 8.dp)) {
         cells.forEachIndexed { i, c ->
             Text(
                 c,
-                modifier = Modifier.width(if (i == 0) 180.dp else 116.dp).padding(end = 12.dp),
+                modifier = Modifier.width(if (i == 0) 176.dp else 116.dp).padding(end = 12.dp),
                 style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium.merge(Figures),
-                fontWeight = if (header || i == 0) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (i == 0 && !header) FontWeight.Medium else FontWeight.Normal,
                 color = if (header) Palette.muted() else MaterialTheme.colorScheme.onSurface,
             )
         }
@@ -192,15 +276,23 @@ private fun TableLine(cells: List<String>, header: Boolean) {
 @Composable
 fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Palette.muted())
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                uncheckedTrackColor = Palette.raised(),
+                uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+            ),
+        )
     }
 }
 
@@ -208,19 +300,19 @@ fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Bool
 
 @Composable
 fun gmpColor(g: Double?): Color = when {
-    g == null || g == 0.0 -> Palette.muted()
+    g == null || g == 0.0 -> MaterialTheme.colorScheme.onSurface
     g > 0 -> Palette.gain()
     else -> Palette.loss()
 }
 
 @Composable
-fun phaseColor(v: IpoView): Color {
+fun statusColor(v: IpoView): Color {
     val t = today()
-    return when (v.phase) {
-        Phase.OPEN -> if (v.close == t) Palette.today() else Palette.gain()
-        Phase.UPCOMING -> MaterialTheme.colorScheme.primary
-        Phase.CLOSED -> Palette.today()
-        Phase.LISTED -> Palette.muted()
+    return when {
+        v.phase == Phase.OPEN && v.close == t -> Palette.today()
+        v.phase == Phase.OPEN -> Palette.gain()
+        v.phase == Phase.CLOSED && (v.allotment == t || v.listing == t) -> Palette.today()
+        else -> Palette.idle()
     }
 }
 
@@ -236,7 +328,7 @@ fun statusLine(v: IpoView): String {
             v.allotment?.isAfter(t) == true -> "Allotment ${Fmt.dw(v.allotment)}"
             else -> "Lists ${Fmt.dw(v.listing)}"
         }
-        Phase.LISTED -> "Listed ${Fmt.dy(v.listing)}"
+        Phase.LISTED -> "Listed ${Fmt.dw(v.listing)}"
     }
 }
 

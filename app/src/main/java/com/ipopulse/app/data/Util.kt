@@ -145,7 +145,7 @@ object Fmt {
     }
     private val dm = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
     private val dmy = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
-    private val dow = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
+    private val dow = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 
     fun num(d: Double): String = inr.format(d)
     fun rupee(d: Double?): String = if (d == null) "—" else "₹" + inr.format(d)
@@ -160,7 +160,12 @@ object Fmt {
 
     fun d(x: LocalDate?): String = x?.format(dm) ?: "—"
     fun dy(x: LocalDate?): String = x?.format(dmy) ?: "—"
-    fun dw(x: LocalDate?): String = x?.format(dow) ?: "—"
+    /** One date format across the app: "Tue 1 Dec", with the year only when it isn't this year. */
+    fun dw(x: LocalDate?): String = when {
+        x == null -> "—"
+        x.year == today().year -> x.format(dow)
+        else -> x.format(dmy)
+    }
 
     fun rel(x: LocalDate?): String {
         if (x == null) return ""
