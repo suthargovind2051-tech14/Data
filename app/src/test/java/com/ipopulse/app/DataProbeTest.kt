@@ -1,6 +1,11 @@
 package com.ipopulse.app
 
+import com.ipopulse.app.data.Insights
+import com.ipopulse.app.data.IpoDetail
+import com.ipopulse.app.data.IpoView
+import com.ipopulse.app.data.MaashitlaChecker
 import com.ipopulse.app.data.Scraper
+import com.ipopulse.app.data.SkylineChecker
 import org.junit.Test
 import java.io.File
 
@@ -26,7 +31,23 @@ class DataProbeTest {
 
         val target = (gmp + cal).firstOrNull { it.url != null && it.statusText?.contains("Open", true) == true }
             ?: (gmp + cal).firstOrNull { it.url != null }
-        if (target != null) detail("Detail (live): ${target.name}", target.id, target.url!!)
+        if (target != null) {
+            val d = detail("Detail (live): ${target.name}", target.id, target.url!!)
+            val verdict = Insights.of(IpoView(target, d))
+            log("== Insights: ${target.name}")
+            log("  tag=${verdict.tag} | ${verdict.headline}")
+            log("  ${verdict.summary}")
+            verdict.points.forEach { log("   [${it.tone}] ${it.text}") }
+        }
+        listed.getOrNull(1)?.let { l ->
+            val d = detail("Detail (listed): ${l.name}", l.id, l.url!!)
+            val verdict = Insights.of(IpoView(l, d))
+            log("== Insights (listed): ${l.name}: ${verdict.tag} | ${verdict.headline}")
+            verdict.points.forEach { log("   [${it.tone}] ${it.text}") }
+        }
+        log("== Auto check, dummy PAN")
+        log("  Maashitla: " + runCatching { MaashitlaChecker.check("Watrana Rentals", "ABCDE1234F") }.fold({ it.toString() }, { "error $it" }))
+        log("  Skyline: " + runCatching { SkylineChecker.check("Acetech E-Commerce", "ABCDE1234F") }.fold({ it.toString() }, { "error $it" }))
         listed.firstOrNull()?.let { detail("Detail (guessed link): ${it.name}", it.id, it.url!!) }
 
         File("build").mkdirs()
@@ -43,8 +64,8 @@ class DataProbeTest {
         null
     }
 
-    private fun detail(title: String, id: String, url: String) {
-        try {
+    private fun detail(title: String, id: String, url: String): IpoDetail? {
+        return try {
             val d = Scraper.detail(id, url)
             log("== $title")
             log("  url=$url")
@@ -57,8 +78,10 @@ class DataProbeTest {
             log("  facts=${d.facts}")
             log("  tables=${d.tables.map { "${it.title} (${it.rows.size})" }}")
             log("  about=${d.about?.take(120)}")
+            d
         } catch (e: Exception) {
             log("== $title FAILED: $e ($url)")
+            null
         }
     }
 }

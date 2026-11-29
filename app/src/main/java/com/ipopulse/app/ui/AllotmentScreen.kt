@@ -25,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ipopulse.app.data.AllotStatus
+import com.ipopulse.app.data.AutoAllotment
 import com.ipopulse.app.data.Fmt
 import com.ipopulse.app.data.IpoView
 import com.ipopulse.app.data.PanCard
@@ -45,18 +48,19 @@ import com.ipopulse.app.data.today
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
-fun statusLabel(s: String?): String = when (s) {
-    AllotStatus.ALLOTTED -> "Allotted"
+fun statusLabel(s: String?): String = when (AllotStatus.base(s)) {
+    AllotStatus.ALLOTTED -> AllotStatus.shares(s)?.let { "Allotted ${Fmt.num(it.toDouble())} shares" } ?: "Allotted"
     AllotStatus.NOT_ALLOTTED -> "Not allotted"
     AllotStatus.NOT_APPLIED -> "Didn't apply"
+    AllotStatus.NO_RECORD -> "No application found"
     else -> "Not checked"
 }
 
 @Composable
-fun statusColor(s: String?): Color = when (s) {
+fun statusColor(s: String?): Color = when (AllotStatus.base(s)) {
     AllotStatus.ALLOTTED -> Palette.gain()
     AllotStatus.NOT_ALLOTTED -> Palette.loss()
-    AllotStatus.NOT_APPLIED -> Palette.muted()
+    AllotStatus.NOT_APPLIED, AllotStatus.NO_RECORD -> Palette.muted()
     else -> Palette.secondary()
 }
 
@@ -249,6 +253,26 @@ private fun DueCard(
         }
         Spacer(Modifier.height(16.dp))
         val pending = pans.count { results[Repo.key(v.id, it.id)] == null }
+        if (AutoAllotment.isAutomatic(v) && pans.isNotEmpty()) {
+            val running by AutoAllotment.running.collectAsState()
+            val scope = rememberCoroutineScope()
+            val busy = v.id in running
+            Text(
+                "Checked automatically on ${v.registrar?.name}",
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.muted(),
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            PrimaryButton(
+                if (busy) "Checking every PAN" else "Check all PANs now",
+                { if (!busy) scope.launch { AutoAllotment.run(v.id) } },
+                Modifier.fillMaxWidth(),
+                enabled = !busy,
+            )
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Open registrar page", onCheck, Modifier.fillMaxWidth())
+            return@Panel
+        }
         val label = when {
             pans.isEmpty() -> "Check allotment"
             pending > 0 -> "Check $pending PAN card${if (pending > 1) "s" else ""}"

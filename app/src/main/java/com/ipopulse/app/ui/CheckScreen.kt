@@ -74,8 +74,23 @@ private object Js {
 
     // Picks the "PAN" search mode if the page has one, then types the PAN into PAN-looking inputs.
     private val FILL = """
-        (function(p){
+        (function(p, ipo){
           try {
+            // Pick this IPO in the registrar's company list.
+            var norm = function(x){ return (x||'').toLowerCase().replace(/\b(limited|ltd|ipo|private|pvt|sme)\b/g,'').replace(/[^a-z0-9]/g,''); };
+            var want = norm(ipo);
+            var words = (ipo||'').toLowerCase().split(/[^a-z0-9]+/).filter(function(w){return w.length>1;}).slice(0,2).join('');
+            document.querySelectorAll('select').forEach(function(s){
+              if (s.options.length < 3 || !want) return;
+              var best = -1;
+              for (var i=0;i<s.options.length;i++){
+                var o = norm(s.options[i].text);
+                if (!o) continue;
+                if (o === want || o.indexOf(want) === 0 || want.indexOf(o) === 0) { best = i; break; }
+                if (best < 0 && words.length >= 6 && o.indexOf(words) === 0) best = i;
+              }
+              if (best >= 0 && s.selectedIndex !== best) { s.selectedIndex = best; s.dispatchEvent(new Event('change', {bubbles:true})); }
+            });
             document.querySelectorAll('input[type=radio]').forEach(function(r){
               var lbl = (r.labels && r.labels[0]) ? r.labels[0].innerText : '';
               var t = ((r.value||'')+' '+(r.id||'')+' '+lbl).toLowerCase();
@@ -108,10 +123,12 @@ private object Js {
             }, 450);
           } catch(e) {}
           return 'ok';
-        })('__PAN__')
+        })('__PAN__', '__IPO__')
     """.trimIndent()
 
-    fun fill(pan: String): String = FILL.replace("__PAN__", pan.filter { it.isLetterOrDigit() })
+    fun fill(pan: String, ipo: String): String = FILL
+        .replace("__PAN__", pan.filter { it.isLetterOrDigit() })
+        .replace("__IPO__", ipo.filter { it.isLetterOrDigit() || it == ' ' || it == '&' })
 
     fun decode(raw: String?): String =
         if (raw == null || raw == "null") "" else runCatching { JSONArray("[$raw]").optString(0, "") }.getOrDefault("")
@@ -159,15 +176,17 @@ fun CheckScreen(ipoId: String, onBack: () -> Unit) {
     if (idx > pans.lastIndex && pans.isNotEmpty()) idx = pans.lastIndex
     val pan = pans.getOrNull(idx)
     val panNumber = rememberUpdatedState(pan?.pan)
+    val ipoName = rememberUpdatedState(v?.name ?: "")
 
     var web by remember { mutableStateOf<WebView?>(null) }
     var pageLoading by remember { mutableStateOf(true) }
     var detected by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var autoSaved by remember { mutableStateOf<String?>(null) }
 
     fun fill() {
         val p = panNumber.value ?: return
-        web?.evaluateJavascript(Js.fill(p), null)
+        web?.evaluateJavascript(Js.fill(p, ipoName.value), null)
     }
 
     fun record(status: String) {
@@ -191,7 +210,16 @@ fun CheckScreen(ipoId: String, onBack: () -> Unit) {
                 if (baseline == null) {
                     baseline = txt
                 } else if (txt != baseline) {
-                    Detector.detect(txt)?.let { detected = it }
+                    val d = Detector.detect(txt)
+                    val current = panNumber.value
+                    if (d != null && current != null && txt.contains(current, ignoreCase = true)) {
+                        // The page shows this PAN's result: save it and move on without a tap.
+                        baseline = txt
+                        autoSaved = "${statusLabel(d)} saved for ${pan?.name ?: current}"
+                        record(d)
+                    } else if (d != null) {
+                        detected = d
+                    }
                 }
             }
         }
@@ -282,6 +310,9 @@ fun CheckScreen(ipoId: String, onBack: () -> Unit) {
                             AssistChip(onClick = { clipboard.setText(AnnotatedString(pan.pan)) }, label = { Text("Copy PAN") })
                             AssistChip(onClick = { clipboard.setText(AnnotatedString(v?.name ?: "")) }, label = { Text("Copy IPO name") })
                         }
+                        autoSaved?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.gain(), modifier = Modifier.padding(top = 8.dp))
+                        }
                         val d = detected
                         if (d != null) {
                             Surface(
@@ -331,7 +362,7 @@ fun CheckScreen(ipoId: String, onBack: () -> Unit) {
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 pageLoading = false
                                 val p = panNumber.value
-                                if (p != null) view?.evaluateJavascript(Js.fill(p), null)
+                                if (p != null) view?.evaluateJavascript(Js.fill(p, ipoName.value), null)
                             }
                         }
                         tag = portal

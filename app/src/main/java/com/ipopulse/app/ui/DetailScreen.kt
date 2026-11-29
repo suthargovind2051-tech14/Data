@@ -59,7 +59,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ipopulse.app.data.AutoAllotment
 import com.ipopulse.app.data.Fmt
+import com.ipopulse.app.data.Insights
+import com.ipopulse.app.data.Level
+import com.ipopulse.app.data.Tone
+import com.ipopulse.app.data.Verdict
 import com.ipopulse.app.data.GmpPoint
 import com.ipopulse.app.data.IpoView
 import com.ipopulse.app.data.PanStore
@@ -110,7 +115,8 @@ fun DetailScreen(id: String, onBack: () -> Unit, onCheck: (String) -> Unit) {
                     onShare = { shareText(ctx, shareSummary(v)) },
                 )
             }
-            item { Pad { MomentCard(v) } }
+            item { Pad { VerdictCard(Insights.of(v)) } }
+        item { Pad { MomentCard(v) } }
             item { Pad { FactsPanel(v) } }
             if (v.phase != Phase.UPCOMING) {
                 item {
@@ -261,6 +267,71 @@ private fun Header(v: IpoView, loading: Boolean, onBack: () -> Unit, onRefresh: 
     }
 }
 
+/** Plain-language reading of the numbers, with the decisive points highlighted. */
+@Composable
+private fun VerdictCard(verdict: Verdict) {
+    var all by remember { mutableStateOf(false) }
+    Panel {
+        Text("Summary", style = MaterialTheme.typography.labelMedium, color = Palette.muted())
+        Spacer(Modifier.height(4.dp))
+        Text(verdict.headline, style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth()) {
+            LevelFact("Listing outlook", verdict.listing, Modifier.weight(1f))
+            LevelFact("Fundamentals", verdict.fundamentals, Modifier.weight(1f))
+        }
+        val shown = if (all) verdict.points else verdict.highlights
+        if (shown.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider(color = Palette.hairline())
+            Spacer(Modifier.height(8.dp))
+            shown.forEach { p ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                    Dot(
+                        when (p.tone) { Tone.GOOD -> Palette.gain(); Tone.BAD -> Palette.loss(); Tone.NEUTRAL -> Palette.idle() },
+                        Modifier.padding(top = 7.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(p.text, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (verdict.points.size > verdict.highlights.size) {
+                TextButton(onClick = { all = !all }) {
+                    Text(if (all) "Show key points only" else "Show all ${verdict.points.size} points")
+                }
+            }
+        }
+        Text(
+            "Worked out from GMP, subscription and the prospectus figures. Not investment advice",
+            style = MaterialTheme.typography.labelSmall,
+            color = Palette.muted(),
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun LevelFact(label: String, level: Level, modifier: Modifier) {
+    val color = when (level) {
+        Level.STRONG -> Palette.gain()
+        Level.WEAK -> Palette.loss()
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.muted())
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Dot(if (level == Level.UNKNOWN) Palette.idle() else color)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                Insights.word(level).replaceFirstChar { it.uppercase() },
+                style = MaterialTheme.typography.titleMedium,
+                color = if (level == Level.UNKNOWN) Palette.secondary() else color,
+            )
+        }
+    }
+}
+
 /** The page's one rich moment: the GMP (or listing gain) and how it moved. */
 @Composable
 private fun MomentCard(v: IpoView) {
@@ -358,8 +429,10 @@ private fun AllotmentPanel(v: IpoView, panCount: Int, applied: Boolean, onToggle
             if (a == null) "Allotment date not announced yet" else "${Fmt.dw(a)}, ${Fmt.rel(a)}$est",
             style = MaterialTheme.typography.bodyLarge,
         )
+        val auto = AutoAllotment.isAutomatic(v)
         Text(
-            "Checked on ${v.registrar?.name ?: "the BSE/NSE allotment pages"}",
+            if (auto) "${v.registrar?.name} results are checked automatically for every saved PAN"
+            else "Checked on ${v.registrar?.name ?: "the BSE/NSE allotment pages"}; it needs a captcha, so the app fills everything else",
             style = MaterialTheme.typography.bodySmall,
             color = Palette.muted(),
         )

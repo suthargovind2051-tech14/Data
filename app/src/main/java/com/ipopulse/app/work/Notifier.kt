@@ -14,7 +14,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.ipopulse.app.MainActivity
 import com.ipopulse.app.R
+import com.ipopulse.app.data.AllotStatus
+import com.ipopulse.app.data.AutoAllotment
 import com.ipopulse.app.data.Fmt
+import com.ipopulse.app.data.PanCard
 import com.ipopulse.app.data.IST
 import com.ipopulse.app.data.IpoView
 import com.ipopulse.app.data.PanStore
@@ -106,6 +109,8 @@ object Alerts {
 
             val a = v.allotment ?: continue
             if (v.phase == Phase.UPCOMING || v.phase == Phase.OPEN) continue
+            // Registrars without a captcha are checked automatically; results arrive via allotmentResult().
+            if (AutoAllotment.isAutomatic(v) && pans.isNotEmpty() && !(a.isBefore(t) && isApplied)) continue
             val pending = pans.count { p -> Repo.result(v.id, p.id) == null }
             val allotmentDay = a == t && hour >= 15
             val nextDayReminder = isApplied && a == t.minusDays(1) && pending > 0
@@ -119,6 +124,21 @@ object Alerts {
                 send(ctx, "allot", v, "🎯 Allotment out$est: ${v.name}", body, true)
             }
         }
+    }
+
+    /** Result notification after an automatic check, e.g. "Me: allotted 1,200 shares. Mom: not allotted". */
+    fun allotmentResult(ctx: Context, v: IpoView, results: List<Pair<PanCard, String>>) {
+        val parts = results.map { (p, s) ->
+            when (AllotStatus.base(s)) {
+                AllotStatus.ALLOTTED -> "${p.name}: allotted" + (AllotStatus.shares(s)?.let { " ${Fmt.num(it.toDouble())} shares" } ?: "")
+                AllotStatus.NOT_ALLOTTED -> "${p.name}: not allotted"
+                else -> "${p.name}: no application found"
+            }
+        }
+        val any = results.any { AllotStatus.base(it.second) == AllotStatus.ALLOTTED }
+        val title = if (any) "Allotted: ${v.name}" else "Not allotted: ${v.name}"
+        val key = "result|${v.id}|${results.joinToString(",") { it.first.id.take(6) + it.second }}"
+        Notifier.show(ctx, key, title, parts.joinToString(". "), Notifier.CH_ALLOT, v.id, true)
     }
 
     private fun gmpLine(v: IpoView): String =

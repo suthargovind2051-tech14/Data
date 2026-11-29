@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ipopulse.app.data.Fmt
+import com.ipopulse.app.data.Insights
 import com.ipopulse.app.data.IpoView
 import com.ipopulse.app.data.Phase
 import com.ipopulse.app.data.Repo
@@ -327,6 +328,8 @@ fun IpoRow(v: IpoView, applied: Boolean, first: Boolean, last: Boolean, onClick:
                         StatusLine(v)
                         if (v.isSme) Tag("SME")
                         if (applied) Tag("Applied")
+                        val verdictTag = remember(v) { Insights.of(v).tag }
+                        if (verdictTag != "Wait" && verdictTag != "Listed") Tag(verdictTag)
                     }
                 }
                 Spacer(Modifier.width(12.dp))

@@ -144,6 +144,7 @@ object Repo {
                 prefs.edit().putLong("last", now).apply()
                 // One source failing is fine as long as we got data from the other.
                 lastError.value = null
+                runCatching { AutoAllotment.runAndNotify(app) }
                 runCatching { Alerts.evaluate(app) }
                 Result.success(fresh.size)
             }
@@ -284,10 +285,11 @@ object Repo {
         prefs.edit().putString("results", json.encodeToString(results.value)).apply()
     }
 
-    fun setResult(ipoId: String, panId: String, status: String?) {
+    fun setResult(ipoId: String, panId: String, status: String?, auto: Boolean = false) {
         results.update { m -> if (status == null) m - key(ipoId, panId) else m + (key(ipoId, panId) to status) }
         prefs.edit().putString("results", json.encodeToString(results.value)).apply()
-        if (status == AllotStatus.ALLOTTED || status == AllotStatus.NOT_ALLOTTED) {
+        val base = AllotStatus.base(status)
+        if (base == AllotStatus.ALLOTTED || base == AllotStatus.NOT_ALLOTTED) {
             if (ipoId !in applied.value) setApplied(ipoId, true)
         }
     }

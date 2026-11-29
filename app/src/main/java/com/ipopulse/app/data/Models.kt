@@ -80,6 +80,13 @@ object AllotStatus {
     const val ALLOTTED = "ALLOTTED"
     const val NOT_ALLOTTED = "NOT_ALLOTTED"
     const val NOT_APPLIED = "NOT_APPLIED"
+    /** The registrar found no application for this PAN. */
+    const val NO_RECORD = "NO_RECORD"
+
+    /** Stored values may carry a share count: "ALLOTTED:55". */
+    fun base(s: String?): String? = s?.substringBefore(':')
+    fun shares(s: String?): Int? = s?.substringAfter(':', "")?.toIntOrNull()
+    fun allotted(n: Int?): String = if (n != null) "$ALLOTTED:$n" else ALLOTTED
 }
 
 /** List row + detail page merged into what the screens show. */
