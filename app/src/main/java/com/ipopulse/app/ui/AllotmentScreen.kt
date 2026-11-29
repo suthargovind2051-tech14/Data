@@ -105,9 +105,10 @@ fun AllotmentScreen(onCheck: (String) -> Unit, onOpen: (String) -> Unit, onGoPan
                         },
                     )
                     Text(
-                        "Check opens the official registrar page and fills in each PAN. You pick the IPO, type the captcha " +
-                            "and submit; the app reads the result and saves it per PAN",
-                        style = MaterialTheme.typography.bodySmall,
+                        "Skyline and Maashitla results are checked automatically for every saved PAN, and you get a notification. " +
+                        "KFin, MUFG Intime, Bigshare and Cameo use a captcha: the app selects the IPO and fills each PAN, " +
+                        "you type the captcha, and the result is saved by itself",
+                    style = MaterialTheme.typography.bodySmall,
                         color = Palette.secondary(),
                         modifier = Modifier.padding(horizontal = 20.dp),
                     )
