@@ -26,7 +26,7 @@ jobs:
       - name: Probe
         continue-on-error: true
         run: |
-          node scripts/registrar_probe.mjs > /dev/null || true
+          true
           node scripts/registrar_probe2.mjs
       - name: Save results to 'probe' branch
         if: always()

@@ -199,7 +199,8 @@ fun DetailScreen(id: String, onBack: () -> Unit, onCheck: (String) -> Unit) {
                 }
                 items(d.tables) { t -> Pad { ExpandPanel(t.title) { DataTableView(t) } } }
             }
-            if (d == null && !isLoading) {
+            item { Pad { ExpandPanel("What these terms mean") { Glossary() } } }
+        if (d == null && !isLoading) {
                 item {
                     Text(
                         "Detailed data for this IPO isn't available yet. Tap refresh at the top to try again",
@@ -264,6 +265,31 @@ private fun Header(v: IpoView, loading: Boolean, onBack: () -> Unit, onRefresh: 
                 v.ipo.exchange?.takeIf { !it.equals("Mainboard", true) }?.let { Tag(it) }
             }
         }
+    }
+}
+
+@Composable
+private fun Glossary() {
+    val terms = listOf(
+        "GMP" to "Grey market premium: what unofficial traders pay above the issue price before listing. A hint of listing demand, not a guarantee",
+        "Subscribed (x)" to "How many times the shares on offer were bid for. 10x means bids for ten times the shares available",
+        "QIB" to "Qualified institutional buyers: mutual funds, banks, insurers. Their demand is watched most closely",
+        "NII / HNI" to "Non-institutional investors applying for more than ₹2 lakh (sNII up to ₹10 lakh, bNII above)",
+        "Retail" to "Individuals applying for up to ₹2 lakh. Allotment is by lottery when demand is high",
+        "Lot size" to "The minimum number of shares you can apply for, and the step for larger applications",
+        "Allotment" to "The registrar decides who gets shares. Money is blocked in your bank until then, and released if you get none",
+        "Listing" to "The first day the shares trade on BSE/NSE. Listing gain is the change from the issue price",
+        "Fresh issue / OFS" to "Fresh issue money goes to the company. Offer for sale (OFS) money goes to existing owners selling their shares",
+        "P/E" to "Price to earnings: how many years of current profit the price represents. Lower than peers can mean better value",
+        "ROE / RoNW" to "Return on equity: profit made for every ₹100 of shareholders' money",
+        "SME" to "Small and medium enterprise IPO on NSE Emerge or BSE SME: bigger lot sizes and thinner trading",
+    )
+    terms.forEachIndexed { i, (term, meaning) ->
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Text(term, style = MaterialTheme.typography.titleSmall)
+            Text(meaning, style = MaterialTheme.typography.bodySmall, color = Palette.secondary())
+        }
+        if (i < terms.lastIndex) HorizontalDivider(color = Palette.hairline())
     }
 }
 

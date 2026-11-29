@@ -74,8 +74,8 @@ object Notifier {
     }
 
     fun test(ctx: Context) {
-        show(ctx, "test-${System.currentTimeMillis()}", "Alerts are working ✅",
-            "You'll get IPO and allotment alerts here.", CH_ALLOT, null, false)
+        show(ctx, "test-${System.currentTimeMillis()}", "Alerts are working",
+            "You'll get IPO and allotment alerts here", CH_ALLOT, null, false)
     }
 }
 
@@ -94,16 +94,16 @@ object Alerts {
 
             if (Prefs.alertEvents && hour >= 8) {
                 if (v.phase == Phase.OPEN && v.open == t) {
-                    send(ctx, "open", v, "📢 ${v.name} IPO opens today",
-                        "Price ${v.priceLabel} • Lot ${v.lot ?: "—"} • GMP ${gmpLine(v)}", false)
+                    send(ctx, "open", v, "${v.name} IPO opens today",
+                        "Price ${v.priceLabel}, lot ${v.lot ?: "—"} shares, GMP ${gmpLine(v)}", false)
                 }
                 if (v.phase == Phase.OPEN && v.close == t) {
-                    send(ctx, "close", v, "⏰ Last day to apply: ${v.name}",
-                        "Subscribed ${v.subscription ?: "—"} • GMP ${gmpLine(v)}", false)
+                    send(ctx, "close", v, "Last day to apply: ${v.name}",
+                        "Subscribed ${v.subscription ?: "—"} so far, GMP ${gmpLine(v)}", false)
                 }
                 if (v.listing == t && !v.listingEstimated && v.phase != Phase.UPCOMING) {
-                    send(ctx, "list", v, "🔔 Listing today: ${v.name}",
-                        "GMP ${gmpLine(v)} → est. listing ${Fmt.rupee(v.estListing)}", false)
+                    send(ctx, "list", v, "Listing today: ${v.name}",
+                        "GMP ${gmpLine(v)}, expected listing ${Fmt.rupee(v.estListing)}", false)
                 }
             }
 
@@ -117,11 +117,11 @@ object Alerts {
             if ((allotmentDay && (pans.isEmpty() || pending > 0)) || nextDayReminder) {
                 val est = if (v.allotmentEstimated) " (expected)" else ""
                 val body = if (pans.isEmpty()) {
-                    "Add your PAN cards in the app to check them in one go."
+                    "Add your PAN cards in the app to check them in one go"
                 } else {
-                    "Tap to check $pending PAN card(s) on ${v.registrar?.name ?: "the registrar site"}."
+                    "Tap to check $pending PAN card${if (pending == 1) "" else "s"} on ${v.registrar?.name ?: "the registrar site"}"
                 }
-                send(ctx, "allot", v, "🎯 Allotment out$est: ${v.name}", body, true)
+                send(ctx, "allot", v, "Allotment out$est: ${v.name}", body, true)
             }
         }
     }

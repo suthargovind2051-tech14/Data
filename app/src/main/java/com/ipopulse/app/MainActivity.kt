@@ -190,7 +190,7 @@ private fun AppRoot(navRequest: StateFlow<String?>, onNavConsumed: () -> Unit) {
             ) { pad ->
                 Box(Modifier.padding(pad).fillMaxSize()) {
                     when (tab) {
-                        0 -> HomeScreen(onOpen = openDetail)
+                        0 -> HomeScreen(onOpen = openDetail, onGoAccount = { tab = 2 })
                         1 -> AllotmentScreen(onCheck = openCheck, onOpen = openDetail, onGoPans = { tab = 2 })
                         else -> PanScreen()
                     }

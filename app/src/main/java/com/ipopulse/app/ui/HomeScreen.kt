@@ -66,12 +66,13 @@ private data class DayEvent(val label: String, val v: IpoView)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpen: (String) -> Unit) {
+fun HomeScreen(onOpen: (String) -> Unit, onGoAccount: () -> Unit = {}) {
     val all by Repo.views.collectAsState()
     val refreshing by Repo.refreshing.collectAsState()
     val last by Repo.lastUpdated.collectAsState()
     val error by Repo.lastError.collectAsState()
     val applied by Repo.applied.collectAsState()
+    val pans by com.ipopulse.app.data.PanStore.pans.collectAsState()
     val scope = rememberCoroutineScope()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -148,6 +149,21 @@ fun HomeScreen(onOpen: (String) -> Unit) {
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
                 item { TodayCard(events, next, onOpen) }
+                if (pans.isEmpty()) {
+                    item {
+                        Panel(Modifier.padding(top = 12.dp)) {
+                            Text("Get allotment results for your family", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Save your PAN cards once. The app checks allotment for all of them and notifies you",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Palette.secondary(),
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            PrimaryButton("Add PAN cards", onGoAccount)
+                        }
+                    }
+                }
                 item {
                     Column(Modifier.padding(top = 16.dp, bottom = 12.dp)) {
                         SearchField(query) { query = it }
