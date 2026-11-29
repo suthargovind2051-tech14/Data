@@ -1,0 +1,1417 @@
+--------- beginning of main
+11-29 20:27:17.841 D/StylusManager(  796): Stylus InputDevice changed: 14 virtio_input_multi_touch_11
+11-29 20:27:17.841 D/StylusManager(  796): Stylus InputDevice changed: 12 virtio_input_multi_touch_9
+11-29 20:27:17.842 D/StylusManager(  796): Stylus InputDevice changed: 9 virtio_input_multi_touch_6
+11-29 20:27:17.844 D/StylusManager(  796): Stylus InputDevice changed: 11 virtio_input_multi_touch_8
+11-29 20:27:17.848 D/StylusManager(  796): Stylus InputDevice changed: 4 virtio_input_multi_touch_1
+11-29 20:27:17.851 D/StylusManager(  796): Stylus InputDevice changed: 10 virtio_input_multi_touch_7
+11-29 20:27:17.856 D/StylusManager(  796): Stylus InputDevice changed: 6 virtio_input_multi_touch_3
+11-29 20:27:17.861 D/StylusManager(  796): Stylus InputDevice changed: 8 virtio_input_multi_touch_5
+11-29 20:27:17.867 V/MediaPlayerList(  977): mPackageChangedBroadcastReceiver: action: android.intent.action.PACKAGE_CHANGED
+11-29 20:27:17.867 V/MediaPlayerList(  977): mPackageChangedBroadcastReceiver: action: android.intent.action.PACKAGE_CHANGED
+--------- beginning of system
+11-29 20:27:17.867 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:27:17.868 D/StylusManager(  796): Stylus InputDevice changed: 7 virtio_input_multi_touch_4
+--------- beginning of kernel
+11-29 20:27:18.058 I/logd    (    0): logdr: UID=2000 GID=2000 PID=2391 b tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+11-29 20:27:17.870 D/CarrierSvcBindHelper( 1001): onPackageModified: com.ipopulse.app
+11-29 20:27:17.872 I/InputReader(  504): Reconfiguring input devices, changes=KEYBOARD_LAYOUTS
+11-29 20:27:17.872 I/PermissionControllerServiceImpl(  799): Updating user sensitive for uid 10141
+11-29 20:27:17.873 D/CarrierSvcBindHelper( 1001): No carrier app for: 0
+11-29 20:27:17.879 D/ImsResolver( 1001): maybeAddedImsService, packageName: com.ipopulse.app
+11-29 20:27:17.884 D/StylusManager(  796): Stylus InputDevice changed: 13 virtio_input_multi_touch_10
+11-29 20:27:17.886 D/StylusManager(  796): Stylus InputDevice changed: 5 virtio_input_multi_touch_2
+11-29 20:27:17.887 W/PackageManager(  504): Failed registering loading progress callback. Package is fully loaded.
+11-29 20:27:17.887 W/VoiceInteractionManager(  504): no available voice recognition services found for user 0
+11-29 20:27:17.887 D/CompatibilityChangeReporter(  504): Compat change id reported: 161252188; UID 10141; state: DISABLED
+11-29 20:27:17.888 W/ActivityTaskManager(  504): callingPackage for (uid=2000, pid=2396) has no WPC
+11-29 20:27:17.893 D/CompatibilityChangeReporter(  504): Compat change id reported: 244637991; UID 2000; state: ENABLED
+11-29 20:27:17.894 D/CompatibilityChangeReporter(  504): Compat change id reported: 265464455; UID 10141; state: DISABLED
+11-29 20:27:17.895 D/CompatibilityChangeReporter(  504): Compat change id reported: 265452344; UID 10141; state: DISABLED
+11-29 20:27:17.895 D/CompatibilityChangeReporter(  504): Compat change id reported: 266124927; UID 10141; state: DISABLED
+11-29 20:27:17.895 D/CompatibilityChangeReporter(  504): Compat change id reported: 265451093; UID 10141; state: DISABLED
+11-29 20:27:17.896 D/CompatibilityChangeReporter(  504): Compat change id reported: 265456536; UID 10141; state: DISABLED
+11-29 20:27:17.897 D/CompatibilityChangeReporter(  504): Compat change id reported: 255940284; UID 10141; state: DISABLED
+11-29 20:27:17.901 D/CompatibilityChangeReporter(  504): Compat change id reported: 236283604; UID 10141; state: DISABLED
+11-29 20:27:17.902 D/CompatibilityChangeReporter(  504): Compat change id reported: 263959004; UID 10141; state: DISABLED
+11-29 20:27:17.902 D/CompatibilityChangeReporter(  504): Compat change id reported: 264304459; UID 10141; state: DISABLED
+11-29 20:27:17.902 D/CompatibilityChangeReporter(  504): Compat change id reported: 264301586; UID 10141; state: DISABLED
+11-29 20:27:17.902 D/CompatibilityChangeReporter(  504): Compat change id reported: 254631730; UID 10141; state: DISABLED
+11-29 20:27:17.902 D/CompatibilityChangeReporter(  504): Compat change id reported: 273509367; UID 10141; state: DISABLED
+11-29 20:27:17.902 D/CompatibilityChangeReporter(  504): Compat change id reported: 263259275; UID 10141; state: DISABLED
+11-29 20:27:17.903 D/CompatibilityChangeReporter(  504): Compat change id reported: 174042980; UID 10141; state: DISABLED
+11-29 20:27:17.903 D/CompatibilityChangeReporter(  504): Compat change id reported: 174042936; UID 10141; state: DISABLED
+11-29 20:27:17.903 D/CompatibilityChangeReporter(  504): Compat change id reported: 181136395; UID 10141; state: DISABLED
+11-29 20:27:17.904 D/StylusManager(  796): Stylus InputDevice changed: 14 virtio_input_multi_touch_11
+11-29 20:27:17.906 D/StylusManager(  796): Stylus InputDevice changed: 12 virtio_input_multi_touch_9
+11-29 20:27:17.907 D/StylusManager(  796): Stylus InputDevice changed: 9 virtio_input_multi_touch_6
+11-29 20:27:17.907 D/CompatibilityChangeReporter(  504): Compat change id reported: 194480991; UID 10141; state: ENABLED
+11-29 20:27:17.908 D/StylusManager(  796): Stylus InputDevice changed: 11 virtio_input_multi_touch_8
+11-29 20:27:17.911 D/StylusManager(  796): Stylus InputDevice changed: 4 virtio_input_multi_touch_1
+11-29 20:27:17.912 D/StylusManager(  796): Stylus InputDevice changed: 10 virtio_input_multi_touch_7
+11-29 20:27:17.912 D/StylusManager(  796): Stylus InputDevice changed: 6 virtio_input_multi_touch_3
+11-29 20:27:17.912 D/StylusManager(  796): Stylus InputDevice changed: 8 virtio_input_multi_touch_5
+11-29 20:27:17.913 D/StylusManager(  796): Stylus InputDevice changed: 7 virtio_input_multi_touch_4
+11-29 20:27:17.913 D/CompatibilityChangeReporter(  504): Compat change id reported: 184838306; UID 10141; state: DISABLED
+11-29 20:27:17.914 D/CompatibilityChangeReporter(  504): Compat change id reported: 185004937; UID 10141; state: DISABLED
+11-29 20:27:17.914 D/CompatibilityChangeReporter(  504): Compat change id reported: 197654537; UID 10141; state: ENABLED
+11-29 20:27:17.916 V/SplashScreenExceptionList(  504): SplashScreen checking exception for package com.ipopulse.app (target sdk:35) -> false
+11-29 20:27:17.917 D/CompatibilityChangeReporter(  504): Compat change id reported: 205907456; UID 10141; state: ENABLED
+11-29 20:27:17.927 I/system_server(  504): Background concurrent copying GC freed 667215(29MB) AllocSpace objects, 70(1480KB) LOS objects, 49% free, 17MB/34MB, paused 69us,40us total 135.225ms
+11-29 20:27:17.933 D/CompatibilityChangeReporter(  796): Compat change id reported: 289878283; UID 10117; state: ENABLED
+11-29 20:27:17.938 D/SplashScreenView(  796): Build android.window.SplashScreenView{54be707 V.E...... ......ID 0,0-0,0}
+11-29 20:27:17.938 D/SplashScreenView(  796): Icon: view: android.widget.ImageView{81fb034 V.ED..... ......I. 0,0-0,0 #10204f0 android:id/splashscreen_icon_view} drawable: com.android.wm.shell.startingsurface.SplashscreenIconDrawableFactory$ImmobileIconDrawable@9660e5d size: 420
+11-29 20:27:17.938 D/SplashScreenView(  796): Branding: view: android.view.View{1c2a3d2 G.ED..... ......I. 0,0-0,0 #10204ef android:id/splashscreen_branding_view} drawable: null size w: 0 h: 0
+11-29 20:27:17.946 I/ActivityTaskManager(  504): START u0 {flg=0x10000000 cmp=com.ipopulse.app/.MainActivity} with LAUNCH_SINGLE_TOP from uid 2000 (BAL_ALLOW_PERMISSION) result code=0
+11-29 20:27:17.946 V/WindowManagerShell(  796): Transition requested: android.os.BinderProxy@435eca3 TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.ipopulse.app/.MainActivity } baseActivity=ComponentInfo{com.ipopulse.app/com.ipopulse.app.MainActivity} topActivity=ComponentInfo{com.ipopulse.app/com.ipopulse.app.MainActivity} origActivity=null realActivity=ComponentInfo{com.ipopulse.app/com.ipopulse.app.MainActivity} numActivities=1 lastActiveTime=43686 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@2219ba0} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{37a3359 com.ipopulse.app.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+11-29 20:27:17.947 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:27:17.947 D/CompatibilityChangeReporter(  504): Compat change id reported: 135634846; UID 10141; state: DISABLED
+11-29 20:27:17.949 D/CompatibilityChangeReporter(  504): Compat change id reported: 143937733; UID 10141; state: ENABLED
+11-29 20:27:17.950 D/CoreBackPreview(  504): Window{491bce5 u0 Splash Screen com.ipopulse.app}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@82d5274, mPriority=0, mIsAnimationCallback=false}
+11-29 20:27:17.952 W/VoiceInteractionManager(  504): no available voice recognition services found for user 0
+11-29 20:27:17.952 I/DropBoxManagerService(  504): add tag=system_server_strictmode isTagEnabled=true flags=0x2
+11-29 20:27:17.954 I/BpBinder(  389): onLastStrongRef automatically unlinking death recipients: 
+11-29 20:27:17.963 D/CompatibilityChangeReporter(  504): Compat change id reported: 265195908; UID 10141; state: ENABLED
+11-29 20:27:17.982 D/Zygote  (  325): Forked child process 2401
+11-29 20:27:17.982 I/ActivityManager(  504): Start proc 2401:com.ipopulse.app/u0a141 for next-top-activity {com.ipopulse.app/com.ipopulse.app.MainActivity}
+11-29 20:27:17.991 I/om.ipopulse.app( 2401): Using CollectorTypeCC GC.
+11-29 20:27:17.991 W/om.ipopulse.app( 2401): Unexpected CPU variant for x86: x86_64.
+11-29 20:27:17.991 W/om.ipopulse.app( 2401): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:27:18.078 E/om.ipopulse.app( 2401): Not starting debugger since process cannot load the jdwp agent.
+11-29 20:27:18.089 V/WindowManagerShell(  796): onTransitionReady android.os.BinderProxy@435eca3: {id=8 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{android.window.IWindowContainerToken$Stub$Proxy@298e64} m=OPEN f=NONE leash=Surface(name=Task=8)/@0xd6df491 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{android.window.IWindowContainerToken$Stub$Proxy@6c48cd} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x17b7ff6 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+11-29 20:27:18.089 V/WindowManager(  504): Sent Transition #8 createdAt=11-29 20:27:17.911 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=8 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=com.ipopulse.app/.MainActivity } baseActivity=ComponentInfo{com.ipopulse.app/com.ipopulse.app.MainActivity} topActivity=ComponentInfo{com.ipopulse.app/com.ipopulse.app.MainActivity} origActivity=null realActivity=ComponentInfo{com.ipopulse.app/com.ipopulse.app.MainActivity} numActivities=1 lastActiveTime=43686 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{57a40be Task{48d1c53 #8 type=standard A=10141:com.ipopulse.app}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{5bba51f com.ipopulse.app.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+11-29 20:27:18.090 V/WindowManager(  504):     startWCT=WindowContainerTransaction { changes = {} hops = [] errorCallbackToken=null taskFragmentOrganizer=null }
+11-29 20:27:18.090 V/WindowManager(  504):     info={id=8 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{57a40be Task{48d1c53 #8 type=standard A=10141:com.ipopulse.app}}} m=OPEN f=NONE leash=Surface(name=Task=8)/@0xa91040 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{22ef06c Task{311d0ca #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x2c589db sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+11-29 20:27:18.090 V/WindowManagerShell(  796): Playing animation for (#8)android.os.BinderProxy@435eca3@0
+11-29 20:27:18.090 V/WindowManagerShell(  796):  try handler com.android.wm.shell.transition.DefaultMixedHandler@6484c40
+11-29 20:27:18.090 V/WindowManagerShell(  796):  try handler com.android.wm.shell.keyguard.KeyguardTransitionHandler@d842779
+11-29 20:27:18.090 V/WindowManagerShell(  796):  try handler com.android.wm.shell.activityembedding.ActivityEmbeddingController@5e1dcbe
+11-29 20:27:18.091 V/WindowManagerShell(  796):  try handler com.android.wm.shell.recents.RecentsTransitionHandler@b61111f
+11-29 20:27:18.091 V/ShellRecents(  796): RecentsTransitionHandler.startAnimation: no controller found
+11-29 20:27:18.091 V/WindowManagerShell(  796):  try handler com.android.wm.shell.pip.PipTransition@885ec6c
+11-29 20:27:18.091 V/WindowManagerShell(  796):  try handler com.android.wm.shell.splitscreen.StageCoordinator@696c235
+11-29 20:27:18.091 V/WindowManagerShell(  796):  try handler com.android.wm.shell.transition.RemoteTransitionHandler@75b06ca
+11-29 20:27:18.091 V/WindowManagerShell(  796): Transition doesn't have explicit remote, search filters for match for {id=8 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{android.window.IWindowContainerToken$Stub$Proxy@298e64} m=OPEN f=NONE leash=Surface(name=Task=8)/@0xd6df491 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{android.window.IWindowContainerToken$Stub$Proxy@6c48cd} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x17b7ff6 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+11-29 20:27:18.091 V/WindowManagerShell(  796):  Checking filter Pair{{types=[] flags=0x0] notFlags=0x100 checks=[{atype=home independent=true modes=[OPEN,TO_FRONT] flags=NONE mustBeTask=false order=TOP topActivity=ComponentInfo{com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}},{atype=standard independent=true modes=[CLOSE,TO_BACK] flags=NONE mustBeTask=false order=ANY topActivity=null}]} RemoteTransition { remoteTransition = android.window.IRemoteTransition$Stub$Proxy@7d7a582, appThread = android.app.IApplicationThread$Stub$Proxy@fcb4493, debugName = QuickstepLaunchHome }}
+11-29 20:27:18.091 V/WindowManagerShell(  796):  Delegate animation for #8 to null
+11-29 20:27:18.091 V/WindowManagerShell(  796):  try handler com.android.wm.shell.transition.DefaultTransitionHandler@3fe4cb1
+11-29 20:27:18.092 V/WindowManagerShell(  796): start default transition animation, info = {id=8 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{android.window.IWindowContainerToken$Stub$Proxy@298e64} m=OPEN f=NONE leash=Surface(name=Task=8)/@0xd6df491 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{android.window.IWindowContainerToken$Stub$Proxy@6c48cd} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x17b7ff6 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+11-29 20:27:18.092 V/WindowManagerShell(  796): loadAnimation: anim=android.view.animation.AnimationSet@81a4c9 animAttr=0x13 type=OPEN isEntrance=false
+11-29 20:27:18.097 V/WindowManagerShell(  796): loadAnimation: anim=android.view.animation.AnimationSet@a76c485 animAttr=0x12 type=OPEN isEntrance=true
+11-29 20:27:18.097 V/WindowManagerShell(  796):  animated by com.android.wm.shell.transition.DefaultTransitionHandler@3fe4cb1
+11-29 20:27:18.100 D/CompatibilityChangeReporter( 2401): Compat change id reported: 171979766; UID 10141; state: ENABLED
+11-29 20:27:18.101 D/CompatibilityChangeReporter( 2401): Compat change id reported: 242716250; UID 10141; state: ENABLED
+11-29 20:27:18.102 D/CompatibilityChangeReporter(  504): Compat change id reported: 170503758; UID 10141; state: ENABLED
+11-29 20:27:18.109 D/EGL_emulation( 1042): app_time_stats: avg=4569.72ms min=88.69ms max=13529.00ms count=3
+11-29 20:27:18.115 V/WindowManagerShell(  796): Transition animation finished (aborted=false), notifying core (#8)android.os.BinderProxy@435eca3@0
+11-29 20:27:18.116 V/WindowManager(  504): Finish Transition #8: created at 11-29 20:27:17.911 collect-started=0.022ms request-sent=35.209ms started=35.833ms ready=173.235ms sent=177.695ms finished=205.209ms
+11-29 20:27:18.117 V/WindowManagerShell(  796): Track 0 became idle
+11-29 20:27:18.117 V/WindowManagerShell(  796): All active transition animations finished
+11-29 20:27:18.141 D/nativeloader( 2401): Configuring clns-6 for other apk /data/app/~~tOeJCYrnhuS0BDWXf1XRmQ==/com.ipopulse.app-FKvFSO-IeUeC7-vsW6iuEw==/base.apk. target_sdk_version=35, uses_libraries=, library_path=/data/app/~~tOeJCYrnhuS0BDWXf1XRmQ==/com.ipopulse.app-FKvFSO-IeUeC7-vsW6iuEw==/lib/x86_64:/data/app/~~tOeJCYrnhuS0BDWXf1XRmQ==/com.ipopulse.app-FKvFSO-IeUeC7-vsW6iuEw==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.ipopulse.app
+11-29 20:27:18.144 V/GraphicsEnvironment( 2401): Currently set values for:
+11-29 20:27:18.144 V/GraphicsEnvironment( 2401):   angle_gl_driver_selection_pkgs=[]
+11-29 20:27:18.144 V/GraphicsEnvironment( 2401):   angle_gl_driver_selection_values=[]
+11-29 20:27:18.144 V/GraphicsEnvironment( 2401): ANGLE GameManagerService for com.ipopulse.app: false
+11-29 20:27:18.144 V/GraphicsEnvironment( 2401): com.ipopulse.app is not listed in per-application setting
+11-29 20:27:18.144 V/GraphicsEnvironment( 2401): Neither updatable production driver nor prerelease driver is supported.
+11-29 20:27:18.202 D/WM-WrkMgrInitializer( 2401): Initializing WorkManager with default configuration.
+11-29 20:27:18.209 D/PackageManager(  504): Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+11-29 20:27:18.209 D/PackageManager(  504): Clear ephemeral installer activity
+11-29 20:27:18.217 D/WM-PackageManagerHelper( 2401): androidx.work.impl.background.systemjob.SystemJobService enabled
+11-29 20:27:18.218 D/WM-Schedulers( 2401): Created SystemJobScheduler and enabled SystemJobService
+11-29 20:27:18.229 D/WM-ForceStopRunnable( 2401): The default process name was not specified.
+11-29 20:27:18.269 D/WM-ForceStopRunnable( 2401): Performing cleanup operations.
+11-29 20:27:18.348 D/CompatibilityChangeReporter( 2401): Compat change id reported: 160794467; UID 10141; state: ENABLED
+11-29 20:27:18.352 D/WM-PackageManagerHelper( 2401): Skipping component enablement for androidx.work.impl.background.systemalarm.RescheduleReceiver
+11-29 20:27:18.356 I/ActivityManager(  504): Flag disabled. Ignoring finishAttachApplication from uid: 10141. pid: 2401
+11-29 20:27:18.370 D/CompatibilityChangeReporter( 2401): Compat change id reported: 237531167; UID 10141; state: DISABLED
+11-29 20:27:18.374 W/OpenGLRenderer( 2401): Unknown dataspace 0
+11-29 20:27:18.378 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:27:18.381 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:27:18.382 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:27:18.382 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:27:18.383 D/CompatibilityChangeReporter( 2401): Compat change id reported: 194532703; UID 10141; state: ENABLED
+11-29 20:27:18.384 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:27:18.385 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:27:18.385 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:27:18.385 I/resolv  (  324): resolv_cache_lookup: Waiting for previous request
+11-29 20:27:18.386 D/EGL_emulation(  796): app_time_stats: avg=13126.73ms min=13126.73ms max=13126.73ms count=1
+11-29 20:27:18.386 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:27:18.387 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:27:18.387 I/resolv  (  324): resolv_cache_lookup: Waiting for previous request
+11-29 20:27:18.396 D/AutofillManagerServiceImpl(  504): Reset component for user 0:null
+11-29 20:27:18.397 D/CompatibilityChangeReporter(  504): Compat change id reported: 261072174; UID 1000; state: ENABLED
+11-29 20:27:18.398 D/AutofillUI(  504): destroySaveUiUiThread(): already destroyed
+11-29 20:27:18.405 I/resolv  (  324): res_nsend: used send_dg 92 terrno: 0
+11-29 20:27:18.405 I/resolv  (  324): doQuery: rcode=0, ancount=0, return value=92
+11-29 20:27:18.409 I/resolv  (  324): resolv_cache_lookup: FOUND IN CACHE entry=0x7209fbe8bd30
+11-29 20:27:18.410 I/resolv  (  324): doQuery: rcode=0, ancount=0, return value=92
+11-29 20:27:18.412 D/ControlsListingControllerImpl(  796): ServiceConfig reloaded, count: 0
+11-29 20:27:18.413 D/ControlsListingControllerImpl(  796): ServiceConfig reloaded, count: 0
+11-29 20:27:18.413 D/CoreBackPreview(  504): Window{c5fa446 u0 com.ipopulse.app/com.ipopulse.app.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@ff8f61e, mPriority=0, mIsAnimationCallback=false}
+11-29 20:27:18.414 D/CompatibilityChangeReporter( 2401): Compat change id reported: 253665015; UID 10141; state: ENABLED
+11-29 20:27:18.414 D/WM-SystemJobScheduler( 2401): Scheduling work ID 61bc393f-3afd-4fd5-84da-0da65a6aedb1Job ID 0
+11-29 20:27:18.414 D/CompatibilityChangeReporter(  504): Compat change id reported: 271850009; UID 10141; state: ENABLED
+11-29 20:27:18.414 D/CompatibilityChangeReporter(  504): Compat change id reported: 253665015; UID 10141; state: ENABLED
+11-29 20:27:18.414 D/CompatibilityChangeReporter(  504): Compat change id reported: 194532703; UID 10141; state: ENABLED
+11-29 20:27:18.415 D/ConnectivityService(  504): requestNetwork for uid/pid:1000/504 asUid: 10141 activeRequest: null callbackRequest: 51 [NetworkRequest [ REQUEST id=52, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+11-29 20:27:18.415 D/ConnectivityService(  504): NetReassign [52 : null → 100] [c 0] [a 1] [i 0]
+11-29 20:27:18.416 D/WifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=52, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-29 20:27:18.416 D/UntrustedWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=52, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-29 20:27:18.416 D/OemPaidWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=52, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-29 20:27:18.416 D/MultiInternetWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=52, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-29 20:27:18.416 D/WM-GreedyScheduler( 2401): Starting tracking for 61bc393f-3afd-4fd5-84da-0da65a6aedb1
+11-29 20:27:18.422 D/EGL_emulation(  796): app_time_stats: avg=7703.29ms min=196.01ms max=15210.56ms count=2
+11-29 20:27:18.431 D/libEGL  ( 2401): loaded /vendor/lib64/egl/libEGL_emulation.so
+11-29 20:27:18.432 D/libEGL  ( 2401): loaded /vendor/lib64/egl/libGLESv1_CM_emulation.so
+11-29 20:27:18.433 D/WM-ConstraintTracker( 2401): NetworkStateTracker24: initial state = NetworkState(isConnected=true, isValidated=true, isMetered=false, isNotRoaming=true)
+11-29 20:27:18.433 D/WM-NetworkStateTracker( 2401): Registering network callback
+11-29 20:27:18.434 D/ConnectivityService(  504): requestNetwork for uid/pid:10141/2401 activeRequest: null callbackRequest: 53 [NetworkRequest [ REQUEST id=54, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 10141 RequestorPkg: com.ipopulse.app UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+11-29 20:27:18.435 D/ConnectivityService(  504): NetReassign [54 : null → 100] [c 0] [a 0] [i 0]
+11-29 20:27:18.435 D/WifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=54, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 10141 RequestorPkg: com.ipopulse.app UnderlyingNetworks: Null] ]
+11-29 20:27:18.435 D/UntrustedWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=54, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 10141 RequestorPkg: com.ipopulse.app UnderlyingNetworks: Null] ]
+11-29 20:27:18.435 D/OemPaidWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=54, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 10141 RequestorPkg: com.ipopulse.app UnderlyingNetworks: Null] ]
+11-29 20:27:18.435 D/MultiInternetWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=54, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 10141 RequestorPkg: com.ipopulse.app UnderlyingNetworks: Null] ]
+11-29 20:27:18.436 I/resolv  (  324): res_nsend: used send_dg 45 terrno: 0
+11-29 20:27:18.436 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=45
+11-29 20:27:18.436 I/resolv  (  324): resolv_cache_lookup: FOUND IN CACHE entry=0x7208ebe89ab0
+11-29 20:27:18.436 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=45
+11-29 20:27:18.439 D/TrafficStats( 2401): tagSocket(74) with statsTag=0xffffffff, statsUid=-1
+11-29 20:27:18.440 D/TrafficStats( 2401): tagSocket(82) with statsTag=0xffffffff, statsUid=-1
+11-29 20:27:18.442 I/resolv  (  324): res_nsend: used send_dg 115 terrno: 0
+11-29 20:27:18.442 I/resolv  (  324): doQuery: rcode=0, ancount=3, return value=115
+11-29 20:27:18.443 D/PackageManager(  504): Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+11-29 20:27:18.443 D/PackageManager(  504): Clear ephemeral installer activity
+11-29 20:27:18.444 D/libEGL  ( 2401): loaded /vendor/lib64/egl/libGLESv2_emulation.so
+11-29 20:27:18.444 D/WM-PackageManagerHelper( 2401): androidx.work.impl.background.systemalarm.RescheduleReceiver enabled
+11-29 20:27:18.444 D/WM-GreedyScheduler( 2401): Constraints met: Scheduling work ID WorkGenerationalId(workSpecId=61bc393f-3afd-4fd5-84da-0da65a6aedb1, generation=0)
+11-29 20:27:18.450 D/WM-Processor( 2401): Processor: processing WorkGenerationalId(workSpecId=61bc393f-3afd-4fd5-84da-0da65a6aedb1, generation=0)
+11-29 20:27:18.458 D/CompatibilityChangeReporter( 2401): Compat change id reported: 263076149; UID 10141; state: ENABLED
+11-29 20:27:18.461 D/WM-NetworkStateTracker( 2401): Network capabilities changed: [ Transports: WIFI Capabilities: NOT_METERED&INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&VALIDATED&NOT_ROAMING&FOREGROUND&NOT_CONGESTED&NOT_SUSPENDED&NOT_VCN_MANAGED LinkUpBandwidth>=12000Kbps LinkDnBandwidth>=30000Kbps TransportInfo: <SSID: <unknown ssid>, BSSID: 02:00:00:00:00:00, MAC: 02:00:00:00:00:00, IP: /10.0.2.16, Security type: 0, Supplicant state: COMPLETED, Wi-Fi standard: 1, RSSI: -50, Link speed: 1Mbps, Tx Link speed: 1Mbps, Max Supported Tx Link speed: 54Mbps, Rx Link speed: 2Mbps, Max Supported Rx Link speed: 54Mbps, Frequency: 2437MHz, Net ID: -1, Metered hint: false, score: 60, isUsable: true, CarrierMerged: false, SubscriptionId: -1, IsPrimary: -1, Trusted: true, Restricted: false, Ephemeral: false, OEM paid: false, OEM private: false, OSU AP: false, FQDN: <none>, Provider friendly name: <none>, Requesting package name: <none><none>MLO Information: , Is TID-To-Link negotiation supported by the AP: false, AP MLD Address: <none>, AP MLO Link Id: <none>, AP MLO Affiliated links: <none>> SignalStrength: -50 UnderlyingNetworks: Null]
+11-29 20:27:18.508 D/CompatibilityChangeReporter( 2401): Compat change id reported: 289878283; UID 10141; state: ENABLED
+11-29 20:27:18.524 I/resolv  (  324): res_nsend: used send_dg 148 terrno: 0
+11-29 20:27:18.524 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=148
+11-29 20:27:18.525 D/TrafficStats( 2401): tagSocket(75) with statsTag=0xffffffff, statsUid=-1
+11-29 20:27:18.532 W/ServiceManagerCppClient(  389): Permission failure: android.permission.ROTATE_SURFACE_FLINGER from uid=10141 pid=2401
+11-29 20:27:18.532 D/PermissionCache(  389): checking android.permission.ROTATE_SURFACE_FLINGER for uid=10141 => denied (68 us)
+11-29 20:27:18.532 W/ServiceManagerCppClient(  389): Permission failure: android.permission.INTERNAL_SYSTEM_WINDOW from uid=10141 pid=2401
+11-29 20:27:18.532 D/PermissionCache(  389): checking android.permission.INTERNAL_SYSTEM_WINDOW for uid=10141 => denied (31 us)
+11-29 20:27:18.532 W/ServiceManagerCppClient(  389): Permission failure: android.permission.ACCESS_SURFACE_FLINGER from uid=10141 pid=2401
+11-29 20:27:18.532 D/PermissionCache(  389): checking android.permission.ACCESS_SURFACE_FLINGER for uid=10141 => denied (25 us)
+11-29 20:27:18.533 W/ServiceManagerCppClient(  389): Permission failure: android.permission.ROTATE_SURFACE_FLINGER from uid=10141 pid=0
+11-29 20:27:18.533 D/PermissionCache(  389): checking android.permission.ROTATE_SURFACE_FLINGER for uid=10141 => denied (310 us)
+11-29 20:27:18.537 W/OpenGLRenderer( 2401): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+11-29 20:27:18.564 I/hwservicemanager(  134): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+11-29 20:27:18.564 I/Gralloc4( 2401): mapper 4.x is not supported
+11-29 20:27:18.752 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+11-29 20:27:18.823 I/RoleService(  504): Granting default roles...
+11-29 20:27:19.118 W/ServiceManagerCppClient(  504): Permission failure: android.permission.ROTATE_SURFACE_FLINGER from uid=10141 pid=0
+11-29 20:27:19.118 D/PermissionCache(  504): checking android.permission.ROTATE_SURFACE_FLINGER for uid=10141 => denied (87 us)
+11-29 20:27:19.119 W/ServiceManagerCppClient(  504): Permission failure: android.permission.INTERNAL_SYSTEM_WINDOW from uid=10141 pid=0
+11-29 20:27:19.119 D/PermissionCache(  504): checking android.permission.INTERNAL_SYSTEM_WINDOW for uid=10141 => denied (14 us)
+11-29 20:27:19.119 W/ServiceManagerCppClient(  504): Permission failure: android.permission.ACCESS_SURFACE_FLINGER from uid=10141 pid=0
+11-29 20:27:19.119 D/PermissionCache(  504): checking android.permission.ACCESS_SURFACE_FLINGER for uid=10141 => denied (10 us)
+11-29 20:27:19.122 I/ActivityTaskManager(  504): Displayed com.ipopulse.app/.MainActivity for user 0: +1s233ms
+11-29 20:27:19.131 I/Choreographer( 2401): Skipped 44 frames!  The application may be doing too much work on its main thread.
+11-29 20:27:19.147 I/OpenGLRenderer( 2401): Davey! duration=910ms; Flags=1, FrameTimelineVsyncId=3236, IntendedVsync=43961779556, Vsync=44111779550, InputEventId=0, HandleInputStart=44117486151, AnimationStart=44117486462, PerformTraversalsStart=44117533592, DrawStart=44323528213, FrameDeadline=43978446222, FrameInterval=44117438000, FrameStartTime=16666666, SyncQueued=44333135560, SyncStart=44334571436, IssueDrawCommandsStart=44335966602, SwapBuffers=44732180138, FrameCompleted=44873414987, DequeueBufferDuration=2623, QueueBufferDuration=216953, GpuCompleted=44873414987, SwapBuffersCompleted=44859022840, DisplayPresentTime=0, CommandSubmissionCompleted=44732180138, 
+11-29 20:27:19.153 W/WindowOnBackDispatcher(  796): sendCancelIfRunning: isInProgress=falsecallback=android.view.ViewRootImpl$$ExternalSyntheticLambda17@c94d1cc
+11-29 20:27:19.153 D/CoreBackPreview(  504): Window{491bce5 u0 Splash Screen com.ipopulse.app EXITING}: Setting back callback null
+11-29 20:27:19.154 W/InputManager-JNI(  504): Input channel object '491bce5 Splash Screen com.ipopulse.app (client)' was disposed without first being removed with the input manager!
+11-29 20:27:19.162 I/ImeTracker( 1042): com.android.launcher3:a657019f: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+11-29 20:27:19.162 I/ImeTracker(  504): com.android.launcher3:a657019f: onCancelled at PHASE_SERVER_SHOULD_HIDE
+11-29 20:27:19.166 D/WM-WorkerWrapper( 2401): Starting work for com.ipopulse.app.work.SyncWorker
+11-29 20:27:19.235 D/CompatibilityChangeReporter(  504): Compat change id reported: 214016041; UID 10141; state: ENABLED
+11-29 20:27:19.235 I/ImeTracker(  504): com.ipopulse.app:a677cad: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+11-29 20:27:19.235 I/ImeTracker(  504): com.ipopulse.app:a677cad: onCancelled at PHASE_SERVER_SHOULD_HIDE
+11-29 20:27:19.236 D/WM-SystemJobService( 2401): onStartJob for WorkGenerationalId(workSpecId=61bc393f-3afd-4fd5-84da-0da65a6aedb1, generation=0)
+11-29 20:27:19.266 D/WM-Processor( 2401): Work WorkGenerationalId(workSpecId=61bc393f-3afd-4fd5-84da-0da65a6aedb1, generation=0) is already enqueued for processing
+11-29 20:27:19.266 I/WM-WorkerWrapper( 2401): Worker result SUCCESS for Work [ id=61bc393f-3afd-4fd5-84da-0da65a6aedb1, tags={ com.ipopulse.app.work.SyncWorker } ]
+11-29 20:27:19.398 D/WM-Processor( 2401): Processor 61bc393f-3afd-4fd5-84da-0da65a6aedb1 executed; reschedule = false
+11-29 20:27:19.398 D/WM-GreedyScheduler( 2401): Stopping tracking for WorkGenerationalId(workSpecId=61bc393f-3afd-4fd5-84da-0da65a6aedb1, generation=0)
+11-29 20:27:19.405 D/WM-SystemJobService( 2401): 61bc393f-3afd-4fd5-84da-0da65a6aedb1 executed on JobScheduler
+11-29 20:27:19.405 D/WM-SystemJobService( 2401): onStopJob for WorkGenerationalId(workSpecId=61bc393f-3afd-4fd5-84da-0da65a6aedb1, generation=0)
+11-29 20:27:19.406 D/WM-GreedyScheduler( 2401): Cancelling work ID 61bc393f-3afd-4fd5-84da-0da65a6aedb1
+11-29 20:27:19.407 W/JobScheduler(  504): Job didn't exist in JobStore: 1321eff {androidx.work.systemjobscheduler} #u0a141/0 @androidx.work.systemjobscheduler@com.ipopulse.app/androidx.work.impl.background.systemjob.SystemJobService
+11-29 20:27:19.408 D/WM-SystemJobScheduler( 2401): Scheduling work ID 61bc393f-3afd-4fd5-84da-0da65a6aedb1Job ID 1
+11-29 20:27:19.415 D/WM-NetworkStateTracker( 2401): Unregistering network callback
+11-29 20:27:19.454 I/OpenGLRenderer( 2401): Davey! duration=1009ms; Flags=0, FrameTimelineVsyncId=3281, IntendedVsync=44128446216, Vsync=44861779520, InputEventId=0, HandleInputStart=44871659665, AnimationStart=44871660025, PerformTraversalsStart=44901451276, DrawStart=44902849807, FrameDeadline=44895112852, FrameInterval=44871579185, FrameStartTime=16666666, SyncQueued=44904913869, SyncStart=44904939747, IssueDrawCommandsStart=44905293674, SwapBuffers=45053626485, FrameCompleted=45137618482, DequeueBufferDuration=4317, QueueBufferDuration=12776022, GpuCompleted=45137563069, SwapBuffersCompleted=45137618482, DisplayPresentTime=98273146699776, CommandSubmissionCompleted=45053626485, 
+11-29 20:27:19.456 D/EGL_emulation(  796): app_time_stats: avg=212.73ms min=3.78ms max=765.68ms count=5
+11-29 20:27:19.466 D/CompatibilityChangeReporter( 2401): Compat change id reported: 247079863; UID 10141; state: ENABLED
+11-29 20:27:19.467 D/TrafficStats( 2401): tagSocket(109) with statsTag=0xffffffff, statsUid=-1
+11-29 20:27:19.819 I/AidlLazyServiceRegistrar( 2373): Process has 0 (of 1 available) client(s) in use after notification artd has clients: 0
+11-29 20:27:19.819 I/AidlLazyServiceRegistrar( 2373): Trying to shut down the service. No clients in use for any service in process.
+11-29 20:27:20.008 I/servicemanager(    0): Notifying artd they don't (previously: do) have clients when we now have no record of a client
+11-29 20:27:20.010 I/servicemanager(    0): Unregistering artd
+11-29 20:27:20.011 I/BpBinder(    0): onLastStrongRef automatically unlinking death recipients:
+11-29 20:27:19.822 I/AidlLazyServiceRegistrar( 2373): Unregistered all clients and exiting
+11-29 20:27:20.014 I/init    (    0): Service 'artd' (pid 2373) exited with status 0 oneshot service took 2.566000 seconds in background
+11-29 20:27:20.016 I/init    (    0): Sending signal 9 to service 'artd' (pid 2373) process group...
+11-29 20:27:20.018 I/libprocessgroup(    0): Successfully killed process cgroup uid 1082 pid 2373 in 0ms
+11-29 20:27:20.319 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:27:20.948 E/TaskPersister(  504): File error accessing recents directory (directory doesn't exist?).
+11-29 20:27:21.434 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:27:21.438 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:27:21.438 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:27:21.439 I/resolv  (  324): resolv_cache_lookup: FOUND IN CACHE entry=0x7208ebe89ab0
+11-29 20:27:21.439 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:27:21.439 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=45
+11-29 20:27:21.439 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:27:21.439 I/resolv  (  324): resolv_cache_lookup: FOUND IN CACHE entry=0x7208ebe89ab0
+11-29 20:27:21.440 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=45
+11-29 20:27:21.441 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:27:21.441 I/resolv  (  324): resolv_cache_lookup: FOUND IN CACHE entry=0x7209fbe8bd30
+11-29 20:27:21.441 I/resolv  (  324): doQuery: rcode=0, ancount=0, return value=92
+11-29 20:27:21.442 D/TrafficStats( 2401): tagSocket(82) with statsTag=0xffffffff, statsUid=-1
+11-29 20:27:21.442 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:27:21.442 I/resolv  (  324): resolv_cache_lookup: FOUND IN CACHE entry=0x7209fbe8bd30
+11-29 20:27:21.442 I/resolv  (  324): doQuery: rcode=0, ancount=0, return value=92
+11-29 20:27:21.442 D/TrafficStats( 2401): tagSocket(117) with statsTag=0xffffffff, statsUid=-1
+11-29 20:27:21.442 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:27:21.442 I/resolv  (  324): resolv_cache_lookup: FOUND IN CACHE entry=0x7209fbe8bd30
+11-29 20:27:21.442 I/resolv  (  324): doQuery: rcode=0, ancount=0, return value=92
+11-29 20:27:21.444 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:27:21.444 I/resolv  (  324): resolv_cache_lookup: FOUND IN CACHE entry=0x7208ebe89ab0
+11-29 20:27:21.444 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=45
+11-29 20:27:21.445 D/TrafficStats( 2401): tagSocket(116) with statsTag=0xffffffff, statsUid=-1
+11-29 20:27:21.628 D/EGL_emulation( 2401): app_time_stats: avg=830.85ms min=40.56ms max=2173.40ms count=3
+11-29 20:27:22.301 D/OomAdjuster(  504): Not killing cached processes
+11-29 20:27:22.443 D/StatusBarIconController(  796): ignoring old pipeline callbacks, because the new mobile icons are enabled
+11-29 20:27:22.525 D/TrafficStats( 2401): tagSocket(116) with statsTag=0xffffffff, statsUid=-1
+11-29 20:27:23.502 D/EGL_emulation( 2401): app_time_stats: avg=621.89ms min=25.20ms max=1001.20ms count=3
+11-29 20:27:24.177 D/AndroidRuntime( 2489): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:27:24.184 I/AndroidRuntime( 2489): Using default boot image
+11-29 20:27:24.184 I/AndroidRuntime( 2489): Leaving lock profiling enabled
+11-29 20:27:24.189 I/app_process( 2489): Core platform API reporting enabled, enforcing=false
+11-29 20:27:24.189 I/app_process( 2489): Using CollectorTypeCC GC.
+11-29 20:27:24.199 D/ProfileInstaller( 2401): Installing profile for com.ipopulse.app
+11-29 20:27:24.234 I/om.ipopulse.app( 2401): Background concurrent copying GC freed 193159(6041KB) AllocSpace objects, 55(1800KB) LOS objects, 49% free, 9241KB/18MB, paused 72us,33us total 224.352ms
+11-29 20:27:24.297 D/nativeloader( 2489): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:27:24.306 D/app_process( 2489): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:27:24.306 D/app_process( 2489): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:27:24.310 W/app_process( 2489): Unexpected CPU variant for x86: x86_64.
+11-29 20:27:24.310 W/app_process( 2489): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:27:24.312 W/app_process( 2489): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:27:24.314 W/app_process( 2489): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:27:24.324 W/libc    ( 2489): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:27:24.324 W/libc    ( 2489): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:27:24.324 W/libc    ( 2489): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:27:24.325 D/AndroidRuntime( 2489): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:27:24.327 D/UiAutomationConnection( 2489): Created on user UserHandle{0}
+11-29 20:27:24.327 I/UiAutomation( 2489): Initialized for user 0 on display 0
+11-29 20:27:24.327 W/UiAutomation( 2489): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:27:24.321 W/main    ( 2489): type=1400 audit(0.0:15): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:27:24.328 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:27:24.328 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:27:24.329 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:27:24.321 W/main    ( 2489): type=1400 audit(0.0:16): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:27:24.332 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:27:24.333 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:27:24.334 V/UiAutomation( 2489): Init UiAutomation@54384a0[id=1, displayId=0, flags=0]
+11-29 20:27:24.321 W/main    ( 2489): type=1400 audit(0.0:17): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:27:24.335 D/SafetySourceDataValidator(  504): No cert check requested for package com.android.permissioncontroller
+11-29 20:27:25.337 D/CompatibilityChangeReporter( 1418): Compat change id reported: 183155436; UID 10125; state: ENABLED
+11-29 20:27:25.337 D/CompatibilityChangeReporter(  504): Compat change id reported: 149924527; UID 2000; state: ENABLED
+11-29 20:27:25.337 D/CompatibilityChangeReporter(  504): Compat change id reported: 132649864; UID 2000; state: DISABLED
+11-29 20:27:25.338 W/MediaProvider( 1418): isAppCloneUserPair for user 0: false
+11-29 20:27:25.368 D/EGL_emulation( 2401): app_time_stats: avg=261.52ms min=26.74ms max=867.13ms count=7
+11-29 20:27:25.382 W/AccessibilityNodeInfoDumper( 2489): Fetch time: 46ms
+11-29 20:27:25.383 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:27:25.383 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:27:25.383 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:27:25.384 D/AndroidRuntime( 2489): Shutting down VM
+11-29 20:27:26.277 W/BpBinder( 2515): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+11-29 20:27:26.277 W/ProcessState( 2515): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+11-29 20:27:26.279 W/ServiceManagerCppClient(  389): Permission failure: android.permission.CAPTURE_BLACKOUT_CONTENT from uid=2000 pid=2515
+11-29 20:27:26.279 D/PermissionCache(  389): checking android.permission.CAPTURE_BLACKOUT_CONTENT for uid=2000 => denied (191 us)
+11-29 20:27:26.293 I/hwservicemanager(  134): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+11-29 20:27:26.479 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+11-29 20:27:26.294 I/Gralloc4( 2515): mapper 4.x is not supported
+11-29 20:27:26.501 D/EGL_emulation( 2401): app_time_stats: avg=566.31ms min=131.97ms max=1000.65ms count=2
+11-29 20:27:27.879 D/OomAdjuster(  504): Not killing cached processes
+11-29 20:27:28.166 D/ActivityManager(  504): freezing 1528 com.android.documentsui
+11-29 20:27:28.226 D/CarrierSvcBindHelper( 1001): onPackageModified: com.ipopulse.app
+11-29 20:27:28.228 D/CarrierSvcBindHelper( 1001): No carrier app for: 0
+11-29 20:27:28.228 D/ControlsListingControllerImpl(  796): ServiceConfig reloaded, count: 0
+11-29 20:27:28.230 V/MediaPlayerList(  977): mPackageChangedBroadcastReceiver: action: android.intent.action.PACKAGE_CHANGED
+11-29 20:27:28.230 V/MediaPlayerList(  977): mPackageChangedBroadcastReceiver: action: android.intent.action.PACKAGE_CHANGED
+11-29 20:27:28.230 I/InputReader(  504): Reconfiguring input devices, changes=KEYBOARD_LAYOUTS
+11-29 20:27:28.233 W/VoiceInteractionManager(  504): no available voice recognition services found for user 0
+11-29 20:27:28.243 D/ImsResolver( 1001): maybeAddedImsService, packageName: com.ipopulse.app
+11-29 20:27:28.244 I/PermissionControllerServiceImpl(  799): Updating user sensitive for uid 10141
+11-29 20:27:28.246 D/StylusManager(  796): Stylus InputDevice changed: 14 virtio_input_multi_touch_11
+11-29 20:27:28.247 D/StylusManager(  796): Stylus InputDevice changed: 12 virtio_input_multi_touch_9
+11-29 20:27:28.248 D/StylusManager(  796): Stylus InputDevice changed: 9 virtio_input_multi_touch_6
+11-29 20:27:28.248 D/StylusManager(  796): Stylus InputDevice changed: 11 virtio_input_multi_touch_8
+11-29 20:27:28.248 D/StylusManager(  796): Stylus InputDevice changed: 4 virtio_input_multi_touch_1
+11-29 20:27:28.249 D/StylusManager(  796): Stylus InputDevice changed: 10 virtio_input_multi_touch_7
+11-29 20:27:28.249 D/StylusManager(  796): Stylus InputDevice changed: 6 virtio_input_multi_touch_3
+11-29 20:27:28.250 D/StylusManager(  796): Stylus InputDevice changed: 8 virtio_input_multi_touch_5
+11-29 20:27:28.250 D/StylusManager(  796): Stylus InputDevice changed: 7 virtio_input_multi_touch_4
+11-29 20:27:28.250 D/StylusManager(  796): Stylus InputDevice changed: 13 virtio_input_multi_touch_10
+11-29 20:27:28.251 D/StylusManager(  796): Stylus InputDevice changed: 5 virtio_input_multi_touch_2
+11-29 20:27:28.337 I/keystore2(  157): system/security/keystore2/src/watchdog.rs:319 - Watchdog thread idle -> terminating. Have a great day.
+11-29 20:27:28.500 D/EGL_emulation( 2401): app_time_stats: avg=999.44ms min=998.98ms max=999.90ms count=2
+11-29 20:27:29.329 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:27:29.500 D/EGL_emulation( 2401): app_time_stats: avg=1000.17ms min=1000.17ms max=1000.17ms count=1
+11-29 20:27:30.501 D/EGL_emulation( 2401): app_time_stats: avg=1000.48ms min=1000.48ms max=1000.48ms count=1
+11-29 20:27:31.320 D/ActivityManager(  504): freezing 1896 com.android.traceur
+11-29 20:27:32.306 D/ActivityManager(  504): freezing 1226 com.android.cellbroadcastreceiver.module
+11-29 20:27:32.306 D/ActivityManager(  504): freezing 1266 com.android.cellbroadcastreceiver
+11-29 20:27:32.443 D/StatusBarIconController(  796): ignoring old pipeline callbacks, because the new mobile icons are enabled
+11-29 20:27:32.499 D/EGL_emulation( 2401): app_time_stats: avg=998.99ms min=998.00ms max=999.98ms count=2
+11-29 20:27:32.504 D/ActivityManager(  504): freezing 1979 com.android.imsserviceentitlement
+11-29 20:27:32.656 D/ActivityManager(  504): freezing 1490 com.android.messaging
+11-29 20:27:32.735 D/ActivityManager(  504): freezing 2036 com.android.calendar
+11-29 20:27:32.741 D/ActivityManager(  504): freezing 1720 com.android.providers.calendar
+11-29 20:27:32.787 D/ActivityManager(  504): freezing 2061 com.android.camera2
+11-29 20:27:33.131 D/ActivityManager(  504): freezing 2116 com.android.contacts
+11-29 20:27:33.276 D/ActivityManager(  504): freezing 2167 com.android.dynsystem:dynsystem
+11-29 20:27:33.276 D/ActivityManager(  504): freezing 2134 com.android.dynsystem
+11-29 20:27:33.276 D/ActivityManager(  504): freezing 1004 com.android.settings
+11-29 20:27:33.276 D/ActivityManager(  504): freezing 1898 com.android.localtransport
+11-29 20:27:33.277 D/ActivityManager(  504): freezing 1614 com.android.keychain
+11-29 20:27:33.501 D/EGL_emulation( 2401): app_time_stats: avg=1001.46ms min=1001.46ms max=1001.46ms count=1
+11-29 20:27:33.861 D/OomAdjuster(  504): Not killing cached processes
+11-29 20:27:34.018 D/ActivityManager(  504): freezing 2228 com.android.rkpdapp
+11-29 20:27:34.260 D/ActivityManager(  504): sync unfroze 1004 com.android.settings for 3
+11-29 20:27:34.262 D/BatteryUsageBroadcastReceiver( 1004): onReceive:android.intent.action.BATTERY_LEVEL_CHANGED
+11-29 20:27:34.263 D/BatteryUsageBroadcastReceiver( 1004): fetch data because of event: ACTION_BATTERY_LEVEL_CHANGED
+11-29 20:27:34.264 D/CompatibilityChangeReporter(  504): Compat change id reported: 161145287; UID 1000; state: ENABLED
+11-29 20:27:34.264 D/BatteryUsageBroadcastReceiver( 1004): cancel sendBroadcastToFetchUsageData when broadcastDelay is 2339995ms.
+11-29 20:27:34.285 D/ActivityManager(  504): freezing 2279 com.android.statementservice
+11-29 20:27:35.337 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:27:35.500 D/EGL_emulation( 2401): app_time_stats: avg=999.59ms min=999.41ms max=999.77ms count=2
+11-29 20:27:36.501 D/EGL_emulation( 2401): app_time_stats: avg=1000.93ms min=1000.93ms max=1000.93ms count=1
+11-29 20:27:37.234 D/WifiNl80211Manager(  504): Scan result ready event
+11-29 20:27:37.234 D/WifiNative(  504): Scan result ready event
+11-29 20:27:37.517 D/EGL_emulation( 2401): app_time_stats: avg=1016.03ms min=1016.03ms max=1016.03ms count=1
+11-29 20:27:38.339 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:27:39.518 D/EGL_emulation( 2401): app_time_stats: avg=1000.48ms min=999.39ms max=1001.56ms count=2
+11-29 20:27:40.839 E/WifiHealthMonitor(  504):  Hit PackageManager exception
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): android.content.pm.PackageManager$NameNotFoundException: No module info for package: com.android.wifi
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at android.app.ApplicationPackageManager.getModuleInfo(ApplicationPackageManager.java:1190)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at com.android.server.wifi.WifiHealthMonitor.getWifiStackVersion(WifiHealthMonitor.java:367)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at com.android.server.wifi.WifiHealthMonitor.extractCurrentSoftwareBuildInfo(WifiHealthMonitor.java:588)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at com.android.server.wifi.WifiHealthMonitor.postBootSwBuildCheck(WifiHealthMonitor.java:523)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at com.android.server.wifi.WifiHealthMonitor.postBootDetectionHandler(WifiHealthMonitor.java:514)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at com.android.server.wifi.WifiHealthMonitor.-$$Nest$mpostBootDetectionHandler(WifiHealthMonitor.java:0)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at com.android.server.wifi.WifiHealthMonitor$2.onAlarm(WifiHealthMonitor.java:190)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at android.app.AlarmManager$ListenerWrapper.run(AlarmManager.java:375)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at android.os.Handler.handleCallback(Handler.java:958)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at android.os.Handler.dispatchMessage(Handler.java:99)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at com.android.server.wifi.RunnerHandler.dispatchMessage(RunnerHandler.java:122)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at android.os.Looper.loopOnce(Looper.java:205)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at android.os.Looper.loop(Looper.java:294)
+11-29 20:27:40.839 E/WifiHealthMonitor(  504): 	at android.os.HandlerThread.run(HandlerThread.java:67)
+11-29 20:27:41.341 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:27:41.516 D/EGL_emulation( 2401): app_time_stats: avg=999.18ms min=997.94ms max=1000.41ms count=2
+11-29 20:27:42.443 D/StatusBarIconController(  796): ignoring old pipeline callbacks, because the new mobile icons are enabled
+11-29 20:27:43.516 D/EGL_emulation( 2401): app_time_stats: avg=999.84ms min=999.70ms max=999.99ms count=2
+11-29 20:27:43.907 W/healthd (    0): battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=3000000 cc=10 chg=a
+11-29 20:27:44.303 D/ActivityManager(  504): freezing 1004 com.android.settings
+11-29 20:27:44.517 D/EGL_emulation( 2401): app_time_stats: avg=1000.11ms min=1000.11ms max=1000.11ms count=1
+11-29 20:27:46.516 D/EGL_emulation( 2401): app_time_stats: avg=999.86ms min=998.48ms max=1001.23ms count=2
+11-29 20:27:47.349 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:27:48.256 D/ActivityManager(  504): freezing 799 com.android.permissioncontroller
+11-29 20:27:48.516 D/EGL_emulation( 2401): app_time_stats: avg=999.65ms min=999.64ms max=999.66ms count=2
+11-29 20:27:49.517 D/EGL_emulation( 2401): app_time_stats: avg=500.40ms min=363.89ms max=636.91ms count=2
+11-29 20:27:50.351 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:27:50.519 D/EGL_emulation( 2401): app_time_stats: avg=1002.34ms min=1002.34ms max=1002.34ms count=1
+11-29 20:27:52.455 D/StatusBarIconController(  796): ignoring old pipeline callbacks, because the new mobile icons are enabled
+11-29 20:27:52.457 D/EGL_emulation(  796): app_time_stats: avg=33000.90ms min=33000.90ms max=33000.90ms count=1
+11-29 20:27:52.516 D/EGL_emulation( 2401): app_time_stats: avg=998.49ms min=996.84ms max=1000.15ms count=2
+11-29 20:27:53.322 D/ActivityManager(  504): sync unfroze 799 com.android.permissioncontroller for 6
+11-29 20:27:53.322 D/OomAdjuster(  504): Not killing cached processes
+11-29 20:27:53.325 I/PermissionControllerServiceImpl(  799): Updating user sensitive for user 0
+11-29 20:27:53.518 D/EGL_emulation( 2401): app_time_stats: avg=1001.76ms min=1001.76ms max=1001.76ms count=1
+11-29 20:27:55.517 D/EGL_emulation( 2401): app_time_stats: avg=999.14ms min=998.90ms max=999.39ms count=2
+11-29 20:27:56.517 D/EGL_emulation( 2401): app_time_stats: avg=1000.34ms min=1000.34ms max=1000.34ms count=1
+11-29 20:27:58.235 W/BatteryExternalStatsWorker(  504): error reading Bluetooth stats: 11
+11-29 20:27:58.517 D/EGL_emulation( 2401): app_time_stats: avg=1000.14ms min=998.23ms max=1002.05ms count=2
+11-29 20:28:00.027 D/EGL_emulation(  796): app_time_stats: avg=7569.21ms min=7569.21ms max=7569.21ms count=1
+11-29 20:28:00.516 D/EGL_emulation( 2401): app_time_stats: avg=999.32ms min=998.09ms max=1000.55ms count=2
+11-29 20:28:01.518 D/EGL_emulation( 2401): app_time_stats: avg=1001.23ms min=1001.23ms max=1001.23ms count=1
+11-29 20:28:02.443 D/StatusBarIconController(  796): ignoring old pipeline callbacks, because the new mobile icons are enabled
+11-29 20:28:03.347 D/OomAdjuster(  504): Not killing cached processes
+11-29 20:28:03.517 D/EGL_emulation( 2401): app_time_stats: avg=999.42ms min=998.78ms max=1000.07ms count=2
+11-29 20:28:05.367 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:28:05.517 D/EGL_emulation( 2401): app_time_stats: avg=999.95ms min=999.72ms max=1000.17ms count=2
+11-29 20:28:06.533 D/EGL_emulation( 2401): app_time_stats: avg=1015.52ms min=1015.52ms max=1015.52ms count=1
+11-29 20:28:07.534 D/EGL_emulation( 2401): app_time_stats: avg=1001.16ms min=1001.16ms max=1001.16ms count=1
+11-29 20:28:08.371 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:28:09.533 D/EGL_emulation( 2401): app_time_stats: avg=999.51ms min=998.70ms max=1000.33ms count=2
+11-29 20:28:11.375 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:28:11.489 D/AndroidRuntime( 2521): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:11.492 I/AndroidRuntime( 2521): Using default boot image
+11-29 20:28:11.492 I/AndroidRuntime( 2521): Leaving lock profiling enabled
+11-29 20:28:11.493 I/app_process( 2521): Core platform API reporting enabled, enforcing=false
+11-29 20:28:11.494 I/app_process( 2521): Using CollectorTypeCC GC.
+11-29 20:28:11.535 D/EGL_emulation( 2401): app_time_stats: avg=1000.89ms min=999.47ms max=1002.32ms count=2
+11-29 20:28:11.536 D/nativeloader( 2521): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:11.545 D/app_process( 2521): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:11.545 D/app_process( 2521): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:11.549 W/app_process( 2521): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:11.549 W/app_process( 2521): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:11.550 W/app_process( 2521): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:11.551 W/app_process( 2521): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:11.564 W/libc    ( 2521): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:11.564 W/libc    ( 2521): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:11.564 W/libc    ( 2521): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:11.564 D/AndroidRuntime( 2521): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:11.567 D/UiAutomationConnection( 2521): Created on user UserHandle{0}
+11-29 20:28:11.567 I/UiAutomation( 2521): Initialized for user 0 on display 0
+11-29 20:28:11.567 W/UiAutomation( 2521): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:11.568 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:11.568 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:11.569 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:11.570 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:11.571 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:11.571 V/UiAutomation( 2521): Init UiAutomation@c5929db[id=2, displayId=0, flags=0]
+11-29 20:28:11.561 W/main    ( 2521): type=1400 audit(0.0:18): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:11.561 W/main    ( 2521): type=1400 audit(0.0:19): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:11.585 D/SafetySourceDataValidator(  504): No cert check requested for package com.android.permissioncontroller
+11-29 20:28:11.561 W/main    ( 2521): type=1400 audit(0.0:20): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:12.442 D/StatusBarIconController(  796): ignoring old pipeline callbacks, because the new mobile icons are enabled
+11-29 20:28:12.612 W/AccessibilityNodeInfoDumper( 2521): Fetch time: 35ms
+11-29 20:28:12.614 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:12.614 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:12.615 D/AndroidRuntime( 2521): Shutting down VM
+11-29 20:28:12.616 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:13.398 D/ActivityManager(  504): freezing 799 com.android.permissioncontroller
+11-29 20:28:13.510 W/BpBinder( 2545): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+11-29 20:28:13.510 W/ProcessState( 2545): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+11-29 20:28:13.520 I/hwservicemanager(  134): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+11-29 20:28:13.520 I/Gralloc4( 2545): mapper 4.x is not supported
+11-29 20:28:13.709 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+11-29 20:28:13.543 D/EGL_emulation( 2401): app_time_stats: avg=1003.50ms min=997.41ms max=1009.60ms count=2
+11-29 20:28:13.747 D/AndroidRuntime( 2547): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:13.750 I/AndroidRuntime( 2547): Using default boot image
+11-29 20:28:13.751 I/AndroidRuntime( 2547): Leaving lock profiling enabled
+11-29 20:28:13.752 I/app_process( 2547): Core platform API reporting enabled, enforcing=false
+11-29 20:28:13.752 I/app_process( 2547): Using CollectorTypeCC GC.
+11-29 20:28:13.792 D/nativeloader( 2547): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:13.799 D/app_process( 2547): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:13.799 D/app_process( 2547): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:13.803 W/app_process( 2547): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:13.803 W/app_process( 2547): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:13.804 W/app_process( 2547): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:13.805 W/app_process( 2547): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:13.814 W/libc    ( 2547): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:13.814 W/libc    ( 2547): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:13.814 W/libc    ( 2547): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:13.815 D/AndroidRuntime( 2547): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:13.816 D/UiAutomationConnection( 2547): Created on user UserHandle{0}
+11-29 20:28:13.816 I/UiAutomation( 2547): Initialized for user 0 on display 0
+11-29 20:28:13.816 W/UiAutomation( 2547): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:13.813 W/main    ( 2547): type=1400 audit(0.0:21): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:13.817 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:13.817 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:13.813 W/main    ( 2547): type=1400 audit(0.0:22): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:13.823 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:13.823 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:13.824 V/UiAutomation( 2547): Init UiAutomation@39967bc[id=3, displayId=0, flags=0]
+11-29 20:28:13.825 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:13.813 W/main    ( 2547): type=1400 audit(0.0:23): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:14.380 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:28:14.855 W/AccessibilityNodeInfoDumper( 2547): Fetch time: 26ms
+11-29 20:28:14.858 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:14.858 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:14.858 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:14.859 D/AndroidRuntime( 2547): Shutting down VM
+11-29 20:28:15.463 W/resolv  (  324): SSL_connect ssl error =5, mark 0xf0064: Connection refused
+11-29 20:28:15.464 W/resolv  (  324): TLS Handshake failed
+11-29 20:28:15.464 W/resolv  (  324): query failed
+11-29 20:28:15.464 W/resolv  (  324): validateDnsTlsServer returned 0 for 10.0.2.3
+11-29 20:28:15.464 W/resolv  (  324): Validation failed
+11-29 20:28:15.533 D/EGL_emulation( 2401): app_time_stats: avg=994.96ms min=989.69ms max=1000.24ms count=2
+11-29 20:28:15.756 D/AndroidRuntime( 2567): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:15.759 I/AndroidRuntime( 2567): Using default boot image
+11-29 20:28:15.759 I/AndroidRuntime( 2567): Leaving lock profiling enabled
+11-29 20:28:15.761 I/app_process( 2567): Core platform API reporting enabled, enforcing=false
+11-29 20:28:15.761 I/app_process( 2567): Using CollectorTypeCC GC.
+11-29 20:28:15.801 D/nativeloader( 2567): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:15.808 D/app_process( 2567): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:15.808 D/app_process( 2567): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:15.811 W/app_process( 2567): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:15.811 W/app_process( 2567): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:15.812 W/app_process( 2567): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:15.813 W/app_process( 2567): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:15.822 W/libc    ( 2567): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:15.822 W/libc    ( 2567): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:15.823 W/libc    ( 2567): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:15.823 D/AndroidRuntime( 2567): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:15.821 W/main    ( 2567): type=1400 audit(0.0:24): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:15.821 W/main    ( 2567): type=1400 audit(0.0:25): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:15.830 D/UiAutomationConnection( 2567): Created on user UserHandle{0}
+11-29 20:28:15.830 I/UiAutomation( 2567): Initialized for user 0 on display 0
+11-29 20:28:15.830 W/UiAutomation( 2567): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:15.831 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:15.831 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:15.821 W/main    ( 2567): type=1400 audit(0.0:26): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:15.832 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:15.832 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:15.834 V/UiAutomation( 2567): Init UiAutomation@8de9c8e[id=4, displayId=0, flags=0]
+11-29 20:28:15.835 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:16.533 D/EGL_emulation( 2401): app_time_stats: avg=1000.01ms min=1000.01ms max=1000.01ms count=1
+11-29 20:28:16.859 W/AccessibilityNodeInfoDumper( 2567): Fetch time: 23ms
+11-29 20:28:16.860 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:16.860 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:16.860 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:16.861 D/AndroidRuntime( 2567): Shutting down VM
+11-29 20:28:17.234 D/WifiNl80211Manager(  504): Scan result ready event
+11-29 20:28:17.234 D/WifiNative(  504): Scan result ready event
+11-29 20:28:17.381 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:28:17.533 D/EGL_emulation( 2401): app_time_stats: avg=1000.32ms min=1000.32ms max=1000.32ms count=1
+11-29 20:28:20.385 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:28:20.781 D/AndroidRuntime( 2589): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:20.783 I/AndroidRuntime( 2589): Using default boot image
+11-29 20:28:20.783 I/AndroidRuntime( 2589): Leaving lock profiling enabled
+11-29 20:28:20.785 I/app_process( 2589): Core platform API reporting enabled, enforcing=false
+11-29 20:28:20.785 I/app_process( 2589): Using CollectorTypeCC GC.
+11-29 20:28:20.823 D/nativeloader( 2589): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:20.830 D/app_process( 2589): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:20.830 D/app_process( 2589): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:20.833 W/app_process( 2589): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:20.833 W/app_process( 2589): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:20.834 W/app_process( 2589): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:20.835 W/app_process( 2589): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:20.844 W/libc    ( 2589): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:20.844 W/libc    ( 2589): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:20.844 W/libc    ( 2589): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:20.845 D/AndroidRuntime( 2589): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:20.841 W/main    ( 2589): type=1400 audit(0.0:27): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:20.849 D/UiAutomationConnection( 2589): Created on user UserHandle{0}
+11-29 20:28:20.849 I/UiAutomation( 2589): Initialized for user 0 on display 0
+11-29 20:28:20.849 W/UiAutomation( 2589): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:20.850 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:20.850 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:20.841 W/main    ( 2589): type=1400 audit(0.0:28): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:20.851 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:20.853 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:20.854 V/UiAutomation( 2589): Init UiAutomation@60ba09b[id=5, displayId=0, flags=0]
+11-29 20:28:20.841 W/main    ( 2589): type=1400 audit(0.0:29): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:20.857 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:21.441 W/om.ipopulse.app( 2401): No such thread id for suspend: 49
+11-29 20:28:21.882 W/AccessibilityNodeInfoDumper( 2589): Fetch time: 18ms
+11-29 20:28:21.883 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:21.883 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:21.885 D/AndroidRuntime( 2589): Shutting down VM
+11-29 20:28:21.886 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:22.455 D/StatusBarIconController(  796): ignoring old pipeline callbacks, because the new mobile icons are enabled
+11-29 20:28:22.457 D/EGL_emulation(  796): app_time_stats: avg=22430.22ms min=22430.22ms max=22430.22ms count=1
+11-29 20:28:22.788 W/BpBinder( 2611): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+11-29 20:28:22.788 W/ProcessState( 2611): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+11-29 20:28:22.797 I/hwservicemanager(  134): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+11-29 20:28:22.986 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+11-29 20:28:22.797 I/Gralloc4( 2611): mapper 4.x is not supported
+11-29 20:28:23.001 D/AndroidRuntime( 2613): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:23.004 I/AndroidRuntime( 2613): Using default boot image
+11-29 20:28:23.004 I/AndroidRuntime( 2613): Leaving lock profiling enabled
+11-29 20:28:23.005 I/app_process( 2613): Core platform API reporting enabled, enforcing=false
+11-29 20:28:23.006 I/app_process( 2613): Using CollectorTypeCC GC.
+11-29 20:28:23.048 D/nativeloader( 2613): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:23.055 D/app_process( 2613): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:23.055 D/app_process( 2613): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:23.059 W/app_process( 2613): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:23.059 W/app_process( 2613): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:23.061 W/app_process( 2613): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:23.061 W/app_process( 2613): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:23.071 W/libc    ( 2613): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:23.071 W/libc    ( 2613): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:23.071 W/libc    ( 2613): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:23.072 D/AndroidRuntime( 2613): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:23.075 D/UiAutomationConnection( 2613): Created on user UserHandle{0}
+11-29 20:28:23.075 I/UiAutomation( 2613): Initialized for user 0 on display 0
+11-29 20:28:23.075 W/UiAutomation( 2613): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:23.069 W/main    ( 2613): type=1400 audit(0.0:30): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:23.077 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:23.077 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:23.079 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:23.069 W/main    ( 2613): type=1400 audit(0.0:31): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:23.084 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:23.085 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:23.085 V/UiAutomation( 2613): Init UiAutomation@23e0257[id=6, displayId=0, flags=0]
+11-29 20:28:23.069 W/main    ( 2613): type=1400 audit(0.0:32): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:24.094 W/AccessibilityNodeInfoDumper( 2613): Fetch time: 6ms
+11-29 20:28:24.095 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:24.095 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:24.095 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:24.097 D/AndroidRuntime( 2613): Shutting down VM
+11-29 20:28:24.956 I/DropBoxManagerService(  504): add tag=system_server_strictmode isTagEnabled=true flags=0x2
+11-29 20:28:24.998 D/AndroidRuntime( 2633): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:25.002 I/AndroidRuntime( 2633): Using default boot image
+11-29 20:28:25.002 I/AndroidRuntime( 2633): Leaving lock profiling enabled
+11-29 20:28:25.003 I/app_process( 2633): Core platform API reporting enabled, enforcing=false
+11-29 20:28:25.003 I/app_process( 2633): Using CollectorTypeCC GC.
+11-29 20:28:25.045 D/nativeloader( 2633): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:25.052 D/app_process( 2633): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:25.052 D/app_process( 2633): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:25.056 W/app_process( 2633): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:25.056 W/app_process( 2633): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:25.057 W/app_process( 2633): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:25.058 W/app_process( 2633): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:25.067 W/libc    ( 2633): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:25.067 W/libc    ( 2633): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:25.068 W/libc    ( 2633): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:25.069 D/AndroidRuntime( 2633): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:25.071 D/UiAutomationConnection( 2633): Created on user UserHandle{0}
+11-29 20:28:25.071 I/UiAutomation( 2633): Initialized for user 0 on display 0
+11-29 20:28:25.071 W/UiAutomation( 2633): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:25.065 W/main    ( 2633): type=1400 audit(0.0:33): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:25.073 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:25.073 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:25.065 W/main    ( 2633): type=1400 audit(0.0:34): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:25.077 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:25.078 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:25.079 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:25.079 V/UiAutomation( 2633): Init UiAutomation@2bbbf0c[id=7, displayId=0, flags=0]
+11-29 20:28:25.065 W/main    ( 2633): type=1400 audit(0.0:35): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:26.089 W/AccessibilityNodeInfoDumper( 2633): Fetch time: 6ms
+11-29 20:28:26.090 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:26.091 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:26.091 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:26.092 D/AndroidRuntime( 2633): Shutting down VM
+11-29 20:28:26.958 W/WindowOnBackDispatcher( 2401): OnBackInvokedCallback is not enabled for the application.
+11-29 20:28:26.958 W/WindowOnBackDispatcher( 2401): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+11-29 20:28:26.959 D/CompatibilityChangeReporter(  504): Compat change id reported: 168419799; UID 10141; state: DISABLED
+11-29 20:28:26.959 D/CompatibilityChangeReporter(  504): Compat change id reported: 273564678; UID 10141; state: DISABLED
+11-29 20:28:26.990 D/EGL_emulation( 2401): app_time_stats: avg=1573.77ms min=22.65ms max=8980.38ms count=6
+11-29 20:28:27.012 D/CoreBackPreview(  504): Window{eea9137 u0 com.ipopulse.app/com.ipopulse.app.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@3abc0d, mPriority=0, mIsAnimationCallback=false}
+11-29 20:28:27.031 I/om.ipopulse.app( 2401): Background young concurrent copying GC freed 347631(8381KB) AllocSpace objects, 26(1452KB) LOS objects, 53% free, 8507KB/18MB, paused 10.653ms,2.305ms total 61.337ms
+11-29 20:28:27.114 D/EGL_emulation(  796): app_time_stats: avg=4656.53ms min=4656.53ms max=4656.53ms count=1
+11-29 20:28:27.155 I/ImeTracker(  504): com.ipopulse.app:b6c77bb3: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+11-29 20:28:27.155 I/ImeTracker(  504): com.ipopulse.app:b6c77bb3: onCancelled at PHASE_SERVER_SHOULD_HIDE
+11-29 20:28:27.164 D/EGL_emulation(  796): app_time_stats: avg=68742.21ms min=68742.21ms max=68742.21ms count=1
+11-29 20:28:29.017 D/AndroidRuntime( 2656): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:29.020 I/AndroidRuntime( 2656): Using default boot image
+11-29 20:28:29.020 I/AndroidRuntime( 2656): Leaving lock profiling enabled
+11-29 20:28:29.021 I/app_process( 2656): Core platform API reporting enabled, enforcing=false
+11-29 20:28:29.022 I/app_process( 2656): Using CollectorTypeCC GC.
+11-29 20:28:29.062 D/nativeloader( 2656): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:29.068 D/app_process( 2656): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:29.068 D/app_process( 2656): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:29.072 W/app_process( 2656): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:29.072 W/app_process( 2656): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:29.073 W/app_process( 2656): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:29.074 W/app_process( 2656): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:29.082 W/libc    ( 2656): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:29.083 W/libc    ( 2656): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:29.083 W/libc    ( 2656): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:29.084 D/AndroidRuntime( 2656): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:29.085 D/UiAutomationConnection( 2656): Created on user UserHandle{0}
+11-29 20:28:29.085 I/UiAutomation( 2656): Initialized for user 0 on display 0
+11-29 20:28:29.085 W/UiAutomation( 2656): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:29.081 W/main    ( 2656): type=1400 audit(0.0:36): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:29.086 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:29.086 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:29.087 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:29.090 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:29.093 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:29.093 V/UiAutomation( 2656): Init UiAutomation@5306e95[id=8, displayId=0, flags=0]
+11-29 20:28:29.081 W/main    ( 2656): type=1400 audit(0.0:37): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:29.081 W/main    ( 2656): type=1400 audit(0.0:38): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:30.109 D/EGL_emulation( 2401): app_time_stats: avg=1010.84ms min=34.49ms max=2742.03ms count=3
+11-29 20:28:30.112 W/AccessibilityNodeInfoDumper( 2656): Fetch time: 13ms
+11-29 20:28:30.113 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:30.113 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:30.114 D/AndroidRuntime( 2656): Shutting down VM
+11-29 20:28:30.115 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:31.010 D/AndroidRuntime( 2675): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:31.013 I/AndroidRuntime( 2675): Using default boot image
+11-29 20:28:31.013 I/AndroidRuntime( 2675): Leaving lock profiling enabled
+11-29 20:28:31.014 I/app_process( 2675): Core platform API reporting enabled, enforcing=false
+11-29 20:28:31.014 I/app_process( 2675): Using CollectorTypeCC GC.
+11-29 20:28:31.054 D/nativeloader( 2675): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:31.061 D/app_process( 2675): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:31.061 D/app_process( 2675): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:31.064 W/app_process( 2675): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:31.064 W/app_process( 2675): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:31.066 W/app_process( 2675): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:31.066 W/app_process( 2675): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:31.075 W/libc    ( 2675): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:31.075 W/libc    ( 2675): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:31.075 W/libc    ( 2675): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:31.076 D/AndroidRuntime( 2675): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:31.079 D/UiAutomationConnection( 2675): Created on user UserHandle{0}
+11-29 20:28:31.079 I/UiAutomation( 2675): Initialized for user 0 on display 0
+11-29 20:28:31.079 W/UiAutomation( 2675): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:31.080 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:31.080 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:31.073 W/main    ( 2675): type=1400 audit(0.0:39): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:31.081 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:31.082 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:31.084 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:31.084 V/UiAutomation( 2675): Init UiAutomation@62be7ff[id=9, displayId=0, flags=0]
+11-29 20:28:31.073 W/main    ( 2675): type=1400 audit(0.0:40): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:31.073 W/main    ( 2675): type=1400 audit(0.0:41): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:32.096 W/AccessibilityNodeInfoDumper( 2675): Fetch time: 1ms
+11-29 20:28:32.097 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:32.097 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:32.097 D/AndroidRuntime( 2675): Shutting down VM
+11-29 20:28:32.098 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:32.442 D/StatusBarIconController(  796): ignoring old pipeline callbacks, because the new mobile icons are enabled
+11-29 20:28:33.195 I/ImeTracker( 2401): com.ipopulse.app:d4ea935e: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT_BY_INSETS_API
+11-29 20:28:33.196 D/InsetsController( 2401): show(ime(), fromIme=false)
+11-29 20:28:33.196 D/InputMethodManager( 2401): showSoftInput() view=androidx.compose.ui.platform.AndroidComposeView{65aad51 VFED..... .F....ID 0,0-840,857 aid=1073741825} flags=0 reason=SHOW_SOFT_INPUT_BY_INSETS_API
+11-29 20:28:33.197 D/OomAdjuster(  504): Not killing cached processes
+11-29 20:28:33.197 W/ProcessStats(  504): Tracking association SourceState{bd13c88 system/1000 BFgs #608} whose proc state 4 is better than process ProcessState{21e9656 com.android.inputmethod.latin/10109 pkg=com.android.inputmethod.latin} proc state 6 (3 skipped)
+11-29 20:28:33.204 D/EGL_emulation( 2401): app_time_stats: avg=3093.98ms min=3093.98ms max=3093.98ms count=1
+11-29 20:28:33.207 I/ImeTracker( 2401): com.ipopulse.app:ec7cb2a7: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT
+11-29 20:28:33.207 D/InputMethodManager( 2401): showSoftInput() view=androidx.compose.ui.platform.AndroidComposeView{65aad51 VFED..... .F....ID 0,0-840,857 aid=1073741825} flags=0 reason=SHOW_SOFT_INPUT
+11-29 20:28:33.213 D/CompatibilityChangeReporter( 1363): Compat change id reported: 210923482; UID 10109; state: DISABLED
+11-29 20:28:33.213 D/CompatibilityChangeReporter( 1363): Compat change id reported: 37756858; UID 10109; state: ENABLED
+11-29 20:28:33.229 D/CompatibilityChangeReporter( 1363): Compat change id reported: 183155436; UID 10109; state: DISABLED
+11-29 20:28:33.230 W/RichInputMethodSubtype( 1363): Can't find emoji subtype
+11-29 20:28:33.230 W/RichInputMethodSubtype( 1363): No input method subtype found; returning placeholder subtype: Multi-lingual subtype: android.view.inputmethod.InputMethodSubtype@d78b2ed0, zz
+11-29 20:28:33.267 I/EmojiCategory( 1363): Last Emoji category id is 8
+11-29 20:28:33.272 D/CompatibilityChangeReporter( 1363): Compat change id reported: 171228096; UID 10109; state: ENABLED
+11-29 20:28:33.278 W/ViewPager( 1363): Requested offscreen page limit 0 too small; defaulting to 1
+11-29 20:28:33.287 I/LatinIME( 1363): Starting input. Cursor position = 0,0
+11-29 20:28:33.365 I/ImeTracker(  504): com.ipopulse.app:d4ea935e: onFailed at PHASE_WM_SHOW_IME_RUNNER
+11-29 20:28:33.370 D/CoreBackPreview(  504): Window{eea9137 u0 com.ipopulse.app/com.ipopulse.app.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@56b859, mPriority=0, mIsAnimationCallback=false}
+11-29 20:28:33.374 W/ServiceManagerCppClient(  389): Permission failure: android.permission.ROTATE_SURFACE_FLINGER from uid=10109 pid=0
+11-29 20:28:33.374 D/PermissionCache(  389): checking android.permission.ROTATE_SURFACE_FLINGER for uid=10109 => denied (114 us)
+11-29 20:28:33.374 W/ServiceManagerCppClient(  389): Permission failure: android.permission.INTERNAL_SYSTEM_WINDOW from uid=10109 pid=0
+11-29 20:28:33.374 D/PermissionCache(  389): checking android.permission.INTERNAL_SYSTEM_WINDOW for uid=10109 => denied (32 us)
+11-29 20:28:33.374 W/ServiceManagerCppClient(  389): Permission failure: android.permission.ACCESS_SURFACE_FLINGER from uid=10109 pid=0
+11-29 20:28:33.374 D/PermissionCache(  389): checking android.permission.ACCESS_SURFACE_FLINGER for uid=10109 => denied (29 us)
+11-29 20:28:33.380 D/libEGL  ( 1363): loaded /vendor/lib64/egl/libEGL_emulation.so
+11-29 20:28:33.384 D/libEGL  ( 1363): loaded /vendor/lib64/egl/libGLESv1_CM_emulation.so
+11-29 20:28:33.386 D/libEGL  ( 1363): loaded /vendor/lib64/egl/libGLESv2_emulation.so
+11-29 20:28:33.445 W/OpenGLRenderer( 1363): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+11-29 20:28:33.462 I/hwservicemanager(  134): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+11-29 20:28:33.650 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+11-29 20:28:33.465 I/Gralloc4( 1363): mapper 4.x is not supported
+11-29 20:28:33.864 W/ServiceManagerCppClient(  504): Permission failure: android.permission.ROTATE_SURFACE_FLINGER from uid=10109 pid=0
+11-29 20:28:33.864 D/PermissionCache(  504): checking android.permission.ROTATE_SURFACE_FLINGER for uid=10109 => denied (307 us)
+11-29 20:28:33.864 W/ServiceManagerCppClient(  504): Permission failure: android.permission.INTERNAL_SYSTEM_WINDOW from uid=10109 pid=0
+11-29 20:28:33.864 D/PermissionCache(  504): checking android.permission.INTERNAL_SYSTEM_WINDOW for uid=10109 => denied (21 us)
+11-29 20:28:33.864 W/ServiceManagerCppClient(  504): Permission failure: android.permission.ACCESS_SURFACE_FLINGER from uid=10109 pid=0
+11-29 20:28:33.864 D/PermissionCache(  504): checking android.permission.ACCESS_SURFACE_FLINGER for uid=10109 => denied (13 us)
+11-29 20:28:33.920 D/InsetsController( 2401): show(ime(), fromIme=true)
+11-29 20:28:33.936 D/EGL_emulation(  796): app_time_stats: avg=6771.84ms min=6771.84ms max=6771.84ms count=1
+11-29 20:28:34.168 I/ImeTracker( 2401): com.ipopulse.app:ec7cb2a7: onShown
+11-29 20:28:34.437 D/EGL_emulation( 2401): app_time_stats: avg=1483.44ms min=55.07ms max=7008.47ms count=5
+11-29 20:28:34.477 D/AndroidRuntime( 2716): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:34.480 I/AndroidRuntime( 2716): Using default boot image
+11-29 20:28:34.480 I/AndroidRuntime( 2716): Leaving lock profiling enabled
+11-29 20:28:34.482 I/app_process( 2716): Core platform API reporting enabled, enforcing=false
+11-29 20:28:34.483 I/app_process( 2716): Using CollectorTypeCC GC.
+11-29 20:28:34.487 D/EGL_emulation( 2401): app_time_stats: avg=213.30ms min=11.93ms max=373.83ms count=6
+11-29 20:28:34.640 D/nativeloader( 2716): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:34.660 D/app_process( 2716): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:34.660 D/app_process( 2716): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:34.688 W/app_process( 2716): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:34.688 W/app_process( 2716): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:34.690 W/app_process( 2716): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:34.694 W/app_process( 2716): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:34.721 W/main    ( 2716): type=1400 audit(0.0:42): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:34.738 W/libc    ( 2716): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:34.753 W/libc    ( 2716): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:34.753 W/libc    ( 2716): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:34.737 W/main    ( 2716): type=1400 audit(0.0:43): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:34.749 W/main    ( 2716): type=1400 audit(0.0:44): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:34.819 D/AndroidRuntime( 2716): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:34.825 D/UiAutomationConnection( 2716): Created on user UserHandle{0}
+11-29 20:28:34.825 I/UiAutomation( 2716): Initialized for user 0 on display 0
+11-29 20:28:34.825 W/UiAutomation( 2716): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:34.826 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:34.826 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:34.828 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:34.828 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:34.830 V/UiAutomation( 2716): Init UiAutomation@af01259[id=10, displayId=0, flags=0]
+11-29 20:28:34.832 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:35.839 W/AccessibilityNodeInfoDumper( 2716): Fetch time: 3ms
+11-29 20:28:35.839 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:35.839 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:35.840 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:35.842 D/AndroidRuntime( 2716): Shutting down VM
+11-29 20:28:35.985 D/EGL_emulation( 2401): app_time_stats: avg=237.58ms min=6.87ms max=508.82ms count=6
+11-29 20:28:36.736 D/AndroidRuntime( 2736): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:36.739 I/AndroidRuntime( 2736): Using default boot image
+11-29 20:28:36.739 I/AndroidRuntime( 2736): Leaving lock profiling enabled
+11-29 20:28:36.740 I/app_process( 2736): Core platform API reporting enabled, enforcing=false
+11-29 20:28:36.740 I/app_process( 2736): Using CollectorTypeCC GC.
+11-29 20:28:36.779 D/nativeloader( 2736): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:36.785 D/app_process( 2736): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:36.785 D/app_process( 2736): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:36.789 W/app_process( 2736): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:36.789 W/app_process( 2736): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:36.790 W/app_process( 2736): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:36.790 W/app_process( 2736): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:36.799 W/libc    ( 2736): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:36.799 W/libc    ( 2736): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:36.799 W/libc    ( 2736): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:36.799 D/AndroidRuntime( 2736): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:36.801 D/UiAutomationConnection( 2736): Created on user UserHandle{0}
+11-29 20:28:36.801 I/UiAutomation( 2736): Initialized for user 0 on display 0
+11-29 20:28:36.801 W/UiAutomation( 2736): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:36.802 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:36.802 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:36.797 W/main    ( 2736): type=1400 audit(0.0:45): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:36.806 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:36.797 W/main    ( 2736): type=1400 audit(0.0:46): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:36.797 W/main    ( 2736): type=1400 audit(0.0:47): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:36.811 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:36.814 V/UiAutomation( 2736): Init UiAutomation@35472b[id=11, displayId=0, flags=0]
+11-29 20:28:36.817 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:36.827 D/EGL_emulation(  796): app_time_stats: avg=963.61ms min=128.43ms max=1956.89ms count=3
+11-29 20:28:37.476 D/EGL_emulation( 2401): app_time_stats: avg=496.96ms min=491.27ms max=499.99ms count=3
+11-29 20:28:37.819 W/AccessibilityNodeInfoDumper( 2736): Fetch time: 2ms
+11-29 20:28:37.820 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:37.820 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:37.821 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:37.822 D/AndroidRuntime( 2736): Shutting down VM
+11-29 20:28:38.477 D/EGL_emulation( 2401): app_time_stats: avg=500.52ms min=498.84ms max=502.19ms count=2
+11-29 20:28:38.696 D/EGL_emulation(  796): app_time_stats: avg=1868.43ms min=1868.43ms max=1868.43ms count=1
+11-29 20:28:38.714 I/ImeTracker(  504): com.ipopulse.app:f41a42e8: onRequestShow at ORIGIN_SERVER_START_INPUT reason ATTACH_NEW_INPUT
+11-29 20:28:38.716 D/EGL_emulation( 1363): app_time_stats: avg=687.31ms min=19.35ms max=3897.53ms count=7
+11-29 20:28:38.716 I/ImeTracker( 2401): com.ipopulse.app:78dd94d8: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT_BY_INSETS_API
+11-29 20:28:38.716 D/InsetsController( 2401): show(ime(), fromIme=false)
+11-29 20:28:38.717 I/ImeTracker( 2401): com.ipopulse.app:78dd94d8: onCancelled at PHASE_CLIENT_APPLY_ANIMATION
+11-29 20:28:38.720 I/LatinIME( 1363): Starting input. Cursor position = 0,0
+11-29 20:28:38.764 D/EGL_emulation( 2401): app_time_stats: avg=4327.07ms min=4327.07ms max=4327.07ms count=1
+11-29 20:28:38.802 I/ImeTracker( 2401): com.ipopulse.app:4f837e8: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT
+11-29 20:28:38.806 D/InputMethodManager( 2401): showSoftInput() view=androidx.compose.ui.platform.AndroidComposeView{65aad51 VFED..... .F....I. 0,0-840,857 aid=1073741825} flags=0 reason=SHOW_SOFT_INPUT
+11-29 20:28:38.885 D/InsetsController( 2401): show(ime(), fromIme=true)
+11-29 20:28:38.886 I/ImeTracker( 2401): com.ipopulse.app:f41a42e8: onCancelled at PHASE_CLIENT_APPLY_ANIMATION
+11-29 20:28:38.960 D/InsetsController( 2401): show(ime(), fromIme=true)
+11-29 20:28:38.965 I/ImeTracker( 2401): com.ipopulse.app:4f837e8: onCancelled at PHASE_CLIENT_APPLY_ANIMATION
+11-29 20:28:39.538 D/EGL_emulation( 2401): app_time_stats: avg=106.10ms min=25.85ms max=324.55ms count=9
+11-29 20:28:39.546 D/AndroidRuntime( 2765): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:39.550 I/AndroidRuntime( 2765): Using default boot image
+11-29 20:28:39.550 I/AndroidRuntime( 2765): Leaving lock profiling enabled
+11-29 20:28:39.552 I/app_process( 2765): Core platform API reporting enabled, enforcing=false
+11-29 20:28:39.552 I/app_process( 2765): Using CollectorTypeCC GC.
+11-29 20:28:39.614 D/nativeloader( 2765): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:39.648 D/app_process( 2765): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:39.648 D/app_process( 2765): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:39.654 W/app_process( 2765): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:39.654 W/app_process( 2765): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:39.663 W/app_process( 2765): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:39.664 W/app_process( 2765): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:39.745 W/main    ( 2765): type=1400 audit(0.0:48): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:39.745 W/main    ( 2765): type=1400 audit(0.0:49): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:39.745 W/main    ( 2765): type=1400 audit(0.0:50): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:39.746 W/libc    ( 2765): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:39.746 W/libc    ( 2765): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:39.746 W/libc    ( 2765): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:39.747 D/AndroidRuntime( 2765): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:39.785 D/UiAutomationConnection( 2765): Created on user UserHandle{0}
+11-29 20:28:39.785 I/UiAutomation( 2765): Initialized for user 0 on display 0
+11-29 20:28:39.785 W/UiAutomation( 2765): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:39.786 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:39.786 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:39.787 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:39.787 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:39.792 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:39.793 V/UiAutomation( 2765): Init UiAutomation@a19cda7[id=12, displayId=0, flags=0]
+11-29 20:28:39.865 D/EGL_emulation(  796): app_time_stats: avg=584.71ms min=254.35ms max=915.08ms count=2
+11-29 20:28:40.799 W/AccessibilityNodeInfoDumper( 2765): Fetch time: 5ms
+11-29 20:28:40.800 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:40.800 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:40.801 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:40.802 D/AndroidRuntime( 2765): Shutting down VM
+11-29 20:28:40.960 D/EGL_emulation( 2401): app_time_stats: avg=270.90ms min=65.47ms max=517.09ms count=5
+11-29 20:28:41.697 D/AndroidRuntime( 2785): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:41.699 I/AndroidRuntime( 2785): Using default boot image
+11-29 20:28:41.699 I/AndroidRuntime( 2785): Leaving lock profiling enabled
+11-29 20:28:41.701 I/app_process( 2785): Core platform API reporting enabled, enforcing=false
+11-29 20:28:41.701 I/app_process( 2785): Using CollectorTypeCC GC.
+11-29 20:28:41.740 D/nativeloader( 2785): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:41.747 D/app_process( 2785): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:41.747 D/app_process( 2785): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:41.751 W/app_process( 2785): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:41.751 W/app_process( 2785): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:41.752 W/app_process( 2785): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:41.753 W/app_process( 2785): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:41.762 W/libc    ( 2785): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:41.762 W/libc    ( 2785): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:41.762 W/libc    ( 2785): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:41.763 D/AndroidRuntime( 2785): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:41.765 D/UiAutomationConnection( 2785): Created on user UserHandle{0}
+11-29 20:28:41.765 I/UiAutomation( 2785): Initialized for user 0 on display 0
+11-29 20:28:41.765 W/UiAutomation( 2785): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:41.761 W/main    ( 2785): type=1400 audit(0.0:51): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:41.766 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:41.766 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:41.761 W/main    ( 2785): type=1400 audit(0.0:52): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:41.771 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:41.772 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:41.773 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:41.773 V/UiAutomation( 2785): Init UiAutomation@b154711[id=13, displayId=0, flags=0]
+11-29 20:28:41.761 W/main    ( 2785): type=1400 audit(0.0:53): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:41.793 D/EGL_emulation(  796): app_time_stats: avg=1927.28ms min=1927.28ms max=1927.28ms count=1
+11-29 20:28:42.442 D/StatusBarIconController(  796): ignoring old pipeline callbacks, because the new mobile icons are enabled
+11-29 20:28:42.460 D/EGL_emulation( 2401): app_time_stats: avg=500.14ms min=494.05ms max=505.47ms count=3
+11-29 20:28:42.781 W/AccessibilityNodeInfoDumper( 2785): Fetch time: 2ms
+11-29 20:28:42.782 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:42.782 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:42.783 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:42.783 D/AndroidRuntime( 2785): Shutting down VM
+11-29 20:28:43.643 W/WindowOnBackDispatcher( 2401): sendCancelIfRunning: isInProgress=falsecallback=ImeCallback=ImeOnBackInvokedCallback@226504091 Callback=android.window.IOnBackInvokedCallback$Stub$Proxy@c3c0219
+11-29 20:28:43.644 D/CoreBackPreview(  504): Window{eea9137 u0 com.ipopulse.app/com.ipopulse.app.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@c755de2, mPriority=0, mIsAnimationCallback=false}
+11-29 20:28:43.645 W/WindowOnBackDispatcher( 2401): sendCancelIfRunning: isInProgress=falsecallback=android.view.ViewRootImpl$$ExternalSyntheticLambda17@1037bad
+11-29 20:28:43.645 D/CoreBackPreview(  504): Window{eea9137 u0 com.ipopulse.app/com.ipopulse.app.MainActivity}: Setting back callback null
+11-29 20:28:43.646 D/EGL_emulation(  796): app_time_stats: avg=1852.84ms min=1852.84ms max=1852.84ms count=1
+11-29 20:28:43.665 W/InputManager-JNI(  504): Input channel object 'eea9137 com.ipopulse.app/com.ipopulse.app.MainActivity (client)' was disposed without first being removed with the input manager!
+11-29 20:28:43.671 D/EGL_emulation( 1363): app_time_stats: avg=706.63ms min=16.51ms max=4012.75ms count=7
+11-29 20:28:43.695 V/WindowManager(  504): Unknown focus tokens, dropping reportFocusChanged
+11-29 20:28:43.909 W/healthd (    0): battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=3000000 cc=10 chg=a
+11-29 20:28:43.766 D/EGL_emulation(  796): app_time_stats: avg=8325.71ms min=61.78ms max=16589.64ms count=2
+11-29 20:28:43.818 D/EGL_emulation( 2401): app_time_stats: avg=2527.03ms min=496.82ms max=4557.25ms count=2
+11-29 20:28:43.822 I/ImeTracker( 2401): com.ipopulse.app:d3c8e275: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT
+11-29 20:28:43.823 I/ImeTracker( 2401): com.ipopulse.app:d3c8e275: onFailed at PHASE_CLIENT_VIEW_SERVED
+11-29 20:28:43.825 I/ImeTracker(  504): com.ipopulse.app:46e229e: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+11-29 20:28:43.825 D/OomAdjuster(  504): Not killing cached processes
+11-29 20:28:43.874 E/ImeBackDispatcher( 2401): Ime callback not found. Ignoring unregisterReceivedCallback. callbackId: 226504091
+11-29 20:28:43.874 I/ImeTracker(  504): com.ipopulse.app:46e229e: onFailed at PHASE_WM_HAS_IME_INSETS_CONTROL_TARGET
+11-29 20:28:44.744 E/FrameTracker( 2401): force finish cuj, time out: J<IME_INSETS_ANIMATION::0@0@com.ipopulse.app>
+11-29 20:28:45.719 D/AndroidRuntime( 2806): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:45.723 I/AndroidRuntime( 2806): Using default boot image
+11-29 20:28:45.723 I/AndroidRuntime( 2806): Leaving lock profiling enabled
+11-29 20:28:45.724 I/app_process( 2806): Core platform API reporting enabled, enforcing=false
+11-29 20:28:45.724 I/app_process( 2806): Using CollectorTypeCC GC.
+11-29 20:28:45.765 D/nativeloader( 2806): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:45.772 D/app_process( 2806): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:45.772 D/app_process( 2806): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:45.776 W/app_process( 2806): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:45.776 W/app_process( 2806): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:45.777 W/app_process( 2806): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:45.777 W/app_process( 2806): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:45.786 W/libc    ( 2806): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:45.786 W/libc    ( 2806): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:45.787 W/libc    ( 2806): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:45.788 D/AndroidRuntime( 2806): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:45.790 D/UiAutomationConnection( 2806): Created on user UserHandle{0}
+11-29 20:28:45.790 I/UiAutomation( 2806): Initialized for user 0 on display 0
+11-29 20:28:45.790 W/UiAutomation( 2806): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:45.785 W/main    ( 2806): type=1400 audit(0.0:54): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:45.792 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:45.792 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:45.793 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:45.795 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:45.796 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:45.797 V/UiAutomation( 2806): Init UiAutomation@d0c39e5[id=14, displayId=0, flags=0]
+11-29 20:28:45.785 W/main    ( 2806): type=1400 audit(0.0:55): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:45.785 W/main    ( 2806): type=1400 audit(0.0:56): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:46.813 W/AccessibilityNodeInfoDumper( 2806): Fetch time: 11ms
+11-29 20:28:46.815 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:46.815 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:46.816 D/AndroidRuntime( 2806): Shutting down VM
+11-29 20:28:46.817 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:47.711 W/BpBinder( 2829): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+11-29 20:28:47.711 W/ProcessState( 2829): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+11-29 20:28:47.914 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+11-29 20:28:47.726 I/hwservicemanager(  134): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+11-29 20:28:47.726 I/Gralloc4( 2829): mapper 4.x is not supported
+11-29 20:28:47.923 D/AndroidRuntime( 2831): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:47.926 I/AndroidRuntime( 2831): Using default boot image
+11-29 20:28:47.926 I/AndroidRuntime( 2831): Leaving lock profiling enabled
+11-29 20:28:47.927 I/app_process( 2831): Core platform API reporting enabled, enforcing=false
+11-29 20:28:47.927 I/app_process( 2831): Using CollectorTypeCC GC.
+11-29 20:28:47.966 D/nativeloader( 2831): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:47.973 D/app_process( 2831): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:47.973 D/app_process( 2831): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:47.977 W/app_process( 2831): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:47.977 W/app_process( 2831): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:47.978 W/app_process( 2831): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:47.979 W/app_process( 2831): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:47.988 W/libc    ( 2831): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:47.988 W/libc    ( 2831): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:47.988 W/libc    ( 2831): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:47.989 D/AndroidRuntime( 2831): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:47.992 D/UiAutomationConnection( 2831): Created on user UserHandle{0}
+11-29 20:28:47.992 I/UiAutomation( 2831): Initialized for user 0 on display 0
+11-29 20:28:47.992 W/UiAutomation( 2831): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:47.985 W/main    ( 2831): type=1400 audit(0.0:57): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:47.994 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:47.994 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:47.996 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:47.985 W/main    ( 2831): type=1400 audit(0.0:58): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:48.000 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:48.001 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:48.002 V/UiAutomation( 2831): Init UiAutomation@e07b34f[id=15, displayId=0, flags=0]
+11-29 20:28:47.985 W/main    ( 2831): type=1400 audit(0.0:59): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:49.012 W/AccessibilityNodeInfoDumper( 2831): Fetch time: 7ms
+11-29 20:28:49.013 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:49.013 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:49.015 D/AndroidRuntime( 2831): Shutting down VM
+11-29 20:28:49.016 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:49.912 D/AndroidRuntime( 2851): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:49.915 I/AndroidRuntime( 2851): Using default boot image
+11-29 20:28:49.915 I/AndroidRuntime( 2851): Leaving lock profiling enabled
+11-29 20:28:49.916 I/app_process( 2851): Core platform API reporting enabled, enforcing=false
+11-29 20:28:49.916 I/app_process( 2851): Using CollectorTypeCC GC.
+11-29 20:28:49.957 D/nativeloader( 2851): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:49.963 D/app_process( 2851): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:49.964 D/app_process( 2851): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:49.967 W/app_process( 2851): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:49.967 W/app_process( 2851): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:49.968 W/app_process( 2851): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:49.969 W/app_process( 2851): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:49.978 W/libc    ( 2851): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:49.978 W/libc    ( 2851): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:49.978 W/libc    ( 2851): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:49.979 D/AndroidRuntime( 2851): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:49.980 D/UiAutomationConnection( 2851): Created on user UserHandle{0}
+11-29 20:28:49.980 I/UiAutomation( 2851): Initialized for user 0 on display 0
+11-29 20:28:49.980 W/UiAutomation( 2851): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:49.977 W/main    ( 2851): type=1400 audit(0.0:60): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:49.981 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:49.981 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:49.977 W/main    ( 2851): type=1400 audit(0.0:61): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:49.986 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:49.986 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:49.987 V/UiAutomation( 2851): Init UiAutomation@2771e80[id=16, displayId=0, flags=0]
+11-29 20:28:49.989 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:49.977 W/main    ( 2851): type=1400 audit(0.0:62): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:50.998 W/AccessibilityNodeInfoDumper( 2851): Fetch time: 5ms
+11-29 20:28:51.003 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:51.003 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:51.004 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:51.005 D/AndroidRuntime( 2851): Shutting down VM
+11-29 20:28:51.943 D/EGL_emulation( 2401): app_time_stats: avg=4062.10ms min=54.27ms max=8069.93ms count=2
+11-29 20:28:52.442 D/StatusBarIconController(  796): ignoring old pipeline callbacks, because the new mobile icons are enabled
+11-29 20:28:54.925 D/AndroidRuntime( 2873): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:54.928 I/AndroidRuntime( 2873): Using default boot image
+11-29 20:28:54.928 I/AndroidRuntime( 2873): Leaving lock profiling enabled
+11-29 20:28:54.929 I/app_process( 2873): Core platform API reporting enabled, enforcing=false
+11-29 20:28:54.930 I/app_process( 2873): Using CollectorTypeCC GC.
+11-29 20:28:54.971 D/nativeloader( 2873): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:54.978 D/app_process( 2873): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:54.978 D/app_process( 2873): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:54.981 W/app_process( 2873): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:54.981 W/app_process( 2873): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:54.982 W/app_process( 2873): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:54.983 W/app_process( 2873): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:54.992 W/libc    ( 2873): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:54.992 W/libc    ( 2873): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:54.992 W/libc    ( 2873): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:54.993 D/AndroidRuntime( 2873): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:54.995 D/UiAutomationConnection( 2873): Created on user UserHandle{0}
+11-29 20:28:54.995 I/UiAutomation( 2873): Initialized for user 0 on display 0
+11-29 20:28:54.995 W/UiAutomation( 2873): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:54.989 W/main    ( 2873): type=1400 audit(0.0:63): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:54.996 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:54.996 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:54.997 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:54.989 W/main    ( 2873): type=1400 audit(0.0:64): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:55.000 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:55.000 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:55.001 V/UiAutomation( 2873): Init UiAutomation@177dc42[id=17, displayId=0, flags=0]
+11-29 20:28:54.989 W/main    ( 2873): type=1400 audit(0.0:65): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:56.021 W/AccessibilityNodeInfoDumper( 2873): Fetch time: 15ms
+11-29 20:28:56.022 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:56.022 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:56.023 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:56.024 D/AndroidRuntime( 2873): Shutting down VM
+11-29 20:28:56.916 W/BpBinder( 2895): Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+11-29 20:28:56.917 W/ProcessState( 2895): Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+11-29 20:28:56.926 I/hwservicemanager(  134): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+11-29 20:28:56.926 I/Gralloc4( 2895): mapper 4.x is not supported
+11-29 20:28:57.114 I/servicemanager(    0): Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+11-29 20:28:57.133 D/AndroidRuntime( 2897): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:57.135 I/AndroidRuntime( 2897): Using default boot image
+11-29 20:28:57.135 I/AndroidRuntime( 2897): Leaving lock profiling enabled
+11-29 20:28:57.137 I/app_process( 2897): Core platform API reporting enabled, enforcing=false
+11-29 20:28:57.137 I/app_process( 2897): Using CollectorTypeCC GC.
+11-29 20:28:57.177 D/nativeloader( 2897): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:57.183 D/app_process( 2897): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:57.184 D/app_process( 2897): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:57.187 W/app_process( 2897): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:57.187 W/app_process( 2897): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:57.188 W/app_process( 2897): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:57.189 W/app_process( 2897): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:57.198 W/libc    ( 2897): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:57.199 W/libc    ( 2897): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:57.199 W/libc    ( 2897): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:57.200 D/AndroidRuntime( 2897): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:57.202 D/UiAutomationConnection( 2897): Created on user UserHandle{0}
+11-29 20:28:57.203 I/UiAutomation( 2897): Initialized for user 0 on display 0
+11-29 20:28:57.203 W/UiAutomation( 2897): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:57.197 W/main    ( 2897): type=1400 audit(0.0:66): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:57.204 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:57.205 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:57.206 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:57.208 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:57.210 V/UiAutomation( 2897): Init UiAutomation@2f11261[id=18, displayId=0, flags=0]
+11-29 20:28:57.210 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:57.197 W/main    ( 2897): type=1400 audit(0.0:67): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:57.197 W/main    ( 2897): type=1400 audit(0.0:68): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:58.216 W/AccessibilityNodeInfoDumper( 2897): Fetch time: 6ms
+11-29 20:28:58.217 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:58.217 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:28:58.218 D/AndroidRuntime( 2897): Shutting down VM
+11-29 20:28:58.227 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:28:59.115 D/AndroidRuntime( 2917): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-29 20:28:59.117 I/AndroidRuntime( 2917): Using default boot image
+11-29 20:28:59.117 I/AndroidRuntime( 2917): Leaving lock profiling enabled
+11-29 20:28:59.119 I/app_process( 2917): Core platform API reporting enabled, enforcing=false
+11-29 20:28:59.119 I/app_process( 2917): Using CollectorTypeCC GC.
+11-29 20:28:59.159 D/nativeloader( 2917): InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-29 20:28:59.167 D/app_process( 2917): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+11-29 20:28:59.167 D/app_process( 2917): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt72l.dat
+11-29 20:28:59.170 W/app_process( 2917): Unexpected CPU variant for x86: x86_64.
+11-29 20:28:59.170 W/app_process( 2917): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:28:59.171 W/app_process( 2917): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]} | PCL[])
+11-29 20:28:59.172 W/app_process( 2917): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*4168958247]{PCL[/system/framework/android.test.base.jar*836642756]#PCL[/system/framework/android.test.mock.jar*3186112116]}#PCL[/system/framework/android.test.base.jar*836642756]} | PCL[/system/framework/android.test.runner.jar*4168958247])
+11-29 20:28:59.181 W/libc    ( 2917): Access denied finding property "ro.product.name_for_attestation"
+11-29 20:28:59.181 W/libc    ( 2917): Access denied finding property "ro.product.brand_for_attestation"
+11-29 20:28:59.181 W/libc    ( 2917): Access denied finding property "ro.product.model_for_attestation"
+11-29 20:28:59.182 D/AndroidRuntime( 2917): Calling main entry com.android.commands.uiautomator.Launcher
+11-29 20:28:59.184 D/UiAutomationConnection( 2917): Created on user UserHandle{0}
+11-29 20:28:59.184 I/UiAutomation( 2917): Initialized for user 0 on display 0
+11-29 20:28:59.184 W/UiAutomation( 2917): Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-29 20:28:59.177 W/main    ( 2917): type=1400 audit(0.0:69): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:59.186 D/AccessibilityManagerService(  504): changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-29 20:28:59.186 I/UiAutomationManager(  504): Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation) when called by user 0
+11-29 20:28:59.187 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:59.188 D/BatterySaverPolicy(  504): accessibility changed to true, updating policy.
+11-29 20:28:59.190 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:28:59.190 V/UiAutomation( 2917): Init UiAutomation@3ec8bcb[id=19, displayId=0, flags=0]
+11-29 20:28:59.177 W/main    ( 2917): type=1400 audit(0.0:70): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:28:59.177 W/main    ( 2917): type=1400 audit(0.0:71): avc:  denied  { read } for  name="u:object_r:build_attestation_prop:s0" dev="tmpfs" ino=86 scontext=u:r:shell:s0 tcontext=u:object_r:build_attestation_prop:s0 tclass=file permissive=0
+11-29 20:29:00.027 D/EGL_emulation(  796): app_time_stats: avg=8130.68ms min=114.78ms max=16146.57ms count=2
+11-29 20:29:00.213 W/AccessibilityNodeInfoDumper( 2917): Fetch time: 4ms
+11-29 20:29:00.214 W/WindowMagnificationMgr(  504): requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-29 20:29:00.215 D/AccessibilityManagerService(  504): restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-29 20:29:00.215 D/BatterySaverPolicy(  504): accessibility changed to false, updating policy.
+11-29 20:29:00.216 D/AndroidRuntime( 2917): Shutting down VM
+11-29 20:29:01.078 W/WindowOnBackDispatcher( 2401): OnBackInvokedCallback is not enabled for the application.
+11-29 20:29:01.078 W/WindowOnBackDispatcher( 2401): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+11-29 20:29:01.090 I/WebViewFactory( 2401): Loading com.android.webview version 113.0.5672.136 (code 567263606)
+11-29 20:29:01.092 D/nativeloader( 2401): InitLlndkLibrariesProduct: libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libRS.so:libandroid_net.so:libbinder_ndk.so:libc.so:libcgrouprc.so:libclang_rt.asan-x86_64-android.so:libcom.android.tethering.connectivity_native.so:libdl.so:libft2.so:liblog.so:libm.so:libmediandk.so:libnativewindow.so:libneuralnetworks.so:libselinux.so:libsync.so:libvndksupport.so:libvulkan.so
+11-29 20:29:01.092 D/nativeloader( 2401): Configuring product-clns-7 for unbundled product apk /product/app/webview/webview.apk. target_sdk_version=34, uses_libraries=, library_path=/product/app/webview/lib/x86_64:/product/app/webview/webview.apk!/lib/x86_64:/product/lib64:/system/product/lib64, permitted_path=/data:/mnt/expand:/product/lib64:/system/product/lib64
+11-29 20:29:01.092 D/nativeloader( 2401): InitVndkspLibrariesProduct: android.hardware.common-V2-ndk.so:android.hardware.common.fmq-V1-ndk.so:android.hardware.graphics.allocator-V2-ndk.so:android.hardware.graphics.common-V4-ndk.so:android.hardware.graphics.common@1.0.so:android.hardware.graphics.common@1.1.so:android.hardware.graphics.common@1.2.so:android.hardware.graphics.composer3-V1-ndk.so:android.hardware.graphics.mapper@2.0.so:android.hardware.graphics.mapper@2.1.so:android.hardware.graphics.mapper@3.0.so:android.hardware.graphics.mapper@4.0.so:android.hardware.renderscript@1.0.so:android.hidl.memory.token@1.0.so:android.hidl.memory@1.0-impl.so:android.hidl.memory@1.0.so:android.hidl.safe_union@1.0.so:libRSCpuRef.so:libRSDriver.so:libRS_internal.so:libbase.so:libbcinfo.so:libblas.so:libc++.so:libcompiler_rt.so:libcutils.so:libdmabufheap.so:libgralloctypes.so:libhardware.so:libhidlbase.so:libhidlmemory.so:libion.so:libjsoncpp.so:liblzma.so:libprocessgroup.so:libunwindstack.so:libutils.so:libutilscallstack.so:libz.so
+11-29 20:29:01.099 I/cr_WVCFactoryProvider( 2401): Loaded version=113.0.5672.136 minSdkVersion=1 isBundle=false multiprocess=true packageId=2
+11-29 20:29:01.102 I/cr_VariationsUtils( 2401): Failed reading seed file "/data/user/0/com.ipopulse.app/app_webview/variations_seed_new"
+11-29 20:29:01.102 I/cr_VariationsUtils( 2401): Failed reading seed file "/data/user/0/com.ipopulse.app/app_webview/variations_seed"
+11-29 20:29:01.103 I/cr_VariationsUtils( 2401): Requesting new seed from IVariationsSeedServer
+11-29 20:29:01.105 D/CompatibilityChangeReporter(  504): Compat change id reported: 143937733; UID 10103; state: ENABLED
+11-29 20:29:01.105 I/cr_LibraryLoader( 2401): Successfully loaded native library
+11-29 20:29:01.105 I/cr_CachingUmaRecorder( 2401): Flushed 8 samples from 8 histograms.
+11-29 20:29:01.108 D/CompatibilityChangeReporter(  504): Compat change id reported: 161145287; UID 10141; state: ENABLED
+11-29 20:29:01.110 D/Zygote  (  325): Forked child process 2945
+11-29 20:29:01.110 I/ActivityManager(  504): Start proc 2945:com.android.webview:webview_service/u0a103 for service {com.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+11-29 20:29:01.112 D/CompatibilityChangeReporter( 2401): Compat change id reported: 183155436; UID 10141; state: ENABLED
+11-29 20:29:01.114 D/CompatibilityChangeReporter(  504): Compat change id reported: 135634846; UID 99000; state: DISABLED
+11-29 20:29:01.114 D/CompatibilityChangeReporter(  504): Compat change id reported: 143937733; UID 10141; state: ENABLED
+11-29 20:29:01.114 I/Zygote  (  933): Entering forkRepeatedly native zygote loop
+11-29 20:29:01.118 D/Zygote  (  933): Forked child process 2951
+11-29 20:29:01.119 I/webview_service( 2945): Using CollectorTypeCC GC.
+11-29 20:29:01.120 W/webview_service( 2945): Unexpected CPU variant for x86: x86_64.
+11-29 20:29:01.120 W/webview_service( 2945): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:29:01.121 I/ocessService0:0( 2951): Using CollectorTypeCC GC.
+11-29 20:29:01.121 I/ActivityManager(  504): Start proc 2951:com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.ipopulse.app/org.chromium.content.app.SandboxedProcessService0:0}
+11-29 20:29:01.122 W/ocessService0:0( 2951): Unexpected CPU variant for x86: x86_64.
+11-29 20:29:01.122 W/ocessService0:0( 2951): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:29:01.122 E/webview_service( 2945): Not starting debugger since process cannot load the jdwp agent.
+11-29 20:29:01.123 E/ocessService0:0( 2951): Not starting debugger since process cannot load the jdwp agent.
+11-29 20:29:01.125 D/CompatibilityChangeReporter(  504): Compat change id reported: 168419799; UID 10103; state: DISABLED
+11-29 20:29:01.125 D/AutofillManager( 2401): Fill dialog is enabled:false, hints=[]
+11-29 20:29:01.125 D/CompatibilityChangeReporter(  504): Compat change id reported: 273564678; UID 10103; state: DISABLED
+11-29 20:29:01.127 D/CompatibilityChangeReporter(  504): Compat change id reported: 261072174; UID 10141; state: ENABLED
+11-29 20:29:01.128 D/CompatibilityChangeReporter( 2945): Compat change id reported: 171979766; UID 10103; state: ENABLED
+11-29 20:29:01.128 D/CompatibilityChangeReporter( 2945): Compat change id reported: 242716250; UID 10103; state: ENABLED
+11-29 20:29:01.131 D/CompatibilityChangeReporter(  504): Compat change id reported: 170503758; UID 10103; state: ENABLED
+11-29 20:29:01.131 D/CompatibilityChangeReporter( 2945): Compat change id reported: 3400644; UID 10103; state: ENABLED
+11-29 20:29:01.133 D/nativeloader( 2945): InitLlndkLibrariesProduct: libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libRS.so:libandroid_net.so:libbinder_ndk.so:libc.so:libcgrouprc.so:libclang_rt.asan-x86_64-android.so:libcom.android.tethering.connectivity_native.so:libdl.so:libft2.so:liblog.so:libm.so:libmediandk.so:libnativewindow.so:libneuralnetworks.so:libselinux.so:libsync.so:libvndksupport.so:libvulkan.so
+11-29 20:29:01.133 D/nativeloader( 2945): Configuring product-clns-6 for unbundled product apk /product/app/webview/webview.apk. target_sdk_version=34, uses_libraries=, library_path=/product/app/webview/lib/x86_64:/product/app/webview/webview.apk!/lib/x86_64:/product/lib64:/system/product/lib64, permitted_path=/data:/mnt/expand:/data/user/0/com.android.webview:/product/lib64:/system/product/lib64
+11-29 20:29:01.134 D/nativeloader( 2945): InitVndkspLibrariesProduct: android.hardware.common-V2-ndk.so:android.hardware.common.fmq-V1-ndk.so:android.hardware.graphics.allocator-V2-ndk.so:android.hardware.graphics.common-V4-ndk.so:android.hardware.graphics.common@1.0.so:android.hardware.graphics.common@1.1.so:android.hardware.graphics.common@1.2.so:android.hardware.graphics.composer3-V1-ndk.so:android.hardware.graphics.mapper@2.0.so:android.hardware.graphics.mapper@2.1.so:android.hardware.graphics.mapper@3.0.so:android.hardware.graphics.mapper@4.0.so:android.hardware.renderscript@1.0.so:android.hidl.memory.token@1.0.so:android.hidl.memory@1.0-impl.so:android.hidl.memory@1.0.so:android.hidl.safe_union@1.0.so:libRSCpuRef.so:libRSDriver.so:libRS_internal.so:libbase.so:libbcinfo.so:libblas.so:libc++.so:libcompiler_rt.so:libcutils.so:libdmabufheap.so:libgralloctypes.so:libhardware.so:libhidlbase.so:libhidlmemory.so:libion.so:libjsoncpp.so:liblzma.so:libprocessgroup.so:libunwindstack.so:libutils.so:libutilscallstack.so:libz.so
+11-29 20:29:01.137 V/GraphicsEnvironment( 2945): Currently set values for:
+11-29 20:29:01.137 V/GraphicsEnvironment( 2945):   angle_gl_driver_selection_pkgs=[]
+11-29 20:29:01.137 V/GraphicsEnvironment( 2945):   angle_gl_driver_selection_values=[]
+11-29 20:29:01.137 V/GraphicsEnvironment( 2945): ANGLE GameManagerService for com.android.webview: false
+11-29 20:29:01.137 V/GraphicsEnvironment( 2945): com.android.webview is not listed in per-application setting
+11-29 20:29:01.137 V/GraphicsEnvironment( 2945): Neither updatable production driver nor prerelease driver is supported.
+11-29 20:29:01.138 D/CompatibilityChangeReporter(  504): Compat change id reported: 265195908; UID 10103; state: ENABLED
+11-29 20:29:01.139 I/cr_WebViewApkApp( 2945): Launched version=113.0.5672.136 minSdkVersion=1 isBundle=false processName=com.android.webview:webview_service
+11-29 20:29:01.141 D/CompatibilityChangeReporter( 2951): Compat change id reported: 171979766; UID 99000; state: ENABLED
+11-29 20:29:01.141 D/CompatibilityChangeReporter( 2951): Compat change id reported: 242716250; UID 99000; state: ENABLED
+11-29 20:29:01.145 I/ActivityManager(  504): Flag disabled. Ignoring finishAttachApplication from uid: 10103. pid: 2945
+11-29 20:29:01.149 I/cr_WebViewApkApp( 2951): Launched version=113.0.5672.136 minSdkVersion=1 isBundle=false processName=com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+11-29 20:29:01.149 I/ActivityManager(  504): Flag disabled. Ignoring finishAttachApplication from uid: 99000. pid: 2951
+11-29 20:29:01.150 W/SystemServiceRegistry( 2951): No service published for: virtualdevice
+11-29 20:29:01.151 I/cr_ChildProcessService( 2951): Creating new ChildProcessService pid=2951
+11-29 20:29:01.153 D/OomAdjuster(  504): Not killing cached processes
+11-29 20:29:01.342 E/SELinux (    0): avc:  denied  { find } for pid=2951 uid=99000 name=content_capture scontext=u:r:isolated_app:s0:c512,c768 tcontext=u:object_r:content_capture_service:s0 tclass=service_manager permissive=0
+11-29 20:29:01.158 D/CompatibilityChangeReporter(  504): Compat change id reported: 261072174; UID 10103; state: ENABLED
+11-29 20:29:01.164 D/CompatibilityChangeReporter( 2401): Compat change id reported: 214741472; UID 10141; state: ENABLED
+11-29 20:29:01.164 D/CompatibilityChangeReporter( 2945): Compat change id reported: 194532703; UID 10103; state: ENABLED
+11-29 20:29:01.166 D/CompatibilityChangeReporter( 2945): Compat change id reported: 253665015; UID 10103; state: ENABLED
+11-29 20:29:01.167 D/CompatibilityChangeReporter( 2401): Compat change id reported: 171228096; UID 10141; state: ENABLED
+11-29 20:29:01.168 D/CompatibilityChangeReporter(  504): Compat change id reported: 271850009; UID 10103; state: ENABLED
+11-29 20:29:01.169 D/CompatibilityChangeReporter(  504): Compat change id reported: 253665015; UID 10103; state: ENABLED
+11-29 20:29:01.169 D/CompatibilityChangeReporter(  504): Compat change id reported: 194532703; UID 10103; state: ENABLED
+11-29 20:29:01.169 D/ConnectivityService(  504): requestNetwork for uid/pid:1000/504 asUid: 10103 activeRequest: null callbackRequest: 55 [NetworkRequest [ REQUEST id=56, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10103 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+11-29 20:29:01.170 D/ConnectivityService(  504): NetReassign [56 : null → 100] [c 0] [a 0] [i 0]
+11-29 20:29:01.170 D/WifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=56, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10103 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-29 20:29:01.170 D/UntrustedWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=56, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10103 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-29 20:29:01.170 D/OemPaidWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=56, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10103 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-29 20:29:01.170 D/MultiInternetWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=56, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10103 RequestorUid: 1000 RequestorPkg: android UnderlyingNetworks: Null] ]
+11-29 20:29:01.171 D/ConnectivityService(  504): requestNetwork for uid/pid:10141/2401 activeRequest: null callbackRequest: 57 [NetworkRequest [ REQUEST id=58, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 10141 RequestorPkg: com.ipopulse.app UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+11-29 20:29:01.173 D/CompatibilityChangeReporter(  504): Compat change id reported: 135634846; UID 10103; state: DISABLED
+11-29 20:29:01.173 D/ConnectivityService(  504): NetReassign [58 : null → 100] [c 1] [a 1] [i 0]
+11-29 20:29:01.174 D/WifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=58, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 10141 RequestorPkg: com.ipopulse.app UnderlyingNetworks: Null] ]
+11-29 20:29:01.174 D/UntrustedWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=58, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 10141 RequestorPkg: com.ipopulse.app UnderlyingNetworks: Null] ]
+11-29 20:29:01.174 D/OemPaidWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=58, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 10141 RequestorPkg: com.ipopulse.app UnderlyingNetworks: Null] ]
+11-29 20:29:01.174 D/MultiInternetWifiNetworkFactory(  504): got request NetworkRequest [ REQUEST id=58, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10141 RequestorUid: 10141 RequestorPkg: com.ipopulse.app UnderlyingNetworks: Null] ]
+11-29 20:29:01.174 D/CompatibilityChangeReporter(  504): Compat change id reported: 143937733; UID 10103; state: ENABLED
+11-29 20:29:01.178 D/ConnectivityService(  504): NetReassign [no changes] [c 0] [a 4] [i 0]
+11-29 20:29:01.182 W/cr_media( 2401): BLUETOOTH_CONNECT permission is missing.
+11-29 20:29:01.183 W/cr_media( 2401): registerBluetoothIntentsIfNeeded: Requires BLUETOOTH permission
+11-29 20:29:01.184 D/Zygote  (  325): Forked child process 2997
+11-29 20:29:01.185 I/ActivityManager(  504): Start proc 2997:com.android.webview:webview_apk/u0a103 for service {com.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+11-29 20:29:01.190 D/CompatibilityChangeReporter( 2401): Compat change id reported: 193247900; UID 10141; state: ENABLED
+11-29 20:29:01.203 I/cr_LibraryLoader( 2951): Successfully loaded native library
+11-29 20:29:01.204 I/cr_CachingUmaRecorder( 2951): Flushed 2 samples from 2 histograms.
+11-29 20:29:01.206 W/SystemServiceRegistry( 2951): No service published for: uimode
+11-29 20:29:01.211 I/iew:webview_apk( 2997): Using CollectorTypeCC GC.
+11-29 20:29:01.211 W/iew:webview_apk( 2997): Unexpected CPU variant for x86: x86_64.
+11-29 20:29:01.211 W/iew:webview_apk( 2997): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+11-29 20:29:01.213 W/chromium( 2401): [WARNING:display_webview.cc(32)] WebView overlays are enabled!
+11-29 20:29:01.217 D/EGL_emulation( 2401): app_time_stats: avg=1848.35ms min=14.42ms max=9122.47ms count=5
+11-29 20:29:01.241 E/iew:webview_apk( 2997): Not starting debugger since process cannot load the jdwp agent.
+11-29 20:29:01.259 D/CompatibilityChangeReporter( 2997): Compat change id reported: 171979766; UID 10103; state: ENABLED
+11-29 20:29:01.259 D/CompatibilityChangeReporter( 2997): Compat change id reported: 242716250; UID 10103; state: ENABLED
+11-29 20:29:01.266 D/CompatibilityChangeReporter( 2997): Compat change id reported: 3400644; UID 10103; state: ENABLED
+11-29 20:29:01.276 D/nativeloader( 2997): InitLlndkLibrariesProduct: libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libRS.so:libandroid_net.so:libbinder_ndk.so:libc.so:libcgrouprc.so:libclang_rt.asan-x86_64-android.so:libcom.android.tethering.connectivity_native.so:libdl.so:libft2.so:liblog.so:libm.so:libmediandk.so:libnativewindow.so:libneuralnetworks.so:libselinux.so:libsync.so:libvndksupport.so:libvulkan.so
+11-29 20:29:01.281 D/nativeloader( 2997): Configuring product-clns-6 for unbundled product apk /product/app/webview/webview.apk. target_sdk_version=34, uses_libraries=, library_path=/product/app/webview/lib/x86_64:/product/app/webview/webview.apk!/lib/x86_64:/product/lib64:/system/product/lib64, permitted_path=/data:/mnt/expand:/data/user/0/com.android.webview:/product/lib64:/system/product/lib64
+11-29 20:29:01.282 D/nativeloader( 2997): InitVndkspLibrariesProduct: android.hardware.common-V2-ndk.so:android.hardware.common.fmq-V1-ndk.so:android.hardware.graphics.allocator-V2-ndk.so:android.hardware.graphics.common-V4-ndk.so:android.hardware.graphics.common@1.0.so:android.hardware.graphics.common@1.1.so:android.hardware.graphics.common@1.2.so:android.hardware.graphics.composer3-V1-ndk.so:android.hardware.graphics.mapper@2.0.so:android.hardware.graphics.mapper@2.1.so:android.hardware.graphics.mapper@3.0.so:android.hardware.graphics.mapper@4.0.so:android.hardware.renderscript@1.0.so:android.hidl.memory.token@1.0.so:android.hidl.memory@1.0-impl.so:android.hidl.memory@1.0.so:android.hidl.safe_union@1.0.so:libRSCpuRef.so:libRSDriver.so:libRS_internal.so:libbase.so:libbcinfo.so:libblas.so:libc++.so:libcompiler_rt.so:libcutils.so:libdmabufheap.so:libgralloctypes.so:libhardware.so:libhidlbase.so:libhidlmemory.so:libion.so:libjsoncpp.so:liblzma.so:libprocessgroup.so:libunwindstack.so:libutils.so:libutilscallstack.so:libz.so
+11-29 20:29:01.286 V/GraphicsEnvironment( 2997): Currently set values for:
+11-29 20:29:01.287 V/GraphicsEnvironment( 2997):   angle_gl_driver_selection_pkgs=[]
+11-29 20:29:01.287 V/GraphicsEnvironment( 2997):   angle_gl_driver_selection_values=[]
+11-29 20:29:01.288 I/cr_VariationsUtils( 2945): Scheduling seed download job
+11-29 20:29:01.293 V/GraphicsEnvironment( 2997): ANGLE GameManagerService for com.android.webview: false
+11-29 20:29:01.293 V/GraphicsEnvironment( 2997): com.android.webview is not listed in per-application setting
+11-29 20:29:01.293 V/GraphicsEnvironment( 2997): Neither updatable production driver nor prerelease driver is supported.
+11-29 20:29:01.294 I/cr_WebViewApkApp( 2997): Launched version=113.0.5672.136 minSdkVersion=1 isBundle=false processName=com.android.webview:webview_apk
+11-29 20:29:01.297 I/ActivityManager(  504): Flag disabled. Ignoring finishAttachApplication from uid: 10103. pid: 2997
+11-29 20:29:01.301 I/cr_VariationsUtils( 2945): Downloading new seed
+11-29 20:29:01.303 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10103 0}
+11-29 20:29:01.304 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:29:01.306 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:29:01.314 I/cr_LibraryLoader( 2997): Successfully loaded native library
+11-29 20:29:01.315 I/resolv  (  324): res_nsend: used send_dg 63 terrno: 0
+11-29 20:29:01.315 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=63
+11-29 20:29:01.318 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:29:01.318 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:29:01.318 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:29:01.325 I/resolv  (  324): res_nsend: used send_dg 75 terrno: 0
+11-29 20:29:01.325 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=75
+11-29 20:29:01.326 D/TrafficStats( 2945): tagSocket(64) with statsTag=0xffffffff, statsUid=-1
+11-29 20:29:01.330 I/DropBoxManagerService(  504): add tag=system_app_strictmode isTagEnabled=true flags=0x2
+11-29 20:29:01.330 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10103 0}
+11-29 20:29:01.330 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:29:01.331 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:29:01.334 I/resolv  (  324): res_nsend: used send_dg 67 terrno: 0
+11-29 20:29:01.334 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=67
+11-29 20:29:01.335 I/resolv  (  324): res_nsend: used send_dg 55 terrno: 0
+11-29 20:29:01.335 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=55
+11-29 20:29:01.336 D/TrafficStats( 2997): tagSocket(76) with statsTag=0xffffffff, statsUid=-1
+11-29 20:29:01.338 I/DropBoxManagerService(  504): add tag=system_app_strictmode isTagEnabled=true flags=0x2
+11-29 20:29:01.373 I/resolv  (  324): res_nsend: used send_dg 170 terrno: 0
+11-29 20:29:01.373 I/resolv  (  324): doQuery: rcode=0, ancount=4, return value=170
+11-29 20:29:01.388 I/resolv  (  324): res_nsend: used send_dg 146 terrno: 0
+11-29 20:29:01.388 I/resolv  (  324): doQuery: rcode=0, ancount=4, return value=146
+11-29 20:29:01.431 I/cr_VariationsSeedFetch( 2945): Fetched first run seed in 130 ms
+11-29 20:29:01.997 I/chromium( 2401): [INFO:CONSOLE(0)] "Failed to set referrer policy: The value 'same-origin | strict-origin-when-cross-origin' is not one of 'no-referrer', 'no-referrer-when-downgrade', 'origin', 'origin-when-cross-origin', 'same-origin', 'strict-origin', 'strict-origin-when-cross-origin', or 'unsafe-url'. The referrer policy has been left unchanged.", source:  (0)
+11-29 20:29:02.009 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:29:02.009 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:29:02.010 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:29:02.011 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:29:02.011 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:29:02.013 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:29:02.013 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:29:02.014 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:29:02.014 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:29:02.014 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:29:02.014 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:29:02.014 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:29:02.014 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:29:02.015 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:29:02.015 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:29:02.016 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:29:02.016 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:29:02.017 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:29:02.022 I/resolv  (  324): res_nsend: used send_dg 63 terrno: 0
+11-29 20:29:02.022 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=63
+11-29 20:29:02.022 I/resolv  (  324): GetAddrInfoHandler::run: {100 100 100 983140 10141 0}
+11-29 20:29:02.023 I/resolv  (  324): res_nsend: used send_dg 51 terrno: 0
+11-29 20:29:02.023 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=51
+11-29 20:29:02.023 I/resolv  (  324): res_nmkquery: (QUERY, IN, A)
+11-29 20:29:02.023 I/resolv  (  324): res_nmkquery: (QUERY, IN, AAAA)
+11-29 20:29:02.030 I/resolv  (  324): res_nsend: used send_dg 58 terrno: 0
+11-29 20:29:02.030 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=58
+11-29 20:29:02.033 I/resolv  (  324): res_nsend: used send_dg 58 terrno: 0
+11-29 20:29:02.033 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=58
+11-29 20:29:02.039 I/resolv  (  324): res_nsend: used send_dg 59 terrno: 0
+11-29 20:29:02.039 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=59
+11-29 20:29:02.040 I/resolv  (  324): res_nsend: used send_dg 176 terrno: 0
+11-29 20:29:02.040 I/resolv  (  324): doQuery: rcode=0, ancount=5, return value=176
+11-29 20:29:02.047 I/resolv  (  324): res_nsend: used send_dg 70 terrno: 0
+11-29 20:29:02.047 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=70
+11-29 20:29:02.051 I/resolv  (  324): res_nsend: used send_dg 170 terrno: 0
+11-29 20:29:02.051 I/resolv  (  324): res_nsend: used send_dg 146 terrno: 0
+11-29 20:29:02.051 I/resolv  (  324): doQuery: rcode=0, ancount=4, return value=170
+11-29 20:29:02.051 I/resolv  (  324): doQuery: rcode=0, ancount=4, return value=146
+11-29 20:29:02.062 I/resolv  (  324): res_nsend: used send_dg 99 terrno: 0
+11-29 20:29:02.062 I/resolv  (  324): doQuery: rcode=3, ancount=0, return value=99
+11-29 20:29:02.065 I/resolv  (  324): res_nsend: used send_dg 99 terrno: 0
+11-29 20:29:02.065 I/resolv  (  324): doQuery: rcode=3, ancount=0, return value=99
+11-29 20:29:02.077 I/resolv  (  324): res_nsend: used send_dg 142 terrno: 0
+11-29 20:29:02.077 I/resolv  (  324): doQuery: rcode=0, ancount=5, return value=142
+11-29 20:29:02.091 I/resolv  (  324): res_nsend: used send_dg 71 terrno: 0
+11-29 20:29:02.091 I/resolv  (  324): doQuery: rcode=0, ancount=1, return value=71
+11-29 20:29:02.091 I/resolv  (  324): res_nsend: used send_dg 302 terrno: 0
+11-29 20:29:02.091 I/resolv  (  324): doQuery: rcode=0, ancount=9, return value=302
+11-29 20:29:02.442 D/StatusBarIconController(  796): ignoring old pipeline callback because the new wifi icon is enabled
+11-29 20:29:02.443 D/StatusBarIconController(  796): ignoring old pipeline callbacks, because the new mobile icons are enabled
+11-29 20:29:02.443 I/chromium( 2401): [INFO:CONSOLE(0)] "Failed to decode downloaded font: https://www.bseindia.com/media/Poppins-Regular-JNHL4IDV.ttf", source: https://www.bseindia.com/investors/appli_check (0)
+11-29 20:29:02.444 I/chromium( 2401): [INFO:CONSOLE(0)] "OTS parsing error: invalid sfntVersion: 1008813135", source: https://www.bseindia.com/investors/appli_check (0)
+11-29 20:29:02.444 I/chromium( 2401): [INFO:CONSOLE(0)] "Failed to decode downloaded font: https://www.bseindia.com/media/Poppins-Regular-JNHL4IDV.ttf", source: https://www.bseindia.com/investors/appli_check (0)
+11-29 20:29:02.444 I/chromium( 2401): [INFO:CONSOLE(0)] "OTS parsing error: invalid sfntVersion: 1008813135", source: https://www.bseindia.com/investors/appli_check (0)
+11-29 20:29:02.627 D/EGL_emulation( 2401): app_time_stats: avg=703.90ms min=56.88ms max=1350.92ms count=2
+11-29 20:29:02.705 I/chromium( 2401): [INFO:CONSOLE(5)] "undefined", source: https://www.bseindia.com/assets/includenew/js/main-NS5QUR6S.js (5)
+11-29 20:29:02.978 I/chromium( 2401): [INFO:CONSOLE(1)] "[object Object]", source: https://www.bseindia.com/tbvT8w/kY/Ai/UkxI/tE9ZXNZq1t/LS9h4Nu7tO/ECISP0QVAw/SgMF/K2EgCBV2AQ?v=3064a2ea-caf3-43c8-fb83-edbf500f173e (1)
+11-29 20:29:02.992 I/chromium( 2951): [INFO:audio_latency.cc(179)] audioHardwareBufferSize = 4360
+11-29 20:29:02.997 I/AAudio  ( 2401): AAudioStreamBuilder_openStream() called ----------------------------------------
+11-29 20:29:02.997 I/AudioStreamBuilder( 2401): rate   =  48000, channels  = 2, channelMask = 0x80000003, format   = 5, sharing = SH, dir = OUTPUT
+11-29 20:29:02.997 I/AudioStreamBuilder( 2401): device =      0, sessionId = -1, perfMode = 12, callback: ON with frames = 4360
+11-29 20:29:02.997 I/AudioStreamBuilder( 2401): usage  =      1, contentType = 0, inputPreset = 0, allowedCapturePolicy = 0
+11-29 20:29:02.997 I/AudioStreamBuilder( 2401): privacy sensitive = false, opPackageName = (null), attributionTag = (null)
+11-29 20:29:02.998 D/om.ipopulse.app( 2401): PlayerBase::PlayerBase()
+11-29 20:29:02.998 D/AudioStreamTrack( 2401): open(), request notificationFrames = -8, frameCount = 0
+11-29 20:29:03.001 W/AudioFlinger(  386): createTrack_l(): mismatch between requested flags (00000104) and output flags (00000002)
+11-29 20:29:03.001 D/AudioFlinger(  386): Client defaulted notificationFrames to 960 for frameCount 4360
+11-29 20:29:03.001 D/AF::TrackHandle(  386): OpPlayAudio: track:55 usage:1 not muted
+11-29 20:29:03.009 D/AudioStreamTrack( 2401): open() flags changed from 0x00000104 to 0x00000000
+11-29 20:29:03.009 D/AudioStreamTrack( 2401): open() perfMode changed from 12 to 10
+11-29 20:29:03.009 D/AAudioStream( 2401): setState(s#1) from 0 to 2
+11-29 20:29:03.011 I/AAudio  ( 2401): AAudioStreamBuilder_openStream() returns 0 = AAUDIO_OK for s#1 ----------------
+11-29 20:29:03.039 W/cr_media( 2401): Requires MODIFY_AUDIO_SETTINGS and RECORD_AUDIO. No audio device will be available for recording
+11-29 20:29:03.039 I/CameraManagerGlobal( 2401): Connecting to camera service
+11-29 20:29:03.041 I/chromium( 2951): [INFO:audio_latency.cc(179)] audioHardwareBufferSize = 4360
+11-29 20:29:03.049 D/AAudio  ( 2401): AAudioStream_requestStart(s#1) called --------------
+11-29 20:29:03.049 D/AAudioStream( 2401): setState(s#1) from 2 to 3
+11-29 20:29:03.050 D/audioserver(  386): FGS Logger Transaction failed
+11-29 20:29:03.050 D/audioserver(  386): -129
+11-29 20:29:03.053 D/CompatibilityChangeReporter(  504): Compat change id reported: 171306433; UID 1000; state: ENABLED
+11-29 20:29:03.054 D/CompatibilityChangeReporter(  504): Compat change id reported: 218533173; UID 1000; state: ENABLED
+11-29 20:29:03.054 D/AudioStreamLegacy( 2401): onAudioDeviceUpdate(deviceId = 2)
+11-29 20:29:03.055 D/AAudio  ( 2401): AAudioStream_requestStart(s#1) returned 0 ---------
+11-29 20:29:03.058 D/AAudioStream( 2401): setState(s#1) from 3 to 4
+11-29 20:29:03.104 D/AudioFlinger(  386): mixer(0x795a396ef930) throttle end: throttle time(33)
+11-29 20:29:03.170 I/netd    (  324): tetherGetStats() -> {[]} <0.44ms>
+11-29 20:29:03.174 I/netd    (  324): bandwidthSetGlobalAlert(2097152) <0.21ms>
+11-29 20:29:04.499 D/AAudio  ( 2401): AAudioStream_requestStop(s#1) called
+11-29 20:29:04.499 D/AAudioStream( 2401): setState(s#1) from 4 to 9
+11-29 20:29:04.499 D/AudioTrack( 2401): stop(15): called with 73728 frames delivered
+11-29 20:29:04.500 D/AAudioStream( 2401): setState(s#1) from 9 to 10
+11-29 20:29:04.668 D/audioserver(  386): FGS Logger Transaction failed
+11-29 20:29:04.668 D/audioserver(  386): -129
+11-29 20:29:04.827 I/chromium( 2401): [INFO:CONSOLE(8)] "Refused to apply inline style because it violates the following Content Security Policy directive: "style-src 'self' 'nonce-appcomponents123456789' data: file: chrome-extension-resource: pagead2.googlesyndication.com     storage.googleapis.com googleads.g.doubleclick.net ajax.googleapis.com". Either the 'unsafe-inline' keyword, a hash ('sha256-tIs8OfjWm8MHgPJrHv7mM4wvA/FDFcra3Pd5icRMX+k='), or a nonce ('nonce-...') is required to enable inline execution. Note that hashes do not apply to event handlers, style attributes and javascript: navigations unless the 'unsafe-hashes' keyword is present.
+11-29 20:29:04.827 I/chromium( 2401): ", source: https://www.bseindia.com/assets/includenew/js/chunk-4EEFPSD3.js (8)
+11-29 20:29:04.836 I/chromium( 2401): [INFO:CONSOLE(1)] "[object HTMLDivElement] ref", source: https://www.bseindia.com/assets/includenew/js/chunk-P4Q5AIJK.js (1)
+11-29 20:29:04.863 I/chromium( 2401): [INFO:CONSOLE(7)] "ERROR TypeError: Cannot read properties of undefined (reading 'nativeElement')", source: https://www.bseindia.com/assets/includenew/js/chunk-4EEFPSD3.js (7)
