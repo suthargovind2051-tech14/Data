@@ -8,6 +8,7 @@ import java.time.LocalDate
 object Sources {
     const val GMP = "https://ipowatch.in/ipo-grey-market-premium-latest-ipo-gmp/"
     const val CALENDAR = "https://ipowatch.in/upcoming-ipo-calendar-ipo-list/"
+    const val LISTED = "https://www.ipomarket.in/ipo/listed"
 }
 
 /**
@@ -184,6 +185,66 @@ object Scraper {
                         statusText = r.at(si),
                         lotSize = TextParse.int(r.at(li)),
                         subscriptionText = r.at(su),
+                        firstSeen = now,
+                        lastSeen = now,
+                    )
+                }
+            }
+    }
+
+    /** Drops an avatar-initials prefix such as "TI Tonbo Imaging" or "KU Kusumgar". */
+    fun stripInitials(name: String): String {
+        val w = name.trim().split(" ").filter { it.isNotBlank() }
+        if (w.size < 2) return name.trim()
+        val first = w[0]
+        if (first.length !in 1..3 || first.any { !it.isUpperCase() }) return name.trim()
+        val rest = w.drop(1)
+        val initials = rest.take(first.length).joinToString("") { it.take(1).uppercase() }
+        val firstTwo = rest[0].take(first.length).uppercase()
+        return if (initials == first || firstTwo == first) rest.joinToString(" ") else name.trim()
+    }
+
+    fun ipowatchUrlFor(name: String): String {
+        val slug = name.lowercase().replace("&", "").replace(Regex("[^a-z0-9]+"), "-").trim('-')
+        return "https://ipowatch.in/$slug-ipo-details/"
+    }
+
+    /** Recently listed IPOs with listing price, listing gain and current price. */
+    fun listed(): List<Ipo> {
+        val doc = fetch(Sources.LISTED)
+        val now = System.currentTimeMillis()
+        return grids(doc)
+            .filter { it.has("listing") && (it.has("company") || it.has("ipo")) }
+            .flatMap { g ->
+                val ni = g.col("company", "ipo", "name").let { if (it < 0) 0 else it }
+                val di = g.col("listed date", "listing date", "date")
+                val pi = g.col("ipo price", "issue price", "price")
+                val lp = g.col("listing price")
+                val lg = g.col("listing gain", "gain")
+                val ci = g.col("cmp", "current")
+                val ri = g.col("return")
+                val sme = smeRe.containsMatchIn(g.title)
+                g.rows.mapNotNull { r ->
+                    val raw = r.at(ni) ?: return@mapNotNull null
+                    val name = TextParse.cleanName(stripInitials(TextParse.dedupe(raw)))
+                    if (name.isBlank() || name.length > 120) return@mapNotNull null
+                    val id = TextParse.key(name)
+                    if (id.isBlank()) return@mapNotNull null
+                    val price = TextParse.prices(r.at(pi)).second
+                    Ipo(
+                        id = id,
+                        name = name.replace(Regex("""\s+(Limited|Ltd\.?)$""", RegexOption.IGNORE_CASE), ""),
+                        url = ipowatchUrlFor(name.replace(Regex("""\s+(Limited|Ltd\.?)$""", RegexOption.IGNORE_CASE), "")),
+                        type = if (sme) "SME" else "Mainboard",
+                        priceLow = price,
+                        priceHigh = price,
+                        priceText = r.at(pi),
+                        statusText = "Listed",
+                        listedDate = TextParse.date(r.at(di))?.toString(),
+                        listingPrice = TextParse.prices(r.at(lp)).second,
+                        listingGainPct = TextParse.numbers(r.at(lg)).firstOrNull(),
+                        cmp = TextParse.prices(r.at(ci)).second,
+                        returnPct = TextParse.numbers(r.at(ri)).firstOrNull(),
                         firstSeen = now,
                         lastSeen = now,
                     )

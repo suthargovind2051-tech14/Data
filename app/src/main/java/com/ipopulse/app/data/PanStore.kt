@@ -51,6 +51,13 @@ object PanStore {
         return true
     }
 
+    /** Adds a card restored from a backup, keeping its id so saved results still match. */
+    fun addCard(card: PanCard) {
+        if (!panRegex.matches(card.pan) || pans.value.any { it.pan == card.pan }) return
+        pans.value = pans.value + card
+        persist()
+    }
+
     fun update(id: String, name: String) {
         pans.value = pans.value.map { if (it.id == id) it.copy(name = name.trim()) else it }
         persist()
@@ -70,23 +77,31 @@ object Prefs {
     @Synchronized
     fun init(ctx: Context) {
         if (!::sp.isInitialized) sp = ctx.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        theme.value = themeMode
     }
+
+    /** "light", "dark" or "system". */
+    val theme = MutableStateFlow("light")
+
+    var themeMode: String
+        get() = sp.getString("theme", "light") ?: "light"
+        set(v) { sp.edit().putString("theme", v).apply(); theme.value = v }
 
     var alertMainboard: Boolean
         get() = sp.getBoolean("alert_main", true)
-        set(v) { sp.edit().putBoolean("alert_main", v).apply() }
+        set(v) { sp.edit().putBoolean("alert_main", v).apply(); PrefsVersion.bump() }
 
     var alertSme: Boolean
         get() = sp.getBoolean("alert_sme", false)
-        set(v) { sp.edit().putBoolean("alert_sme", v).apply() }
+        set(v) { sp.edit().putBoolean("alert_sme", v).apply(); PrefsVersion.bump() }
 
     var alertEvents: Boolean
         get() = sp.getBoolean("alert_events", true)
-        set(v) { sp.edit().putBoolean("alert_events", v).apply() }
+        set(v) { sp.edit().putBoolean("alert_events", v).apply(); PrefsVersion.bump() }
 
     var intervalMin: Long
         get() = sp.getLong("interval", 60L)
-        set(v) { sp.edit().putLong("interval", v).apply() }
+        set(v) { sp.edit().putLong("interval", v).apply(); PrefsVersion.bump() }
 
     @Synchronized
     fun markNotified(key: String): Boolean {

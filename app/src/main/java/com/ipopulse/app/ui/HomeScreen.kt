@@ -1,6 +1,10 @@
 package com.ipopulse.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,23 +16,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -44,7 +44,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,8 @@ import com.ipopulse.app.data.today
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+
+private data class DayEvent(val label: String, val v: IpoView)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,7 +85,7 @@ fun HomeScreen(onOpen: (String) -> Unit) {
     val segFiltered = remember(all, seg) {
         all.filter { v -> when (seg) { 1 -> !v.isSme; 2 -> v.isSme; else -> true } }
     }
-    val ongoing = remember(segFiltered) {
+    val open = remember(segFiltered) {
         segFiltered.filter { it.phase == Phase.OPEN }.sortedBy { it.close ?: LocalDate.MAX }
     }
     val upcoming = remember(segFiltered) {
@@ -91,108 +95,89 @@ fun HomeScreen(onOpen: (String) -> Unit) {
         segFiltered.filter { it.phase == Phase.CLOSED || it.phase == Phase.LISTED }
             .sortedWith(
                 compareBy<IpoView> { if (it.phase == Phase.CLOSED) 0 else 1 }
-                    .thenByDescending { it.close ?: LocalDate.MIN }
+                    .thenByDescending { it.listing ?: it.close ?: LocalDate.MIN }
             )
     }
     val shown: List<IpoView> = if (query.isNotBlank()) {
         val q = query.trim().lowercase()
         segFiltered.filter { it.name.lowercase().contains(q) }.sortedBy { it.phase.ordinal }
     } else {
-        when (tab) { 0 -> ongoing; 1 -> upcoming; else -> past }
+        when (tab) { 0 -> open; 1 -> upcoming; else -> past }
     }
 
     val t = today()
-    val allotToday = all.count { it.allotment == t && it.phase != Phase.UPCOMING && it.phase != Phase.OPEN }
-    val listToday = all.count { it.listing == t && it.phase != Phase.UPCOMING && it.phase != Phase.OPEN }
-    val updatedText = remember(last, tick, refreshing) { if (refreshing) "Updating…" else "Updated ${Fmt.ago(last)}" }
+    val events = remember(all, tick) {
+        buildList {
+            all.forEach { v ->
+                if (v.phase == Phase.OPEN && v.open == t) add(DayEvent("Opens", v))
+                if (v.phase == Phase.OPEN && v.close == t) add(DayEvent("Last day", v))
+                if (v.phase == Phase.CLOSED && v.allotment == t) add(DayEvent("Allotment", v))
+                if (v.listing == t && v.phase != Phase.UPCOMING && v.phase != Phase.OPEN) add(DayEvent("Lists", v))
+            }
+        }.sortedBy { if (it.v.isSme) 1 else 0 }
+    }
+    val next = remember(all, tick) {
+        all.flatMap { v ->
+            listOfNotNull(
+                v.open?.takeIf { it.isAfter(t) }?.let { Triple(it, "opens", v) },
+                v.allotment?.takeIf { it.isAfter(t) && v.phase != Phase.UPCOMING }?.let { Triple(it, "allotment", v) },
+                v.listing?.takeIf { it.isAfter(t) && v.phase == Phase.CLOSED }?.let { Triple(it, "lists", v) },
+            )
+        }.minWithOrNull(compareBy<Triple<LocalDate, String, IpoView>> { it.first }.thenBy { if (it.third.isSme) 1 else 0 })
+    }
+    val updated = remember(last, tick, refreshing) { if (refreshing) "Updating…" else "Updated ${Fmt.ago(last)}" }
     val refresh: () -> Unit = { scope.launch { Repo.refresh(force = true) } }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("IPO Pulse", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(updatedText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Band {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("IPO Pulse", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                    Text(updated, style = MaterialTheme.typography.labelMedium, color = Palette.bandMuted)
+                }
+                if (refreshing) {
+                    CircularProgressIndicator(Modifier.size(22.dp).padding(end = 2.dp), color = Color.White, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(14.dp))
+                } else {
+                    IconButton(onClick = refresh) { Icon(Icons.Filled.Refresh, "Refresh now", tint = Color.White) }
+                }
             }
-            IconButton(onClick = refresh, enabled = !refreshing) { Icon(Icons.Filled.Refresh, "Refresh") }
+            TodayBoard(events, next, onOpen)
         }
 
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StatBox("Open now", ongoing.size, Palette.Up, Modifier.weight(1f)) { tab = 0; query = "" }
-            StatBox("Allotment today", allotToday, Palette.Warn, Modifier.weight(1f)) { tab = 2; query = "" }
-            StatBox("Listing today", listToday, Palette.Purple, Modifier.weight(1f)) { tab = 2; query = "" }
-        }
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            placeholder = { Text("Search IPOs") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-        )
-
-        if (query.isBlank()) {
-            TabRow(selectedTabIndex = tab, containerColor = Color.Transparent, modifier = Modifier.padding(top = 6.dp)) {
-                listOf("Ongoing" to ongoing.size, "Upcoming" to upcoming.size, "Past" to past.size)
-                    .forEachIndexed { i, (label, n) ->
-                        Tab(selected = tab == i, onClick = { tab = i }, text = { Text("$label ($n)", maxLines = 1) })
-                    }
+        Column(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp)) {
+            SearchField(query) { query = it }
+            Spacer(Modifier.height(12.dp))
+            if (query.isBlank()) {
+                Segmented(
+                    listOf("Open" to open.size, "Upcoming" to upcoming.size, "Past" to past.size),
+                    tab,
+                ) { tab = it }
+                Spacer(Modifier.height(10.dp))
             }
-        }
-
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("All", "Mainboard", "SME").forEachIndexed { i, l ->
-                FilterChip(selected = seg == i, onClick = { seg = i }, label = { Text(l) })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("All", "Mainboard", "SME").forEachIndexed { i, l -> Choice(l, seg == i) { seg = i } }
             }
-        }
-
-        if (error != null && !refreshing) {
-            Text(
-                "Couldn't update just now — showing saved data. Pull down to retry.",
-                style = MaterialTheme.typography.labelMedium,
-                color = Palette.Warn,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
+            if (error != null && !refreshing && all.isNotEmpty()) {
+                Text(
+                    "Couldn't refresh. Showing data from ${Fmt.ago(last)}. Pull down to try again.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Palette.today(),
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
 
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = refresh, modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp),
             ) {
                 if (shown.isEmpty()) {
-                    item {
-                        Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                when {
-                                    all.isEmpty() && refreshing -> "Loading IPOs…"
-                                    all.isEmpty() -> "No data yet. Pull down to load."
-                                    query.isNotBlank() -> "No IPO matches \"$query\""
-                                    else -> "Nothing here right now"
-                                },
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    item { EmptyList(all.isEmpty(), refreshing || last == 0L, error, query, refresh) }
                 }
-                items(shown, key = { it.id }) { v ->
-                    IpoCard(
-                        v = v,
-                        applied = v.id in applied,
-                        onOpen = { onOpen(v.id) },
-                        onToggleApplied = { Repo.setApplied(v.id, it) },
-                    )
+                itemsIndexed(shown, key = { _, v -> v.id }) { i, v ->
+                    IpoRow(v, v.id in applied, first = i == 0, last = i == shown.lastIndex) { onOpen(v.id) }
                 }
             }
         }
@@ -200,92 +185,211 @@ fun HomeScreen(onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun StatBox(label: String, value: Int, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f)),
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(value.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun TodayBoard(events: List<DayEvent>, next: Triple<LocalDate, String, IpoView>?, onOpen: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 18.dp)) {
+        Text("Today, ${Fmt.dw(today())}", style = MaterialTheme.typography.labelLarge, color = Palette.bandToday)
+        Spacer(Modifier.height(8.dp))
+        if (events.isEmpty()) {
+            Text("Nothing due today.", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+            if (next != null) {
+                Text(
+                    "Next: ${next.third.name} ${next.second} ${Fmt.dw(next.first)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Palette.bandMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable { onOpen(next.third.id) },
+                )
+            }
+        } else {
+            events.take(5).forEach { e ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpen(e.v.id) }.padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(e.label, style = MaterialTheme.typography.labelLarge, color = Palette.bandToday, modifier = Modifier.width(92.dp))
+                    Text(
+                        e.v.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (e.v.gmp != null) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            Fmt.signedRupee(e.v.gmp),
+                            style = MaterialTheme.typography.titleSmall.merge(Figures),
+                            color = if ((e.v.gmp ?: 0.0) >= 0) Palette.bandGain else Palette.bandLoss,
+                        )
+                    }
+                }
+            }
+            if (events.size > 5) {
+                Text("and ${events.size - 5} more", style = MaterialTheme.typography.labelMedium, color = Palette.bandMuted)
+            }
         }
-    }
-}
-
-private fun keyDate(v: IpoView): Pair<String, String> {
-    val t = today()
-    return when (v.phase) {
-        Phase.OPEN -> "Closes" to Fmt.d(v.close)
-        Phase.UPCOMING -> "Opens" to (if (v.open != null) Fmt.d(v.open) else "TBA")
-        Phase.CLOSED -> {
-            val a = v.allotment
-            if (a != null && !a.isBefore(t)) "Allotment" to Fmt.d(a) else "Listing" to Fmt.d(v.listing)
-        }
-        Phase.LISTED -> "Listed" to Fmt.d(v.listing)
     }
 }
 
 @Composable
-fun IpoCard(v: IpoView, applied: Boolean, onOpen: () -> Unit, onToggleApplied: (Boolean) -> Unit) {
-    Card(
-        onClick = onOpen,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
+private fun SearchField(value: String, onChange: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(v.name)
-                Spacer(Modifier.width(12.dp))
+        Icon(Icons.Filled.Search, null, tint = Palette.muted())
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) {
+                Text("Search by company name", style = MaterialTheme.typography.bodyLarge, color = Palette.muted())
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            Icon(
+                Icons.Filled.Close, "Clear search", tint = Palette.muted(),
+                modifier = Modifier.size(22.dp).clickable { onChange("") },
+            )
+        }
+    }
+}
+
+@Composable
+fun Segmented(items: List<Pair<String, Int>>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+    ) {
+        items.forEachIndexed { i, (label, count) ->
+            val on = i == selected
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                    .background(if (on) MaterialTheme.colorScheme.surface else Color.Transparent)
+                    .clickable { onSelect(i) }
+                    .padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (on) MaterialTheme.colorScheme.primary else Palette.muted(),
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.labelLarge.merge(Figures),
+                    color = if (on) MaterialTheme.colorScheme.primary else Palette.muted(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    Text(
+        text,
+        modifier = Modifier.clip(RoundedCornerShape(50))
+            .then(
+                if (selected) Modifier.background(primary)
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+@Composable
+private fun EmptyList(noData: Boolean, loading: Boolean, error: String?, query: String, retry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        when {
+            noData && loading -> {
+                CircularProgressIndicator()
+                Spacer(Modifier.height(14.dp))
+                Text("Loading live IPO data", style = MaterialTheme.typography.bodyLarge, color = Palette.muted())
+            }
+            noData && error != null -> {
+                Text("Couldn't load IPO data", style = MaterialTheme.typography.titleMedium)
+                Text("Check your internet connection.", style = MaterialTheme.typography.bodyMedium, color = Palette.muted())
+                Spacer(Modifier.height(12.dp))
+                Choice("Try again", true, retry)
+            }
+            query.isNotBlank() -> Text("No IPO named \"$query\"", style = MaterialTheme.typography.bodyLarge, color = Palette.muted())
+            else -> Text("No IPOs in this list right now", style = MaterialTheme.typography.bodyLarge, color = Palette.muted())
+        }
+    }
+}
+
+@Composable
+fun IpoRow(v: IpoView, applied: Boolean, first: Boolean, last: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(
+        topStart = if (first) 18.dp else 0.dp, topEnd = if (first) 18.dp else 0.dp,
+        bottomStart = if (last) 18.dp else 0.dp, bottomEnd = if (last) 18.dp else 0.dp,
+    )
+    Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        v.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Pill(if (v.isSme) "SME" else "Mainboard", if (v.isSme) Palette.Warn else Palette.Info)
-                        Pill(phaseLabel(v), phaseColor(v.phase))
+                    Text(v.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(5.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (v.isSme) Tag("SME", Palette.today())
+                        if (applied) Tag("Applied", MaterialTheme.colorScheme.primary, filled = true)
+                        Text(statusLine(v), style = MaterialTheme.typography.labelMedium, color = phaseColor(v), maxLines = 1)
                     }
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("GMP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(Fmt.signedRupee(v.gmp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = gmpColor(v.gmp))
-                    if (v.gmpPct != null) {
-                        Text(Fmt.pct(v.gmpPct), style = MaterialTheme.typography.labelMedium, color = gmpColor(v.gmp))
+                    val gain = v.ipo.listingGainPct
+                    if (v.phase == Phase.LISTED && gain != null) {
+                        Text(Fmt.pct(gain), style = MaterialTheme.typography.titleLarge.merge(Figures), color = gmpColor(gain))
+                        Text("on listing", style = MaterialTheme.typography.labelSmall, color = Palette.muted())
+                    } else {
+                        Text(Fmt.signedRupee(v.gmp), style = MaterialTheme.typography.titleLarge.merge(Figures), color = gmpColor(v.gmp))
+                        Text(
+                            if (v.gmpPct != null) "GMP ${Fmt.pct(v.gmpPct)}" else "GMP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Palette.muted(),
+                        )
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InfoCell("Price", v.priceLabel, Modifier.weight(1.25f))
-                InfoCell("Lot", v.lot?.toString() ?: "—", Modifier.weight(0.6f))
-                InfoCell("Subscribed", v.subscription ?: "—", Modifier.weight(0.95f))
-                val (kl, kd) = keyDate(v)
-                InfoCell(kl, kd, Modifier.weight(0.9f))
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (v.estListing != null) "Est. listing ${Fmt.rupee(v.estListing)}" else "",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                FilterChip(
-                    selected = applied,
-                    onClick = { onToggleApplied(!applied) },
-                    label = { Text(if (applied) "Applied" else "Mark applied") },
-                    leadingIcon = if (applied) {
-                        { Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }
-                    } else null,
-                )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                if (v.phase == Phase.LISTED) {
+                    Mini("Issue price", v.priceLabel)
+                    Mini("Listed at", v.ipo.listingPrice?.let { Fmt.rupee(it) } ?: "—")
+                    val now = v.ipo.cmp
+                    if (now != null) Mini("Now", "${Fmt.rupee(now)} ${Fmt.pct(v.ipo.returnPct)}".trim())
+                } else {
+                    Mini("Price", v.priceLabel)
+                    Mini("Lot", v.lot?.toString() ?: "—")
+                    Mini("Subscribed", v.subscription ?: "—")
+                }
             }
         }
+        if (!last) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun Mini(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.muted())
+        Text(value, style = MaterialTheme.typography.bodyMedium.merge(Figures), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

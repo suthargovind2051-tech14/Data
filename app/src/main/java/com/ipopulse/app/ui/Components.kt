@@ -4,11 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -16,18 +17,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,18 +43,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ipopulse.app.data.DataTable
+import com.ipopulse.app.data.Fmt
 import com.ipopulse.app.data.IpoView
 import com.ipopulse.app.data.Phase
 import com.ipopulse.app.data.today
-import kotlin.math.abs
 
+/** The indigo header band. It runs under the status bar. */
 @Composable
-fun Pill(text: String, color: Color, modifier: Modifier = Modifier) {
+fun Band(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .statusBarsPadding(),
+        content = content,
+    )
+}
+
+/** Small outlined tag, e.g. "SME" or "Closes today". */
+@Composable
+fun Tag(text: String, color: Color, modifier: Modifier = Modifier, filled: Boolean = false) {
     Text(
         text,
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.16f))
+            .then(
+                if (filled) Modifier.background(color.copy(alpha = 0.14f))
+                else Modifier.border(BorderStroke(1.dp, color.copy(alpha = 0.55f)), RoundedCornerShape(6.dp))
+            )
             .padding(horizontal = 7.dp, vertical = 2.dp),
         color = color,
         style = MaterialTheme.typography.labelSmall,
@@ -63,124 +79,82 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier) {
     )
 }
 
-fun phaseColor(p: Phase): Color = when (p) {
-    Phase.OPEN -> Palette.Up
-    Phase.UPCOMING -> Palette.Info
-    Phase.CLOSED -> Palette.Warn
-    Phase.LISTED -> Palette.Purple
-}
-
-fun phaseLabel(v: IpoView): String {
-    val t = today()
-    return when (v.phase) {
-        Phase.OPEN -> if (v.close == t) "Closes today" else "Open"
-        Phase.UPCOMING -> if (v.open == null) "Upcoming" else "Opens ${com.ipopulse.app.data.Fmt.rel(v.open)}"
-        Phase.CLOSED -> when {
-            v.listing == t -> "Lists today"
-            v.allotment == t -> "Allotment today"
-            v.allotment?.isAfter(t) == true -> "Allotment soon"
-            else -> "Listing soon"
-        }
-        Phase.LISTED -> "Listed"
-    }
-}
-
+/** A white sheet on the grey page. */
 @Composable
-fun gmpColor(g: Double?): Color = when {
-    g == null || g == 0.0 -> MaterialTheme.colorScheme.onSurfaceVariant
-    g > 0 -> Palette.Up
-    else -> Palette.Down
-}
-
-private val avatarColors = listOf(
-    Color(0xFF6366F1), Color(0xFF10B981), Color(0xFFF59E0B), Color(0xFFEC4899),
-    Color(0xFF06B6D4), Color(0xFF8B5CF6), Color(0xFFEF4444), Color(0xFF84CC16),
-)
-
-@Composable
-fun Avatar(name: String, size: Int = 42) {
-    val c = avatarColors[abs(name.hashCode()) % avatarColors.size]
-    val initials = name.split(" ").filter { it.isNotBlank() && it[0].isLetterOrDigit() }
-        .take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "?" }
-    Box(
-        Modifier.size(size.dp).clip(CircleShape).background(c.copy(alpha = 0.18f)),
-        contentAlignment = Alignment.Center,
+fun Panel(modifier: Modifier = Modifier, padding: Int = 16, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
-        Text(initials, color = c, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+        Column(Modifier.padding(padding.dp), content = content)
     }
 }
 
 @Composable
-fun InfoCell(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Color.Unspecified) {
+fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun Fact(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Color.Unspecified) {
     Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.muted(), maxLines = 1)
+        Spacer(Modifier.height(2.dp))
         Text(
             value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.bodyLarge.merge(Figures),
+            fontWeight = FontWeight.SemiBold,
             color = valueColor,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
-fun SectionCard(
-    title: String,
-    modifier: Modifier = Modifier,
-    action: (@Composable () -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Card(
-        modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                action?.invoke()
-            }
-            Spacer(Modifier.height(10.dp))
-            content()
+fun KeyValueRow(label: String, value: String, valueColor: Color = Color.Unspecified, bold: Boolean = false, divider: Boolean = true) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = Palette.muted(), modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(16.dp))
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
+                color = valueColor,
+                modifier = Modifier.weight(1.3f),
+            )
         }
+        if (divider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 @Composable
-fun ExpandableCard(title: String, startExpanded: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    var open by remember { mutableStateOf(startExpanded) }
-    Card(
-        Modifier.fillMaxWidth().animateContentSize(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+fun ExpandPanel(title: String, content: @Composable ColumnScope.() -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Surface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column {
             Row(
-                Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp),
+                Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2)
-                Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null)
+                Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 2)
+                Icon(
+                    if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (open) "Collapse" else "Expand",
+                    tint = Palette.muted(),
+                )
             }
             if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { content() }
         }
-    }
-}
-
-@Composable
-fun KeyValueRow(label: String, value: String, valueColor: Color = Color.Unspecified, bold: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-            color = valueColor,
-            modifier = Modifier.weight(1.2f),
-        )
     }
 }
 
@@ -189,7 +163,9 @@ fun DataTableView(t: DataTable) {
     val twoCol = t.headers.size <= 2 && t.rows.all { it.size <= 2 }
     if (twoCol) {
         if (t.headers.size == 2) KeyValueRow(t.headers[0], t.headers[1], bold = true)
-        t.rows.forEach { r -> KeyValueRow(r.getOrElse(0) { "" }, r.getOrElse(1) { "" }) }
+        t.rows.forEachIndexed { i, r ->
+            KeyValueRow(r.getOrElse(0) { "" }, r.getOrElse(1) { "" }, divider = i < t.rows.lastIndex)
+        }
         return
     }
     Column(Modifier.horizontalScroll(rememberScrollState())) {
@@ -200,14 +176,14 @@ fun DataTableView(t: DataTable) {
 
 @Composable
 private fun TableLine(cells: List<String>, header: Boolean) {
-    Row(Modifier.padding(vertical = 6.dp)) {
+    Row(Modifier.padding(vertical = 7.dp)) {
         cells.forEachIndexed { i, c ->
             Text(
                 c,
-                modifier = Modifier.width(if (i == 0) 170.dp else 112.dp).padding(end = 10.dp),
-                style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
+                modifier = Modifier.width(if (i == 0) 180.dp else 116.dp).padding(end = 12.dp),
+                style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium.merge(Figures),
                 fontWeight = if (header || i == 0) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (header) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                color = if (header) Palette.muted() else MaterialTheme.colorScheme.onSurface,
             )
         }
     }
@@ -216,15 +192,51 @@ private fun TableLine(cells: List<String>, header: Boolean) {
 @Composable
 fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Palette.muted())
         }
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+// ---------- IPO wording and colours ----------
+
+@Composable
+fun gmpColor(g: Double?): Color = when {
+    g == null || g == 0.0 -> Palette.muted()
+    g > 0 -> Palette.gain()
+    else -> Palette.loss()
+}
+
+@Composable
+fun phaseColor(v: IpoView): Color {
+    val t = today()
+    return when (v.phase) {
+        Phase.OPEN -> if (v.close == t) Palette.today() else Palette.gain()
+        Phase.UPCOMING -> MaterialTheme.colorScheme.primary
+        Phase.CLOSED -> Palette.today()
+        Phase.LISTED -> Palette.muted()
+    }
+}
+
+/** What is happening with this IPO right now, in plain words. */
+fun statusLine(v: IpoView): String {
+    val t = today()
+    return when (v.phase) {
+        Phase.OPEN -> if (v.close == t) "Closes today" else "Open till ${Fmt.dw(v.close)}"
+        Phase.UPCOMING -> if (v.open == null) "Dates not announced" else "Opens ${Fmt.dw(v.open)}"
+        Phase.CLOSED -> when {
+            v.listing == t -> "Lists today"
+            v.allotment == t -> "Allotment today"
+            v.allotment?.isAfter(t) == true -> "Allotment ${Fmt.dw(v.allotment)}"
+            else -> "Lists ${Fmt.dw(v.listing)}"
+        }
+        Phase.LISTED -> "Listed ${Fmt.dy(v.listing)}"
     }
 }
 

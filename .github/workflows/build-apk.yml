@@ -42,10 +42,19 @@ jobs:
             -storepass ipopulse123 -keypass ipopulse123 \
             -dname "CN=IPO Pulse, O=Personal, C=IN"
 
+      - name: Fetch fonts (IBM Plex from Google Fonts)
+        run: python3 scripts/fetch_fonts.py
+
       - name: Build release APK
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
+
+      - name: Check live data sources
+        continue-on-error: true
+        run: |
+          ./gradlew --no-daemon :app:testReleaseUnitTest --tests '*DataProbe*' || true
+          cat app/build/probe.txt || echo "no probe output"
 
       - name: Rename APK
         run: |

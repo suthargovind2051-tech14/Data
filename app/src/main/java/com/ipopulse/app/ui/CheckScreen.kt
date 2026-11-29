@@ -39,6 +39,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -216,13 +218,19 @@ fun CheckScreen(ipoId: String, onBack: () -> Unit) {
                         Text(
                             "${v?.name ?: ""} • ${portals.getOrNull(portal)?.first ?: ""}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Palette.bandMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
+                    actionIconContentColor = Color.White,
+                ),
                 actions = {
                     IconButton(onClick = { web?.reload() }) { Icon(Icons.Filled.Refresh, "Reload page") }
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Choose site") }
@@ -295,7 +303,7 @@ fun CheckScreen(ipoId: String, onBack: () -> Unit) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Button(
                                 onClick = { record(AllotStatus.ALLOTTED) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Palette.Up),
+                                colors = ButtonDefaults.buttonColors(containerColor = Palette.gain(), contentColor = Color.White),
                                 modifier = Modifier.weight(1f),
                             ) { Text("Allotted", maxLines = 1) }
                             OutlinedButton(onClick = { record(AllotStatus.NOT_ALLOTTED) }, modifier = Modifier.weight(1.1f)) {

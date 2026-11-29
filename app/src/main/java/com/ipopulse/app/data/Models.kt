@@ -25,6 +25,11 @@ data class Ipo(
     val lotSize: Int? = null,
     val subscriptionText: String? = null,
     val gmpUpdated: String? = null,
+    val listedDate: String? = null,
+    val listingPrice: Double? = null,
+    val listingGainPct: Double? = null,
+    val cmp: Double? = null,
+    val returnPct: Double? = null,
     val firstSeen: Long = 0L,
     val lastSeen: Long = 0L,
 )
@@ -93,7 +98,7 @@ class IpoView(val ipo: Ipo, val detail: IpoDetail?) {
     val refund: LocalDate? = Fmt.parseIso(detail?.refundDate)
     val demat: LocalDate? = Fmt.parseIso(detail?.dematDate)
 
-    private val listActual: LocalDate? = Fmt.parseIso(detail?.listingDate)
+    private val listActual: LocalDate? = Fmt.parseIso(detail?.listingDate) ?: Fmt.parseIso(ipo.listedDate)
     val listing: LocalDate? = listActual ?: allotment?.let { Biz.addWorkingDays(it, 2) }
     val listingEstimated: Boolean = listActual == null && listing != null
 
@@ -125,6 +130,7 @@ class IpoView(val ipo: Ipo, val detail: IpoDetail?) {
         val t = today()
         val s = ipo.statusText?.lowercase() ?: ""
         if (s.contains("listed") && !s.contains("not listed")) return Phase.LISTED
+        if (ipo.listingPrice != null || ipo.listedDate != null) return Phase.LISTED
         if (listActual != null && !t.isBefore(listActual)) return Phase.LISTED
         if (open != null && close != null) {
             return when {

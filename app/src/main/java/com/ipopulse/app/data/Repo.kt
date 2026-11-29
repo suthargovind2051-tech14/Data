@@ -99,15 +99,23 @@ object Repo {
         refreshing.value = true
         return try {
             withContext(Dispatchers.IO) {
+                val now0 = System.currentTimeMillis()
                 val errors = mutableListOf<String>()
-                val (g, c) = coroutineScope {
+                val (g, c, l) = coroutineScope {
                     val a = async { runCatching { Scraper.gmpList() } }
                     val b = async { runCatching { Scraper.calendar() } }
-                    a.await() to b.await()
+                    val d = async {
+                        // The listed-IPO page changes slowly; read it at most every 3 hours.
+                        if (force || now0 - prefs.getLong("listed_at", 0L) > 3 * HOUR) runCatching { Scraper.listed() }
+                        else Result.success(emptyList())
+                    }
+                    Triple(a.await(), b.await(), d.await())
                 }
+                if (l.isSuccess && l.getOrDefault(emptyList()).isNotEmpty()) prefs.edit().putLong("listed_at", now0).apply()
                 g.exceptionOrNull()?.let { errors += "GMP page: ${it.message ?: it.javaClass.simpleName}" }
                 c.exceptionOrNull()?.let { errors += "IPO calendar: ${it.message ?: it.javaClass.simpleName}" }
-                val fresh = g.getOrDefault(emptyList()) + c.getOrDefault(emptyList())
+                // Listed first so the live GMP/calendar rows win when both have an IPO.
+                val fresh = l.getOrDefault(emptyList()) + g.getOrDefault(emptyList()) + c.getOrDefault(emptyList())
                 if (fresh.isEmpty()) {
                     throw IOException(errors.joinToString("; ").ifBlank { "No IPO data found on the source pages" })
                 }
@@ -121,7 +129,9 @@ object Repo {
                         async {
                             sem.withPermit {
                                 val url = v.ipo.url ?: return@withPermit null
-                                runCatching { Scraper.detail(v.id, url) }.getOrNull()
+                                runCatching { Scraper.detail(v.id, url) }
+                                    .onFailure { failedAt[v.id] = System.currentTimeMillis() }
+                                    .getOrNull()
                             }
                         }
                     }.awaitAll()
@@ -167,8 +177,12 @@ object Repo {
         }
     }
 
+    private val failedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     private fun needsDetail(v: IpoView, now: Long, force: Boolean): Boolean {
         if (v.ipo.url == null) return false
+        val failed = failedAt[v.id]
+        if (failed != null && now - failed < 12 * HOUR) return false
         val age = now - (v.detail?.fetchedAt ?: 0L)
         val t = today()
         val maxAge = when (v.phase) {
@@ -201,7 +215,8 @@ object Repo {
 
     private fun mergeIpo(o: Ipo, n: Ipo): Ipo = n.copy(
         name = if (n.name.length >= o.name.length) n.name else o.name,
-        url = n.url ?: o.url,
+        // Rows from the listed-IPO page only carry a guessed link; never replace a real one.
+        url = if (o.url != null && n.listingPrice != null && n.openDate == null && n.gmp == null) o.url else (n.url ?: o.url),
         type = if (n.exchange != null || o.exchange == null) n.type else o.type,
         exchange = n.exchange ?: o.exchange,
         gmp = n.gmp ?: o.gmp,
@@ -216,6 +231,11 @@ object Repo {
         lotSize = n.lotSize ?: o.lotSize,
         subscriptionText = n.subscriptionText?.takeIf { s -> s.any { it.isDigit() } } ?: o.subscriptionText,
         gmpUpdated = n.gmpUpdated ?: o.gmpUpdated,
+        listedDate = n.listedDate ?: o.listedDate,
+        listingPrice = n.listingPrice ?: o.listingPrice,
+        listingGainPct = n.listingGainPct ?: o.listingGainPct,
+        cmp = n.cmp ?: o.cmp,
+        returnPct = n.returnPct ?: o.returnPct,
         firstSeen = if (o.firstSeen > 0) minOf(o.firstSeen, n.firstSeen) else n.firstSeen,
         lastSeen = maxOf(o.lastSeen, n.lastSeen),
     )
@@ -256,6 +276,12 @@ object Repo {
     fun key(ipoId: String, panId: String) = "$ipoId|$panId"
 
     fun result(ipoId: String, panId: String): String? = results.value[key(ipoId, panId)]
+
+    fun mergeResults(incoming: Map<String, String>) {
+        if (incoming.isEmpty()) return
+        results.update { it + incoming }
+        prefs.edit().putString("results", json.encodeToString(results.value)).apply()
+    }
 
     fun setResult(ipoId: String, panId: String, status: String?) {
         results.update { m -> if (status == null) m - key(ipoId, panId) else m + (key(ipoId, panId) to status) }

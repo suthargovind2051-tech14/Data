@@ -11,3 +11,4 @@ captures/
 
 # Signing key is generated in CI, never committed
 *.jks
+app/src/main/res/font/
