@@ -388,7 +388,7 @@ private fun MomentCard(v: IpoView) {
                 val lots = Money.retailLots(v)
                 val p = Money.currentProfit(v) ?: Money.listingProfit(v)
                 Fact(
-                    if (Money.currentProfit(v) != null) "Profit now, $lots lot${if (lots > 1) "s" else ""}" else "Profit at listing, $lots lot${if (lots > 1) "s" else ""}",
+                    if (Money.currentProfit(v) != null) "Profit now, $lots lot${if (lots > 1) "s" else ""}" else "At listing, $lots lot${if (lots > 1) "s" else ""}",
                     p?.let { Fmt.signedRupee(it) } ?: "—",
                     Modifier.weight(1f),
                     valueColor = gmpColor(p),
@@ -417,10 +417,12 @@ private fun MomentCard(v: IpoView) {
             val retail = Money.retailProfit(v)
             if (retail != null) {
                 Spacer(Modifier.height(16.dp))
+                Text("Expected profit at today's GMP", style = MaterialTheme.typography.labelMedium, color = Palette.muted())
+                Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth()) {
                     val rl = Money.retailLots(v)
                     Fact(
-                        "Expected profit, retail ($rl lot${if (rl > 1) "s" else ""})",
+                        "Retail, $rl lot${if (rl > 1) "s" else ""}",
                         Fmt.signedRupee(retail),
                         Modifier.weight(1f),
                         valueColor = gmpColor(retail),
@@ -428,7 +430,7 @@ private fun MomentCard(v: IpoView) {
                     val sh = Money.shniProfit(v)
                     val sl = Money.shniLots(v)
                     if (sh != null && sl != null) {
-                        Fact("Expected profit, sHNI ($sl lots)", Fmt.signedRupee(sh), Modifier.weight(1f), valueColor = gmpColor(sh))
+                        Fact("Small HNI, $sl lots", Fmt.signedRupee(sh), Modifier.weight(1f), valueColor = gmpColor(sh))
                     }
                 }
             }
