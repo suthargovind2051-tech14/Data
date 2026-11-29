@@ -82,7 +82,7 @@ object Insights {
             f.patLatest?.let { p ->
                 fundSignals++
                 if (p > 0) { fundScore += 1; fundPts += Point("Profitable: ₹${cr(p)} Cr profit in ${f.latestLabel}", Tone.GOOD) }
-                else { fundScore -= 2; fundPts += Point("Loss-making: ₹${cr(p)} Cr in ${f.latestLabel}", Tone.BAD) }
+                else { fundScore -= 2; fundPts += Point("Loss-making: loss of ₹${cr(abs(p))} Cr in ${f.latestLabel}", Tone.BAD) }
             }
             f.revenueGrowth?.let { g ->
                 fundSignals++
@@ -232,7 +232,9 @@ object Insights {
         val t = d?.tables?.firstOrNull { it.title.contains("financial", true) && it.headers.size >= 3 } ?: return null
         val cols = t.headers.indices.drop(1)
         // Prefer full-year columns (31 MAR ...); fall back to all columns.
-        val yearCols = cols.filter { t.headers[it].contains("mar", true) }.ifEmpty { cols }
+        fun year(c: Int): Int = Regex("""(19|20)\d{2}""").findAll(t.headers[c]).lastOrNull()?.value?.toIntOrNull() ?: 0
+        // Newest first, whatever order the table uses.
+        val yearCols = cols.filter { t.headers[it].contains("mar", true) }.ifEmpty { cols }.sortedByDescending { year(it) }
         if (yearCols.isEmpty()) return null
         fun row(vararg keys: String): List<String>? = t.rows.firstOrNull { r -> r.isNotEmpty() && keys.any { r[0].lowercase().contains(it) } }
         fun num(r: List<String>?, c: Int): Double? = r?.getOrNull(c)?.let { TextParse.numbers(it).firstOrNull() }
@@ -253,7 +255,7 @@ object Insights {
         val nw = num(worth, c0)
         val dt = num(debt, c0)
         return Fin(
-            latestLabel = "FY " + t.headers[c0].takeLast(4),
+            latestLabel = "FY " + (year(c0).takeIf { it > 0 }?.toString() ?: t.headers[c0]),
             revenueGrowth = growth(rev),
             patLatest = patNow,
             patPrev = patPrev,

@@ -328,8 +328,10 @@ fun IpoRow(v: IpoView, applied: Boolean, first: Boolean, last: Boolean, onClick:
                         StatusLine(v)
                         if (v.isSme) Tag("SME")
                         if (applied) Tag("Applied")
-                        val verdictTag = remember(v) { Insights.of(v).tag }
-                        if (verdictTag != "Wait" && verdictTag != "Listed") Tag(verdictTag)
+                        if (v.phase == Phase.OPEN || v.phase == Phase.UPCOMING) {
+                            val verdictTag = remember(v) { Insights.of(v).tag }
+                            if (verdictTag != "Wait") Tag(verdictTag)
+                        }
                     }
                 }
                 Spacer(Modifier.width(12.dp))

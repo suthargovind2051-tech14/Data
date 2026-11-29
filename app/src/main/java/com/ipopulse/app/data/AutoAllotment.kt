@@ -5,8 +5,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.jsoup.Connection
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -114,10 +120,13 @@ object MaashitlaChecker : Checker {
         .header("Accept", "application/json").timeout(25_000).execute().body()
 
     override fun check(ipoName: String, pan: String): CheckOutcome {
-        val dir = JSONObject(get(DIRECTORY)).optJSONArray("companies") ?: JSONArray()
-        val options = (0 until dir.length()).map { dir.getJSONObject(it) }
-            .map { it.optString("company_name") to it.optString("company_slug") }
-            .filter { it.second.isNotBlank() }
+        val dir = Json.parseToJsonElement(get(DIRECTORY)).jsonObject["companies"]?.jsonArray ?: JsonArray(emptyList())
+        val options = dir.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val name = (o["company_name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            val slug = (o["company_slug"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            name to slug
+        }
         val slug = matchCompany(ipoName, options) ?: return CheckOutcome.NotPublished
         val body = get("$CHECK$slug?pan=$pan").trim()
         if (body.isBlank() || body == "{}" || body == "[]" || body == "null") return CheckOutcome.NoRecord
@@ -126,18 +135,19 @@ object MaashitlaChecker : Checker {
 
     /** Looks for an allotted-shares number anywhere in the JSON. */
     private fun readJson(body: String): CheckOutcome {
-        fun walk(any: Any?, out: MutableList<Pair<String, Any?>>, key: String = "") {
-            when (any) {
-                is JSONObject -> any.keys().forEach { k -> walk(any.opt(k), out, k) }
-                is JSONArray -> for (i in 0 until any.length()) walk(any.opt(i), out, key)
-                else -> out += key to any
+        val pairs = mutableListOf<Pair<String, String>>()
+        fun walk(e: JsonElement, key: String) {
+            when (e) {
+                is JsonObject -> e.forEach { (k, v) -> walk(v, k) }
+                is JsonArray -> e.forEach { walk(it, key) }
+                is JsonPrimitive -> pairs += key to e.content
+                else -> {}
             }
         }
-        val pairs = mutableListOf<Pair<String, Any?>>()
-        runCatching { walk(if (body.startsWith("[")) JSONArray(body) else JSONObject(body), pairs) }
+        runCatching { walk(Json.parseToJsonElement(body), "") }
         if (pairs.isEmpty()) return CheckOutcome.NoRecord
-        val allot = pairs.filter { it.first.contains("allot", true) && !it.first.contains("date", true) }
-        val nums = allot.mapNotNull { (it.second as? Number)?.toInt() ?: it.second?.toString()?.replace(",", "")?.trim()?.toIntOrNull() }
+        val nums = pairs.filter { it.first.contains("allot", true) && !it.first.contains("date", true) }
+            .mapNotNull { it.second.replace(",", "").trim().toDoubleOrNull()?.toInt() }
         if (nums.isNotEmpty()) return if (nums.sum() > 0) CheckOutcome.Allotted(nums.sum()) else CheckOutcome.NotAllotted
         return readResult(body)
     }

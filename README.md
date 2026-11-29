@@ -20,7 +20,18 @@ official registrar site.
 **Notifications:** IPO opens today, last day to apply, listing today, and **allotment out**
 (with a next-day reminder for IPOs you marked "Applied" until every PAN is checked).
 
-**About allotment checks:** KFintech, MUFG Intime (Link Intime) and other registrars put a
+**Automatic allotment checks:** for IPOs handled by Skyline Financial or Maashitla (no captcha on
+their pages), the app checks every saved PAN in the background once allotment is out and notifies
+the result ("Me: allotted 1,200 shares. Mom: not allotted"). KFin, MUFG Intime, Bigshare and Cameo
+put a captcha on their pages; for those the app opens the page with the IPO selected and the PAN
+filled, you type the captcha, and the result is read and saved by itself.
+
+**Summary and insights:** each IPO page starts with a rule-based summary (listing outlook,
+fundamentals, and the key good and bad points: GMP, subscription by investor type, profit and
+revenue growth, debt, return on equity, valuation against peers, offer-for-sale share, promoter
+holding). It is worked out from public data and is not investment advice.
+
+**About allotment checks (older note):** KFintech, MUFG Intime (Link Intime) and other registrars put a
 captcha on their allotment pages, so no app can legally check them silently in the background.
 IPO Pulse does everything else: it alerts you, opens the right page, fills each PAN, and reads
 "Allotted / Not allotted" from the page. You choose the IPO, type the captcha and tap Submit.
