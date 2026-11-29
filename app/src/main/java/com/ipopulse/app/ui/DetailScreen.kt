@@ -316,10 +316,17 @@ private fun FactsPanel(v: IpoView) {
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth()) {
-            Fact("Issue size", v.detail?.issueSize?.substringBefore("/")?.removePrefix("Approx")?.trim() ?: "—", Modifier.weight(1f))
+            Fact("Issue size", issueSize(v.detail?.issueSize), Modifier.weight(1f))
             Fact("Registrar", v.registrar?.name ?: v.detail?.registrar ?: "—", Modifier.weight(1f))
         }
     }
+}
+
+/** "Approx 360.76 Cr 1,88,87,738 Equity Shares" -> "₹360.76 Cr" */
+private fun issueSize(raw: String?): String {
+    if (raw.isNullOrBlank()) return "—"
+    val m = Regex("""([\d,.]+)\s*Cr""", RegexOption.IGNORE_CASE).find(raw)
+    return if (m != null) "₹${m.groupValues[1]} Cr" else raw.substringBefore("/").removePrefix("Approx").trim()
 }
 
 @Composable

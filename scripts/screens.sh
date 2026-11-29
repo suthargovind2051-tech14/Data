@@ -7,10 +7,30 @@ mkdir -p "$OUT"
 PKG=com.ipopulse.app
 APK=$(ls apk/*.apk | head -1)
 
-shot() { sleep "${2:-3}"; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
+# Dismiss any system "isn't responding" dialog so it never covers the app.
+dismiss() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+  if grep -q "isn't responding\|has stopped\|keeps stopping" /tmp/ui.xml 2>/dev/null; then
+    python3 - <<'PY'
+import re, subprocess
+xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
+for label in ('Wait', 'Close app', 'OK'):
+    m = re.search(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % label, xml)
+    if m:
+        x1, y1, x2, y2 = map(int, m.groups())
+        subprocess.run(['adb', 'shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2)])
+        print('dismissed dialog via', label); break
+PY
+    sleep 1
+  fi
+}
+
+shot() { sleep "${2:-3}"; dismiss; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
 
 # Tap the centre of the first on-screen element whose text/description matches.
 tap_text() {
+  dismiss
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
   python3 - "$1" "${2:-0}" <<'PY'
@@ -34,6 +54,8 @@ PY
 
 swipe_up() { adb shell input swipe 540 1900 540 700 400; }
 
+adb shell settings put global hide_error_dialogs 1 || true
+sleep 15
 adb install -r "$APK"
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb logcat -c

@@ -120,6 +120,7 @@ object Repo {
                     throw IOException(errors.joinToString("; ").ifBlank { "No IPO data found on the source pages" })
                 }
                 merge(fresh)
+                save() // show the fresh list right away, even before the detail pages arrive
 
                 val now = System.currentTimeMillis()
                 val targets = currentViews().filter { needsDetail(it, now, force) }.take(40)
