@@ -62,27 +62,80 @@ adb logcat -c
 adb shell am start -n $PKG/.MainActivity
 shot 01-home-loading 6
 shot 02-home 45
-tap_text "Upcoming"; shot 03-upcoming
-tap_text "Past"; shot 04-past 4
-tap_text "Issue price" 0; shot 05-past-detail 10
-swipe_up; shot 06-past-detail-2
+
+# Filters and search
+tap_text "SME"; shot 03-filter-sme
+tap_text "All"; sleep 1
+tap_text "Company name"; sleep 1; adb shell input text "crystal"; shot 04-search 3
+adb shell input keyevent KEYCODE_BACK; tap_text "Clear search"; sleep 1
+
+# Upcoming IPO page
+tap_text "Upcoming"; shot 05-upcoming
+tap_text "Price" 0; shot 06-upcoming-detail 10
+swipe_up; shot 07-upcoming-detail-2
 adb shell input keyevent KEYCODE_BACK; sleep 2
+
+# Past / listed IPO page
+tap_text "Past"; shot 08-past 3
+tap_text "Issue price" 0; shot 09-listed-detail 10
+swipe_up; shot 10-listed-detail-2
+swipe_up; shot 11-listed-detail-3
+adb shell input keyevent KEYCODE_BACK; sleep 2
+
+# Open IPO page, full scroll, summary expand, mark applied
 tap_text "Open"; sleep 2
-tap_text "Price" 0; shot 07-detail 12
-swipe_up; shot 08-detail-2
-swipe_up; shot 09-detail-3
-swipe_up; shot 10-detail-4
+tap_text "Price" 0; shot 12-open-detail 12
+tap_text "Show all" 0 || true
+python3 - <<'PY' >/dev/null 2>&1 || true
+PY
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+python3 - <<'PY'
+import re, subprocess
+xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
+m = re.search(r'text="(Show all \d+ points)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+if m:
+    x1, y1, x2, y2 = map(int, m.groups()[1:]); subprocess.run(['adb','shell','input','tap',str((x1+x2)//2),str((y1+y2)//2)]); print('expanded points')
+PY
+shot 13-open-detail-points 2
+swipe_up; shot 14-open-detail-2
+tap_text "I applied for this IPO"; shot 15-applied 2
+swipe_up; shot 16-open-detail-3
+swipe_up; shot 17-open-detail-4
+swipe_up; shot 18-open-detail-5
+swipe_up; shot 19-open-detail-6
 adb shell input keyevent KEYCODE_BACK; sleep 2
-tap_text "Allotment" -1; shot 11-allotment
-tap_text "Account" -1; shot 12-account
-tap_text "Back up to Google Drive"; shot 13-drive-picker 6
+
+# Account: add PANs (one valid, one invalid)
+tap_text "Account" -1; shot 20-account
+tap_text "Add a PAN card"; sleep 2
+tap_text "Whose card (e.g. Me, Mom)"; adb shell input text "Me"
+tap_text "PAN number"; adb shell input text "ABCDE1234F"
+shot 21-add-pan 1
+tap_text "Save PAN"; shot 22-pan-saved 2
+tap_text "Add another PAN card"; sleep 2
+tap_text "Whose card (e.g. Me, Mom)"; adb shell input text "Mom"
+tap_text "PAN number"; adb shell input text "ABC12"
+tap_text "Save PAN"; shot 23-pan-invalid 2
+tap_text "Cancel"; sleep 1
+tap_text "Back up to Google Drive"; shot 24-drive-picker 6
 adb shell input keyevent KEYCODE_BACK; sleep 3
-swipe_up; shot 14-account-2
-swipe_up; shot 15-account-3
-tap_text "Dark"; sleep 2
-tap_text "IPOs" -1; shot 16-home-dark 4
-tap_text "Price" 0; shot 17-detail-dark 8
+swipe_up; shot 25-account-2
+tap_text "Send a test alert"; sleep 2
+adb shell cmd statusbar expand-notifications; shot 26-notification 2
+adb shell cmd statusbar collapse; sleep 1
+swipe_up; shot 27-account-3
+
+# Allotment tab with a PAN saved, then the checker on a real registrar page
+tap_text "Allotment" -1; shot 28-allotment 3
+tap_text "Check 1 PAN card" 0; shot 29-checker 20
+adb shell input keyevent KEYCODE_BACK; sleep 2
+
+# Dark mode
+tap_text "Account" -1; sleep 2; swipe_up; swipe_up; tap_text "Dark"; sleep 2
+tap_text "IPOs" -1; shot 30-home-dark 4
+tap_text "Price" 0; shot 31-detail-dark 8
 adb shell input keyevent KEYCODE_BACK; sleep 1
+tap_text "Allotment" -1; shot 32-allotment-dark 3
 tap_text "Account" -1; sleep 2; swipe_up; swipe_up; tap_text "Light"; sleep 1
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/last-ui.xml" >/dev/null 2>&1
 adb logcat -d -v brief AndroidRuntime:E System.err:W "*:S" > "$OUT/logcat-errors.txt" || true
