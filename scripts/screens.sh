@@ -69,6 +69,8 @@ sleep 15
 adb install -r "$APK"
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
+# Stream the full log to disk so it survives even if the emulator stops responding.
+(adb logcat -v time > "$OUT/logcat-full.txt" 2>&1 &)
 adb shell am start -n $PKG/.MainActivity
 shot 01-home-loading 6
 shot 02-home 45
@@ -80,7 +82,8 @@ tap_text "Whose card (e.g. Me, Mom)"; adb shell input text "Me"
 tap_text "PAN number"; adb shell input text "ABCDE1234F"
 tap_text "Save PAN"; shot 22-pan-saved 2
 tap_text "Allotment" -1; shot 28-allotment 3
-tap_text "Check 1 PAN card" 0; sleep 25; adb exec-out screencap -p > "$OUT/29-checker.png"; echo "shot 29-checker"
+tap_text "Check 1 PAN card" 0
+for k in 1 2 3 4 5; do sleep 5; timeout 20 adb exec-out screencap -p > "$OUT/29-checker-$k.png"; echo "checker $k: $(stat -c %s "$OUT/29-checker-$k.png") bytes"; timeout 10 adb shell getprop sys.boot_completed || echo "adb not answering"; done
 adb shell input keyevent KEYCODE_BACK; sleep 3
 
 # Dark mode
