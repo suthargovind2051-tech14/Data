@@ -9,7 +9,7 @@ APK=$(ls apk/*.apk | head -1)
 
 # Dismiss any system "isn't responding" dialog so it never covers the app.
 dismiss() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  timeout 25 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
   if grep -q "isn't responding\|has stopped\|keeps stopping" /tmp/ui.xml 2>/dev/null; then
     python3 - <<'PY'
@@ -41,7 +41,7 @@ shot() { sleep "${2:-3}"; dismiss; ensure_app; adb exec-out screencap -p > "$OUT
 tap_text() {
   dismiss
   ensure_app
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  timeout 25 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
   python3 - "$1" "${2:-0}" <<'PY'
 import re, subprocess, sys
@@ -98,7 +98,7 @@ tap_text "Price" 0; shot 12-open-detail 12
 tap_text "Show all" 0 || true
 python3 - <<'PY' >/dev/null 2>&1 || true
 PY
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
+timeout 25 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
 python3 - <<'PY'
 import re, subprocess
 xml = open('/tmp/ui.xml', encoding='utf-8', errors='ignore').read()
@@ -147,7 +147,7 @@ tap_text "Price" 0; shot 31-detail-dark 8
 adb shell input keyevent KEYCODE_BACK; sleep 1
 tap_text "Allotment" -1; shot 32-allotment-dark 3
 tap_text "Account" -1; sleep 2; swipe_up; swipe_up; tap_text "Light"; sleep 1
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/last-ui.xml" >/dev/null 2>&1
+timeout 25 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/last-ui.xml" >/dev/null 2>&1
 adb logcat -d -v brief AndroidRuntime:E System.err:W "*:S" > "$OUT/logcat-errors.txt" || true
 adb logcat -d -v brief | grep -iE "ipopulse|FATAL" | tail -300 > "$OUT/logcat-app.txt" || true
 ls -la "$OUT"

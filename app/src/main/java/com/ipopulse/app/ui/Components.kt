@@ -54,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -133,11 +135,20 @@ fun StatusLine(v: IpoView, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Dot(if (urgent) Palette.today() else statusColor(v))
         Spacer(Modifier.width(8.dp))
+        // The visible text ticks; screen readers get one steady sentence instead of an update every second.
+        val steady = remember(v.id, v.phase) {
+            when (v.phase) {
+                Phase.OPEN -> "Bidding closes at 5 PM on ${Fmt.dw(v.close)}"
+                Phase.UPCOMING -> if (v.open != null) "Bidding opens at 10 AM on ${Fmt.dw(v.open)}" else "Dates not announced"
+                else -> statusLine(v)
+            }
+        }
         Text(
             statusLine(v, now),
             style = MaterialTheme.typography.bodySmall.merge(Figures),
             color = if (urgent) Palette.today() else Palette.secondary(),
             maxLines = 1,
+            modifier = Modifier.clearAndSetSemantics { contentDescription = steady },
         )
     }
 }
