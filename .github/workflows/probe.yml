@@ -1,0 +1,36 @@
+name: Probe registrar allotment pages
+
+on:
+  push:
+    branches: [ipo-pulse]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    if: contains(github.event.head_commit.message, '[probe]') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright
+        run: |
+          npm init -y >/dev/null
+          npm install playwright@1.49.1 >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+      - name: Probe
+        continue-on-error: true
+        run: node scripts/registrar_probe.mjs
+      - name: Save results to 'probe' branch
+        if: always()
+        run: |
+          mkdir -p probe && cd probe
+          git init -q -b probe
+          git config user.name "ci" && git config user.email "ci@users.noreply.github.com"
+          git add -A && git commit -q -m "Probe for ${{ github.sha }}" || true
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" probe
