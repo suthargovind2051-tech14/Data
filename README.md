@@ -12,7 +12,7 @@ official registrar site.
 | **IPOs** | Ongoing / Upcoming / Past tabs, Mainboard/SME filter, search, today's counters (open now, allotment today, listing today). Each card: GMP ₹ and %, price band, lot, subscription, next key date, "Mark applied". |
 | **IPO detail** | GMP + estimated listing price, full timeline (open → close → allotment → refund → demat → listing), category-wise subscription (QIB/NII/Retail…), GMP trend chart, valuation KPIs (P/E, ROE, EPS…), issue details, company info, financials, peers, anchors, reservation and lot tables. |
 | **Allotment** | IPOs whose allotment is due/out, with the result for every saved PAN. "Check" opens the official registrar page inside the app, auto-selects PAN mode, fills each PAN, reads the result and saves it per PAN. |
-| **PANs** | Add/remove multiple PAN cards (encrypted on the phone with Android Keystore, never uploaded) plus alert and auto-update settings. |
+| **Account** | Google Drive backup (PAN cards, applied IPOs, allotment results, settings saved to a file in your Drive and restored on a new phone), PAN cards (encrypted on the phone), alerts, auto-update and light/dark theme. |
 
 **Auto-updating:** refreshes every 5 minutes while open, and in the background every
 30 min / 1 h / 3 h / 6 h (your choice), even when the app is closed. Pull down to refresh any time.
@@ -41,7 +41,12 @@ IPO Pulse does everything else: it alerts you, opens the right page, fills each 
 Every later commit builds a new version that installs **over** the old one, keeping your PANs.
 Keep the repository **private**: it contains the app's signing key (`app/ipopulse-release.jks`).
 
+Fonts (IBM Plex Sans and Plex Sans Condensed) are downloaded from Google Fonts during the build by
+`scripts/fetch_fonts.py`. Commits with `[screens]` in the message also run the app on an Android
+emulator and save screenshots to the `screens` branch; `[release]` publishes a Release.
+
 ### Or build with Android Studio
+Run `python3 scripts/fetch_fonts.py` once first, then:
 Open the `IPOPulse` folder in Android Studio (Ladybug or newer), let Gradle sync, then
 *Build → Build App Bundle(s)/APK(s) → Build APK(s)*, or run `./gradlew assembleRelease`.
 
