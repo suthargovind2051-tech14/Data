@@ -1,0 +1,95 @@
+{
+  "https://ipostatus.kfintech.com/": {
+    "url": "https://ipostatus.kfintech.com/",
+    "net": [],
+    "log": [
+      "no picker found",
+      "radio TimeoutError: locator.check: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('input[type=radio][value*=\"pan\" i], input[type=radio]').nth(2)\n",
+      "fill TimeoutError: locator.fill: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('input[placeholder*=\"PAN\" i]')\n",
+      "submit TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: /submit/i })\n"
+    ],
+    "finalUrl": "https://ipostatus.kfintech.com/",
+    "dom": {
+      "text": "",
+      "roles": [],
+      "inputs": [],
+      "captcha": {
+        "canvas": 0,
+        "imgs": 0,
+        "recaptcha": false,
+        "words": false
+      },
+      "scripts": [
+        "https://ipostatus.kfintech.com/static/js/main.763554fd.js"
+      ]
+    },
+    "afterFill": {
+      "text": "",
+      "captchaWords": false,
+      "canvas": 0,
+      "recaptcha": false
+    },
+    "result": ""
+  },
+  "https://kosmic.kfintech.com/ipostatus/": {
+    "url": "https://kosmic.kfintech.com/ipostatus/",
+    "net": [
+      {
+        "url": "https://kosmic.kfintech.com/TSPD/08d45de36dab28006ffbaa2e11e57858d83fa14362691f5c10fff05770c4e0f5ac19671aaab31b93d686acd0b08073f5?type=13",
+        "method": "GET",
+        "headers": "sec-ch-ua-platform,referer,user-agent,sec-ch-ua,sec-ch-ua-mobile",
+        "post": ""
+      },
+      {
+        "response": "https://kosmic.kfintech.com/TSPD/08d45de36dab28006ffbaa2e11e57858d83fa14362691f5c10fff05770c4e0f5ac19671aaab31b93d686acd0b08073f5?type=13",
+        "status": 200,
+        "body": "2008d6f387b70718008353fe777a3880398b4c7b73d846740965aeff4d7bff1526f80008d45de36dab2000d76a975f0d3cf17953c6635addb1a70e29d7e5681015a101a619013284b4d77c083cc1c75708c800e8786b220a6d1a4f38a5d0e5e04729157ff628492d1c2ee354a161fc0a09b93a7ace16701cbef80d271016584bca688cff2af8dc755c49a4c6730b2ae2eeb8e27d25d0806348e66d4d7538ca44b908c840e46e5a2be1011db7255ef775b7765c897e6f2254d5cacb348ece2e3cb3728895b5c20731f0455dd0df4ad6233e085c3b48269f48f89b88911dddfa119aabc19c5ceb79a64344e57829b3e07785d6ff017c3b248a5cb311831f2487df85938a917a0404fff7b2684bfa57b6bdea47df5f4532bea2af4742"
+      }
+    ],
+    "log": [
+      "no picker found",
+      "radio TimeoutError: locator.check: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('input[type=radio][value*=\"pan\" i], input[type=radio]').nth(2)\n",
+      "fill TimeoutError: locator.fill: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('input[placeholder*=\"PAN\" i]')\n",
+      "submit TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: /submit/i })\n"
+    ],
+    "finalUrl": "https://kosmic.kfintech.com/ipostatus/",
+    "dom": {
+      "text": "Home We have moved to a new location. Please update your bookmarks. Use https://ipostatus.kfintech.com to check your IPO allotment status. A pioneer in the financial sector KFintech's corporate registry services have made a mark in the market for their innovative and technology oriented service offerings. ABOUT US About KFintech About Unnati Careers Contact Us Grievance INVESTORS Kprism Form 15G/15H/10H IPO Allocation Status eVoting Video Conferencing Bonds - Bank Mandate CLIENTS FINTRAK eVault Karisma eVoting Corporate Advisory Services Kosmic MERCHANT BANKERS Kreation LEGAL and PRIVACY Terms of Use Privacy Policy QRTA SEBI Guidelines Disclosures © Copyright KFintech 2021 | All Rights Reserved. Follow Us : ",
+      "roles": [],
+      "inputs": [
+        "__VIEWSTATE|__VIEWSTATE|hidden||vFSRSpH4yQLq16ilaLz3nxXUNuTS3RsMtbV/iBQg8moR+xWcD66oYCpIXkqBnzkZInbpOO0AiIsvXRMlSrK46vNBkXNn0NDq3zi8teAZtJ3ERQeHrjhD9dEJ/4w6mZv2Ne0HzfTg+IKUlsblWRyfh+OkbNMApAXVDlo3y47xeErVNYG4p2Ivay4eYxDETgcV/MjwNC/Om5rqjjz0hceYooumX/S0y2/VRuO8wx983AzN1KTf36lE6IwJyTiRuCXttBX46YhS8MYNNpW6eLrWf3OTOwDVk2PqdHXG2+NugeY1B/Bi",
+        "__VIEWSTATEGENERATOR|__VIEWSTATEGENERATOR|hidden||7CE23556",
+        "__VIEWSTATEENCRYPTED|__VIEWSTATEENCRYPTED|hidden||",
+        "__EVENTVALIDATION|__EVENTVALIDATION|hidden||juvGQl4rD+E3/aTsQtf296doFSCFf1QO+Kdk+0YCubVOAwsmDON51gaNA1PUGOdQT+sUAiUh0djZX7Sw5wXdtxRWJgKW03PDG87eiVbl2ToW612B5n3AsJnmwHGCGD8l4r0D0I7jjEJEgS69K2IvtGjh8wha/bkUk/BV36SYaShXPlIoqPM0HCE9zqeV9+AuvCVSHw==",
+        "txt_conf_pan|txt_conf_pan|text||",
+        "btn_multiple|btn_multiple|submit||Submit",
+        "_h_query|_h_query|hidden||app",
+        "encrypt_payload|encrypt_payload|hidden||N",
+        "req_src|req_src|hidden||"
+      ],
+      "captcha": {
+        "canvas": 0,
+        "imgs": 0,
+        "recaptcha": false,
+        "words": false
+      },
+      "scripts": [
+        "https://cdp-analytics-alb.kfintech.com/js/container_SIhDEy4c.js",
+        "https://kosmic.kfintech.com/TSPD/?type=18",
+        "https://kosmic.kfintech.com/ipostatus/js/crypto.js?q=202202271810",
+        "https://kosmic.kfintech.com/ipostatus/js/jquery.min.js?q=202202271810",
+        "https://kosmic.kfintech.com/ipostatus/js/bootstrap.bundle.min.js",
+        "https://kosmic.kfintech.com/ipostatus/js/main.js?q=20220210",
+        "https://kosmic.kfintech.com/ipostatus/js/jquery-confirm.js",
+        "https://kosmic.kfintech.com/ipostatus/js/jquery.blockUI.js"
+      ]
+    },
+    "afterFill": {
+      "text": "Home We have moved to a new location. Please update your bookmarks. Use https://ipostatus.kfintech.com to check your IPO allotment status. A pioneer in the financial sector KFintech's corporate registry services have made a mark in the market for their innovative and technology oriented service offerings. ABOUT US About KFintech About Unnati Careers Contact Us Grievance INVESTORS Kprism Form 15G/15H/10H IPO Allocation Status eVoting Video Conferencing Bonds - Bank Mandate CLIENTS FINTRAK eVault Karisma eVoting Corporate Advisory Services Kosmic MERCHANT BANKERS Kreation LEGAL and PRIVACY Terms",
+      "captchaWords": false,
+      "canvas": 0,
+      "recaptcha": false
+    },
+    "result": "Home We have moved to a new location. Please update your bookmarks. Use https://ipostatus.kfintech.com to check your IPO allotment status. A pioneer in the financial sector KFintech's corporate registry services have made a mark in the market for their innovative and technology oriented service offerings. ABOUT US About KFintech About Unnati Careers Contact Us Grievance INVESTORS Kprism Form 15G/15H/10H IPO Allocation Status eVoting Video Conferencing Bonds - Bank Mandate CLIENTS FINTRAK eVault Karisma eVoting Corporate Advisory Services Kosmic MERCHANT BANKERS Kreation LEGAL and PRIVACY Terms of Use Privacy Policy QRTA SEBI Guidelines Disclosures © Copyright KFintech 2021 | All Rights Reserved. Follow Us : "
+  }
+}
