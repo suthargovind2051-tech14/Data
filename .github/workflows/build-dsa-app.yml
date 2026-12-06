@@ -1,0 +1,70 @@
+name: Build AlgoDojo (DSA app) APK
+
+on:
+  push:
+    paths:
+      - 'dsa-app/**'
+      - '.github/workflows/build-dsa-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dsa-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The signing key is created on the first build and kept in the Actions cache,
+      # so every later APK installs over the old one and keeps your progress.
+      - name: Restore signing key
+        id: keycache
+        uses: actions/cache@v4
+        with:
+          path: dsa-app/app/algodojo-release.jks
+          key: algodojo-signing-key-v1
+
+      - name: Create signing key (first build only)
+        if: steps.keycache.outputs.cache-hit != 'true'
+        run: |
+          keytool -genkeypair -keystore app/algodojo-release.jks -alias algodojo \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass algodojo123 -keypass algodojo123 \
+            -dname "CN=AlgoDojo, O=Personal, C=IN"
+
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/AlgoDojo-1.0.${{ github.run_number }}.apk"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlgoDojo-apk
+          path: dsa-app/out/*.apk
+
+      - name: Publish as a Release (easy download on your phone)
+        if: contains(github.event.head_commit.message, '[release]') || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: algodojo-v1.0.${{ github.run_number }}
+          name: AlgoDojo 1.0.${{ github.run_number }}
+          files: dsa-app/out/*.apk
+          make_latest: false

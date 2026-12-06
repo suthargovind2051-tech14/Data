@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Three bars being sorted, under a small node graph. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M36,58h8v18h-8z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M50,48h8v28h-8z" />
+    <path android:fillColor="#FFFFD166" android:pathData="M64,38h8v38h-8z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.5" android:pathData="M40,40L54,32L68,28" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M36,40a4,4 0,1 0,8 0a4,4 0,1 0,-8 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M50,32a4,4 0,1 0,8 0a4,4 0,1 0,-8 0z" />
+</vector>
