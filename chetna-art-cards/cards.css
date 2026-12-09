@@ -1,0 +1,117 @@
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#ecebe8;font-family:Poppins,sans-serif;padding:50px;width:2250px;color:#222}
+h1{font:800 54px Poppins;margin-bottom:6px}
+.sub{font-size:22px;color:#555;margin-bottom:30px}
+section{margin:40px 0 60px}
+section h2{font:700 38px Poppins}
+section p{font-size:22px;color:#555;margin:4px 0 18px}
+.pair{display:flex;gap:50px}
+.wrap{width:1050px;height:600px;border-radius:22px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.18)}
+.card{position:relative;width:1050px;height:600px;overflow:hidden}
+.card .bg{position:absolute;inset:0;width:100%;height:100%}
+.card>*{position:absolute}
+.ic{width:30px;height:30px;flex:none}
+.contacts{display:flex;flex-direction:column;gap:8px;font-weight:600;font-size:25px}
+.contacts div{display:flex;align-items:center;gap:12px}
+svg[viewBox^="-4"]{display:block;width:100%;height:auto}
+
+/* ---------- 1 Paint splash ---------- */
+.c1{background:#fbf5ec;background-image:radial-gradient(#0000000a 1px,transparent 1px);background-size:6px 6px;color:#2b2d42}
+.logo1{left:90px;top:70px;width:520px;height:300px}
+.logo1 .pal{position:absolute;left:0;top:118px;transform:rotate(-12deg)}
+.logo1 .w1{position:absolute;left:70px;top:10px;font:140px 'Kaushan Script';color:#fff;text-shadow:4px 5px 0 #b23a48;transform:rotate(-6deg)}
+.logo1 .w2{position:absolute;left:250px;top:150px;font:120px 'Kaushan Script';color:#2b2d42;text-shadow:3px 4px 0 #ffd166;transform:rotate(-6deg)}
+.tag1{left:120px;top:400px;font:700 22px Poppins;letter-spacing:4px;color:#b23a48}
+.pola{background:#fff;padding:12px 12px 40px;box-shadow:0 10px 22px rgba(0,0,0,.25);transform:rotate(var(--r));width:200px}
+.pola img{display:block;width:176px;height:220px;object-fit:cover}
+.pola span{position:absolute;left:0;right:0;bottom:8px;text-align:center;font:18px 'Kaushan Script';color:#555}
+.p1{left:620px;top:95px}.p2{left:810px;top:120px}
+.tape{width:110px;height:30px;background:repeating-linear-gradient(45deg,#ffd166cc 0 10px,#ffb703cc 10px 20px);z-index:2}
+.t1{left:665px;top:80px;transform:rotate(-12deg)}
+.t2{left:860px;top:104px;transform:rotate(9deg);background:repeating-linear-gradient(45deg,#5ec2b7cc 0 10px,#2a9d8fcc 10px 20px)}
+.ct1{left:640px;top:432px;flex-direction:column;gap:6px;color:#2b2d42}
+.c1 .h1b{left:60px;top:40px;font:84px 'Kaushan Script';color:#2b2d42;text-shadow:3px 3px 0 #ffd166}
+.chips{left:55px;top:160px;width:560px;display:flex;flex-wrap:wrap;gap:12px 10px}
+.chip{background:var(--c);padding:7px 16px;border-radius:30px 14px 30px 16px;font:700 19px Poppins;transform:rotate(var(--r));box-shadow:2px 3px 0 #2b2d42;border:2px solid #2b2d42}
+.order1{left:60px;top:470px;font:34px 'Kaushan Script';color:#b23a48}
+.qrwrap1{left:660px;top:80px;width:320px;background:#fff;padding:22px 22px 14px;border-radius:14px;box-shadow:0 14px 30px rgba(0,0,0,.25);transform:rotate(3deg)}
+.qrwrap1 .tape.t3{position:absolute;left:105px;top:-16px;transform:rotate(-4deg)}
+.scan{text-align:center;font:600 18px Poppins;margin-top:8px;color:#2b2d42}
+
+/* ---------- 2 Neon drip ---------- */
+.c2{background:radial-gradient(circle at 30% 60%,#2a1f5c 0,#14112b 60%);color:#fff}
+.logo2{left:50px;top:150px;font:118px 'Kaushan Script';line-height:1;background:linear-gradient(90deg,#2de2e6,#ff3d9a 55%,#ffd23f);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px #ff3d9a88);padding:10px 20px}
+.logo2 span{font-size:118px}
+.tag2{left:76px;top:330px;font:600 24px Poppins;letter-spacing:7px;color:#ffd23f}
+.frames2{right:40px;top:150px;display:flex;gap:16px}
+.fr{width:150px;height:200px;border:5px solid var(--g);border-radius:10px;overflow:hidden;transform:rotate(var(--r));box-shadow:0 0 22px var(--g)}
+.fr img{width:100%;height:100%;object-fit:cover}
+.ct2{left:76px;top:400px;color:#fff;font-size:24px}
+.ct2>div:nth-child(3){position:absolute;left:400px;top:0}
+.ct2{display:block}.ct2>div{margin-bottom:8px}
+.h2b{left:60px;top:110px;white-space:nowrap;font:600 32px Poppins;color:#fff}
+.h2b span{font:54px 'Kaushan Script';color:#ff3d9a;text-shadow:0 0 14px #ff3d9a}
+.list2{left:64px;top:225px;list-style:none;columns:2;column-gap:30px;width:600px;font:600 22px Poppins;color:#eee}
+.list2 li{margin-bottom:12px;display:flex;align-items:center;gap:12px;break-inside:avoid}
+.list2 li:before{content:"";width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}
+.qrwrap2{right:65px;top:125px;width:290px;background:#fff;border-radius:18px;padding:16px 16px 10px;box-shadow:0 0 0 5px #ff3d9a,0 0 30px 6px #ff3d9a88,0 0 0 10px #2de2e6}
+.scan2{text-align:center;font:800 17px Poppins;letter-spacing:2px;color:#14112b;margin-top:4px}
+.order2{left:64px;top:470px;font:42px 'Kaushan Script';color:#ffd23f;text-shadow:0 0 10px #ffd23f88}
+
+/* ---------- 3 Folk fusion ---------- */
+.c3{background:#b5482d;background-image:radial-gradient(#ffffff10 1.5px,transparent 1.5px);background-size:9px 9px;color:#f6ead2}
+.logo3{left:520px;top:135px;white-space:nowrap;font:84px 'Yatra One';line-height:1;color:#f6ead2;text-shadow:4px 4px 0 #1b1b1b}
+.logo3 span{color:#f6c445}
+.tag3{left:526px;top:265px;font:700 28px Kalam;color:#f6ead2}
+.forms3{left:526px;top:310px;font:600 21px Poppins;color:#f6c445;letter-spacing:1px}
+.ct3{left:526px;top:370px;color:#f6ead2;font-size:24px}
+.c3b{background:#f6ead2;color:#5a1e0f}
+.h3b{left:70px;top:58px;font:62px 'Yatra One';color:#b5482d}
+.list3{left:72px;top:150px;width:600px;columns:2;column-gap:30px;list-style:none;font:700 27px Kalam;color:#5a1e0f}
+.list3 li{margin-bottom:6px;padding-left:28px;position:relative;break-inside:avoid}
+.list3 li:before{content:"";position:absolute;left:0;top:13px;width:0;height:0;border:9px solid transparent;border-bottom:15px solid #b5482d;border-top:0}
+.qrwrap3{right:70px;top:65px;width:300px;background:#fff8ea;padding:14px 14px 8px;border:4px solid #1b1b1b;outline:3px dashed #b5482d;outline-offset:6px}
+.scan3{text-align:center;font:700 22px Kalam}
+.order3{left:72px;top:415px;font:700 30px Kalam;color:#b5482d}
+
+/* ---------- 4 Mandala gold ---------- */
+.c4{background:radial-gradient(circle at 85% 50%,#7a1a33 0,#4a0e1f 55%,#300812 100%);color:#f3dfa2}
+.logo4{left:80px;top:80px}
+.logo4 .w1{font:italic 700 130px 'Playfair Display';line-height:1;background:linear-gradient(180deg,#fff1b8,#d4a437 60%,#a8771c);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:20px}
+.logo4 .w2{font:700 56px 'Cinzel Decorative';letter-spacing:22px;color:#e9c46a;margin:6px 0 0 10px}
+.orn4{left:90px;top:322px;display:flex;align-items:center;gap:14px;color:#e9c46a;font-size:22px}
+.orn4 span{width:120px;height:2px;background:linear-gradient(90deg,transparent,#e9c46a,transparent)}
+.tag4{left:90px;top:360px;font:italic 600 30px 'Playfair Display';color:#f3dfa2}
+.ct4{left:90px;top:425px;font-size:23px;color:#f3dfa2;gap:6px}
+.c4b{background:#fbf3e4;background-image:radial-gradient(#7a1a3310 1px,transparent 1px);background-size:8px 8px;color:#4a0e1f}
+.h4b{left:115px;top:120px;font:italic 700 58px 'Playfair Display';color:#7a1a33}
+.list4{left:118px;top:210px;width:510px;columns:2;column-gap:16px;list-style:none;font:600 20px Poppins}
+.list4 li{margin-bottom:12px;break-inside:avoid}
+.list4 li:before{content:"◆";color:#d4a437;margin-right:10px;font-size:16px;vertical-align:3px}
+.order4{left:118px;top:445px;font:italic 600 30px 'Playfair Display';color:#7a1a33;border-top:2px solid #d4a437;padding-top:10px}
+.qrwrap4{right:95px;top:110px;width:290px;background:#fff;padding:14px 14px 8px;border:3px solid #d4a437;border-radius:6px;box-shadow:0 0 0 8px #fbf3e4,0 0 0 10px #7a1a33}
+.scan4{text-align:center;font:600 22px 'Playfair Display';color:#7a1a33}
+
+/* ---------- 5 Pop art ---------- */
+.c5{background:#ffde2e;background-image:radial-gradient(#ff2e6355 22%,transparent 24%);background-size:22px 22px;border:10px solid #111;color:#111}
+.burst5{left:785px;top:110px;width:170px;text-align:center;font:34px/1 Bangers;color:#ffde2e;transform:rotate(-12deg);letter-spacing:1px;text-shadow:2px 2px 0 #111}
+.logo5{left:50px;top:30px;transform:rotate(-4deg)}
+.logo5 .w1{font:150px/1 Bangers;color:#fff;letter-spacing:4px;text-shadow:-4px -4px 0 #111,4px -4px 0 #111,-4px 4px 0 #111,4px 4px 0 #111,12px 12px 0 #ff2e63}
+.logo5 .w2{font:120px/1 Bangers;color:#08d9d6;letter-spacing:4px;margin-left:220px;text-shadow:-4px -4px 0 #111,4px -4px 0 #111,-4px 4px 0 #111,4px 4px 0 #111,10px 10px 0 #111}
+.bubble5{left:60px;top:345px;width:440px;background:#fff;border:5px solid #111;border-radius:30px;padding:14px 22px;font:28px/1.1 Bangers;letter-spacing:1px}
+.bubble5:after{content:"";position:absolute;left:60px;top:-30px;border:15px solid transparent;border-bottom:18px solid #111}
+.panels5{left:560px;top:290px;display:flex;gap:14px}
+.pn{width:180px;height:195px;border:6px solid #111;background:#fff;transform:rotate(var(--r));box-shadow:8px 8px 0 #111}
+.pn img{width:100%;height:100%;object-fit:cover}
+.panels5{top:265px}
+.bar5{left:0;right:0;bottom:0;height:72px;background:#111;color:#fff;display:flex;align-items:center;justify-content:center;gap:12px;font:32px Bangers;letter-spacing:2px}
+.bar5 span{margin-right:30px}
+.c5b{background:linear-gradient(115deg,#08d9d6 0 58%,#ff2e63 58%);border:10px solid #111}
+.c5b:before{content:"";position:absolute;inset:0;background-image:radial-gradient(#ffffff55 22%,transparent 24%);background-size:20px 20px}
+.caps5{left:45px;top:40px;width:560px;display:flex;flex-wrap:wrap;gap:14px 12px}
+.h5b{width:100%;font:72px/1 Bangers;color:#fff;letter-spacing:3px;text-shadow:-3px -3px 0 #111,3px -3px 0 #111,-3px 3px 0 #111,3px 3px 0 #111,8px 8px 0 #111;margin-bottom:10px;transform:rotate(-2deg)}
+.cap{background:var(--c);border:4px solid #111;padding:6px 16px;font:30px Bangers;letter-spacing:1.5px;transform:rotate(var(--r));box-shadow:5px 5px 0 #111}
+.sbub5{right:55px;top:40px;width:330px;background:#fff;border:6px solid #111;border-radius:40px;padding:22px 22px 10px;box-shadow:10px 10px 0 #111}
+.sbub5:after{content:"";position:absolute;left:-46px;bottom:60px;border:22px solid transparent;border-right:34px solid #111}
+.scan5{text-align:center;font:40px/1 Bangers;letter-spacing:3px;margin-top:6px}
+.ig5{right:60px;bottom:40px;display:flex;align-items:center;gap:10px;background:#ffde2e;border:4px solid #111;padding:6px 18px;font:32px Bangers;letter-spacing:2px;box-shadow:5px 5px 0 #111}
