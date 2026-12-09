@@ -1,0 +1,13 @@
+coral-front
+coral-back
+ocean-front
+ocean-back
+rainbow-front
+rainbow-back
+kraft-front
+kraft-back
+lavender-front
+lavender-back
+vertical-front
+vertical-back
+onesided-front
