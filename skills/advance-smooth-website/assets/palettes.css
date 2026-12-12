@@ -1,0 +1,105 @@
+/* ==========================================================================
+   ATELIER palettes · one attribute changes the industry look:  <html data-palette="clinic">
+   Load after atelier.css. Each palette only overrides tokens; no component changes.
+   Every palette keeps the same recipe:
+     paper   = an off-white tinted 2-4% towards the accent's family (or its warm/cool opposite)
+     ink     = a near-black tinted the same way (never #000)
+     accent  = ONE colour, saturation under 80%, used for the single key action
+     washes  = two quiet companions for the background light (one cool/neutral, one warm/metal)
+     night   = the ink, darkened, for the stage
+   --accent-ink is the accent as TEXT on paper; --on-accent is text ON an accent button.
+   Both exist because light accents (yellow, lime, amber) fail contrast otherwise.
+   ========================================================================== */
+
+/* Retail, fashion, D2C brands (the default): porcelain + ember */
+:root, [data-palette="atelier"] { color-scheme: light; }
+
+/* Health, wellness, clinics, pharma: cool mint-white + clinical green */
+[data-palette="clinic"] {
+  --paper: #F1F4F2; --paper-2: #E6EBE8; --paper-3: #D7DFDA;
+  --ink: #0B1210; --ink-2: #27332F; --muted: #63716C; --ink-rgb: 11, 18, 16; --shade-rgb: 8, 20, 16;
+  --accent: #168568; --accent-2: #0F6E55; --accent-ink: #0F6E55; --on-accent: #FFFFFF; --accent-rgb: 22, 133, 104;
+  --wash-2-rgb: 110, 150, 180; --wash-3-rgb: 150, 190, 140;
+  --night: #08100E; --night-2: #101A17; --night-3: #18241F;
+}
+
+/* Finance, legal, insurance, consulting: cool paper + ink blue, brass in the light */
+[data-palette="ledger"] {
+  --paper: #F2F3F6; --paper-2: #E7E9EE; --paper-3: #D8DBE3;
+  --ink: #0A0E17; --ink-2: #262D3D; --muted: #676E7F; --ink-rgb: 10, 14, 23; --shade-rgb: 10, 14, 30;
+  --accent: #2447C5; --accent-2: #1A379E; --accent-ink: #1F3FB3; --on-accent: #FFFFFF; --accent-rgb: 36, 71, 197;
+  --wash-2-rgb: 176, 146, 90; --wash-3-rgb: 110, 130, 180;
+  --night: #080B12; --night-2: #10141E; --night-3: #19202D;
+}
+
+/* Education, training, courses: warm paper + marigold */
+[data-palette="campus"] {
+  --paper: #F5F3EC; --paper-2: #EBE8DE; --paper-3: #DDD9CC;
+  --ink: #13110B; --ink-2: #343024; --muted: #726E5F; --ink-rgb: 19, 17, 11; --shade-rgb: 20, 16, 8;
+  --accent: #C7861A; --accent-2: #A86F12; --accent-ink: #8A5C0C; --on-accent: #1A1206; --accent-rgb: 199, 134, 26;
+  --wash-2-rgb: 90, 120, 170; --wash-3-rgb: 200, 120, 80;
+  --night: #0F0D08; --night-2: #1A170F; --night-3: #252118;
+}
+
+/* Hospitality, travel, hotels, tours: sand + deep sea teal, sunset in the light */
+[data-palette="voyage"] {
+  --paper: #F5F1EA; --paper-2: #EBE5DB; --paper-3: #DDD5C8;
+  --ink: #14100C; --ink-2: #362E26; --muted: #736B61; --ink-rgb: 20, 16, 12; --shade-rgb: 22, 14, 8;
+  --accent: #167A88; --accent-2: #0F5F6A; --accent-ink: #0F5F6A; --on-accent: #FFFFFF; --accent-rgb: 22, 122, 136;
+  --wash-2-rgb: 224, 150, 90; --wash-3-rgb: 120, 170, 165;
+  --night: #0C0A08; --night-2: #17130F; --night-3: #221C17;
+}
+
+/* Workforce, field operations, logistics, attendance: neutral grey-green + hi-vis orange */
+[data-palette="crew"] {
+  --paper: #F2F3F1; --paper-2: #E7E9E6; --paper-3: #D8DBD6;
+  --ink: #0C0F0D; --ink-2: #2A302C; --muted: #686F6B; --ink-rgb: 12, 15, 13; --shade-rgb: 10, 16, 12;
+  --accent: #D96C1E; --accent-2: #B85512; --accent-ink: #A4490C; --on-accent: #170D04; --accent-rgb: 217, 108, 30;
+  --wash-2-rgb: 90, 110, 120; --wash-3-rgb: 200, 170, 90;
+  --night: #0A0C0B; --night-2: #141816; --night-3: #1D2320;
+}
+
+/* Construction, mining, energy, heavy industry: concrete + machine yellow */
+[data-palette="site"] {
+  --paper: #F3F2EE; --paper-2: #E8E7E1; --paper-3: #DAD8D0;
+  --ink: #11100D; --ink-2: #302E28; --muted: #6F6D64; --ink-rgb: 17, 16, 13; --shade-rgb: 18, 16, 10;
+  --accent: #D9A521; --accent-2: #B98A14; --accent-ink: #7D5C08; --on-accent: #14110A; --accent-rgb: 217, 165, 33;
+  --wash-2-rgb: 110, 120, 130; --wash-3-rgb: 200, 140, 70;
+  --night: #0D0C0A; --night-2: #181713; --night-3: #23211B;
+}
+
+/* Real estate, architecture, interiors: stone + forest green, bronze in the light */
+[data-palette="estate"] {
+  --paper: #F4F2ED; --paper-2: #EAE7E0; --paper-3: #DBD7CE;
+  --ink: #12110F; --ink-2: #32302B; --muted: #706D65; --ink-rgb: 18, 17, 15; --shade-rgb: 16, 14, 10;
+  --accent: #2E6650; --accent-2: #224E3D; --accent-ink: #2E6650; --on-accent: #FFFFFF; --accent-rgb: 46, 102, 80;
+  --wash-2-rgb: 176, 146, 100; --wash-3-rgb: 120, 150, 130;
+  --night: #0C0D0B; --night-2: #161815; --night-3: #20231F;
+}
+
+/* Restaurants, food, cafes, FMCG: cream + tomato red */
+[data-palette="table"] {
+  --paper: #F6F1EA; --paper-2: #ECE5DB; --paper-3: #DED5C8;
+  --ink: #170F0B; --ink-2: #3A2C25; --muted: #7A6A61; --ink-rgb: 23, 15, 11; --shade-rgb: 26, 12, 6;
+  --accent: #B3261E; --accent-2: #8F1C16; --accent-ink: #B3261E; --on-accent: #FFFFFF; --accent-rgb: 179, 38, 30;
+  --wash-2-rgb: 210, 160, 90; --wash-3-rgb: 130, 150, 110;
+  --night: #100A08; --night-2: #1B1310; --night-3: #261C18;
+}
+
+/* Software, SaaS, developer tools, AI products: cool grey + volt (dark text on the accent) */
+[data-palette="signal"] {
+  --paper: #F2F2F4; --paper-2: #E8E8EB; --paper-3: #D9D9DE;
+  --ink: #0B0B10; --ink-2: #2A2A33; --muted: #6C6C78; --ink-rgb: 11, 11, 16; --shade-rgb: 10, 10, 24;
+  --accent: #B4DC19; --accent-2: #9BC010; --accent-ink: #5E7607; --on-accent: #0E1204; --accent-rgb: 180, 220, 25;
+  --wash-2-rgb: 120, 120, 180; --wash-3-rgb: 140, 180, 160;
+  --night: #09090D; --night-2: #131318; --night-3: #1C1C23;
+}
+
+/* Beauty, salons, spas, cosmetics: blush paper + rose */
+[data-palette="glow"] {
+  --paper: #F7F2F1; --paper-2: #EEE6E4; --paper-3: #E0D5D3;
+  --ink: #170F11; --ink-2: #3A2B2F; --muted: #786972; --ink-rgb: 23, 15, 17; --shade-rgb: 26, 10, 16;
+  --accent: #BC5370; --accent-2: #9E425C; --accent-ink: #A2445F; --on-accent: #FFFFFF; --accent-rgb: 188, 83, 112;
+  --wash-2-rgb: 200, 160, 120; --wash-3-rgb: 150, 140, 180;
+  --night: #100A0C; --night-2: #1B1215; --night-3: #261A1E;
+}
