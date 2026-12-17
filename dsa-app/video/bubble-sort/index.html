@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root { --ground: #0f1020; --card: #1e2142; --ink: #eef0ff; --muted: #a4a9d6;
+              --bar: #4cc9f0; --cmp: #ffd166; --swap: #ff6b6b; --done: #3ddc97; --brand: #7c5cff; --brand2: #ff5c9d; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--ground); }
+      #root { position: relative; width: 100%; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); }
+      #tag { position: absolute; top: 250px; left: 0; width: 100%; text-align: center; font-size: 42px; color: var(--muted); letter-spacing: .08em; }
+      #title { position: absolute; top: 320px; left: 0; width: 100%; text-align: center; font-size: 120px; font-weight: 800;
+               background: linear-gradient(135deg, var(--brand), var(--brand2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+      #sub { position: absolute; top: 480px; left: 80px; right: 80px; text-align: center; font-size: 52px; line-height: 1.35; color: var(--ink); }
+      #stage { position: absolute; left: 60px; top: 680px; width: 960px; height: 700px; background: #171933; border-radius: 40px; }
+      .bar { position: absolute; bottom: 60px; width: 120px; border-radius: 22px 22px 8px 8px; background: var(--bar); }
+      .bar b { position: absolute; top: -66px; width: 100%; text-align: center; font: 700 52px ui-monospace, Menlo, monospace; color: var(--ink); }
+      #msg { position: absolute; left: 80px; right: 80px; top: 1440px; height: 150px; display: flex; align-items: center; justify-content: center;
+             background: var(--card); border-radius: 36px; font-size: 52px; text-align: center; padding: 0 40px; }
+      #foot { position: absolute; bottom: 150px; width: 100%; text-align: center; font-size: 44px; color: var(--muted); }
+      #foot span { color: var(--done); font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="18" data-width="1080" data-height="1920">
+      <div id="tag" class="clip" data-start="0" data-duration="18" data-track-index="0">AlgoDojo · SORTING</div>
+      <h1 id="title" class="clip" data-start="0" data-duration="18" data-track-index="1">Bubble Sort</h1>
+      <p id="sub" class="clip" data-start="0" data-duration="18" data-track-index="2">Compare neighbours. Swap if they are in the wrong order.</p>
+      <div id="stage" class="clip" data-start="0" data-duration="18" data-track-index="3"></div>
+      <div id="msg" class="clip" data-start="0" data-duration="18" data-track-index="4"></div>
+      <div id="foot" class="clip" data-start="0" data-duration="18" data-track-index="5">Time: <span>O(n²)</span> · Space: <span>O(1)</span></div>
+    </div>
+    <script>
+      // Everything is computed up front and driven by one seekable GSAP timeline,
+      // so every frame of the video is deterministic.
+      const data = [5, 1, 4, 2, 8, 3], n = data.length, SLOT = 150, X0 = (960 - n * SLOT) / 2 + (SLOT - 120) / 2, H = 70;
+      const stage = document.getElementById("stage"), msg = document.getElementById("msg");
+      const bars = data.map((v, i) => {
+        const el = document.createElement("div");
+        el.className = "bar"; el.style.height = v * H + "px"; el.style.left = X0 + i * SLOT + "px";
+        el.innerHTML = "<b>" + v + "</b>"; stage.appendChild(el); return el;
+      });
+      const order = bars.map((_, i) => i), a = [...data]; // order[pos] = bar index
+      const tl = gsap.timeline({ paused: true });
+      let t = 0.8;
+      const say = (text) => { tl.set(msg, { textContent: text }, t); };
+      const paint = (els, color, at) => els.forEach((e) => tl.to(e, { backgroundColor: color, duration: 0.2 }, at));
+      tl.from("#title", { y: -60, opacity: 0, duration: 0.6, ease: "back.out(1.6)" }, 0);
+      tl.from("#sub", { opacity: 0, duration: 0.6 }, 0.3);
+      tl.from(bars, { scaleY: 0, transformOrigin: "bottom", stagger: 0.08, duration: 0.45, ease: "back.out(1.4)" }, 0.5);
+      say("Let's sort these 6 numbers"); t += 1.2;
+      let swaps = 0;
+      for (let i = 0; i < n - 1; i++) {
+        let swapped = false;
+        for (let j = 0; j < n - 1 - i; j++) {
+          const L = bars[order[j]], R = bars[order[j + 1]];
+          paint([L, R], "#ffd166", t); say("Compare " + a[j] + " and " + a[j + 1]); t += 0.6;
+          if (a[j] > a[j + 1]) {
+            paint([L, R], "#ff6b6b", t); say(a[j] + " > " + a[j + 1] + ": swap!");
+            tl.to(L, { x: "+=" + SLOT, duration: 0.5, ease: "power2.inOut" }, t);
+            tl.to(R, { x: "-=" + SLOT, duration: 0.5, ease: "power2.inOut" }, t);
+            [a[j], a[j + 1]] = [a[j + 1], a[j]]; [order[j], order[j + 1]] = [order[j + 1], order[j]]; swaps++; swapped = true; t += 0.65;
+          }
+          paint([L, R], "#4cc9f0", t); t += 0.05;
+        }
+        paint([bars[order[n - 1 - i]]], "#3ddc97", t);
+        if (!swapped) break;
+      }
+      paint(bars, "#3ddc97", t); say("Sorted in " + swaps + " swaps!");
+      tl.to(bars, { y: -24, stagger: 0.06, duration: 0.25, yoyo: true, repeat: 1, ease: "power1.out" }, t + 0.2);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+      window.__expectedEnd = t + 1.6; // seconds, for reference when setting data-duration
+    </script>
+  </body>
+</html>
