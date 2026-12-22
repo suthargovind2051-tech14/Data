@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { quatFromEuler, rotate, headingFrom, toGame, SwingTracker, Dejitter, ClockSync, REACH } from '../public/js/motion.js';
-import { makeDelivery, judge, flight, CONTACT_Z } from '../public/js/play.js';
+import { makeDelivery, judge, flight, fly, CONTACT_Z, BALLS, SPEEDS, BOUNDARY, PITCH_MID, DT } from '../public/js/play.js';
+import { fieldBall, lineUp, preset, PRESETS, SPOTS, nameOf, clampSpot, ran } from '../public/js/field.js';
 const D = Math.PI / 180, near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
 export const mul = (a, b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0], a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
 const ax = (v, deg) => { const s = Math.sin(deg*D/2); return [v[0]*s, v[1]*s, v[2]*s, Math.cos(deg*D/2)]; };
@@ -39,8 +40,17 @@ test('timestamp smoothing removes most jitter without drifting', () => {
   assert.ok(Math.sqrt(e/n) < 1.6, 'rms ' + Math.sqrt(e/n)); assert.ok(Math.abs(bias/n) < 1);
 });
 test('clock sync trusts the fastest ping', () => { const c = new ClockSync(); c.add(1000, 5010, 1020); c.add(2000, 6090, 2100); near(c.offset, -4000); });
-test('deliveries are playable', () => {
-  for (const k of [62, 80, 105]) for (let i = 0; i < 300; i++) { const d = makeDelivery(k), p = d.pos(d.arrive); near(p[2], CONTACT_Z, 1e-6); assert.ok(p[1] > 0.1 && p[1] < 1.5, `${k} h ${p[1]}`); assert.ok(d.arrive > .5 && d.arrive < 1.4); }
+const seeded = (n = 7) => () => (n = n * 16807 % 2147483647) / 2147483647;
+test('every ball type is playable at every speed, and reaches the keeper', () => {
+  for (const type of Object.keys(BALLS)) for (const [k, speed] of Object.entries(SPEEDS)) for (const hand of [1, -1]) { const rnd = seeded(); for (let i = 0; i < 60; i++) {
+    const d = makeDelivery({ type, speed, hand, rnd }), p = d.pos(d.arrive), g = d.pos(d.tKeeper), at = `${type} ${k}`;
+    near(p[2], CONTACT_Z, 1e-6); near(g[2], d.keeperZ, 1e-6); assert.ok(p[1] < 1.95 && p[1] > 0.03, `${at} height ${p[1]}`); assert.ok(Math.abs(p[0]) < 0.9, `${at} line ${p[0]}`);
+    assert.ok(g[1] < 2.6 && Math.abs(g[0]) < 2.2, `${at} keeper ${g}`); assert.ok(d.arrive > 0.4 && d.arrive < 1.4, `${at} time ${d.arrive}`); } } });
+test('ball types do what their names say', () => {
+  const m = (type, hand) => { const d = makeDelivery({ type, hand, rnd: () => .5 }), a = d.pos(0), b = d.pos(d.bounce), h = d.pos(d.bounce / 2); return { bend: (b[0] - 2 * h[0] + a[0]) * hand, turn: ((d.pos(d.bounce + .1)[0] - b[0]) / .1 - (b[0] - d.pos(d.bounce - .1)[0]) / .1), y: d.pos(d.arrive)[1], d }; };
+  for (const h of [1, -1]) { assert.ok(m('outswing', h).bend > .05); assert.ok(m('inswing', h).bend < -.05); }
+  assert.ok(m('offspin', 1).turn < -1); assert.ok(m('legspin', 1).turn > 1); assert.ok(m('googly', 1).turn < -1);
+  assert.ok(m('bouncer', 1).y > 1.1, 'bouncer ' + m('bouncer', 1).y); assert.ok(m('yorker', 1).y < .3); assert.ok(m('yorker', 1).d.hitsStumps); assert.ok(m('offspin', 1).d.keeperZ < 2);
 });
 const sw = (o = {}) => ({ speed: 18, fwd: 18, v: [0, 0, -18], lift: 10, ...o });
 test('timing and swing direction choose the shot', () => {
@@ -53,8 +63,39 @@ test('timing and swing direction choose the shot', () => {
   assert.equal(judge(sw(), 200, 80, 1).contact, false); assert.equal(judge(sw(), 120, 80, 1).name, 'Outside edge');
 });
 test('a fast sideways swing is not a defensive push', () => assert.notEqual(judge(sw({ speed: 15, fwd: 4, v: [14, 0, -4] }), 0, 80, 1).name, 'Defence'));
-test('hits travel sensibly and mirror for left-handers', () => {
-  const f = [0, .7, CONTACT_Z], h = (o) => ({ az: 0, el: 3, exit: 25, ...o });
-  assert.equal(flight(f, h({ el: 38, exit: 38 }), 1).runs, 6); assert.equal(flight(f, h({ exit: 34 }), 1).runs, 4); assert.equal(flight(f, h({ exit: 4 }), 1).runs, 0);
-  const r = flight(f, h({ az: 50 }), 1).path.at(-1), l = flight(f, h({ az: 50 }), -1).path.at(-1); near(r[0], -l[0], 1e-6); assert.ok(r[0] > 0);
+const at = (o) => [{ name: 'A', x: 0, z: -30, react: .3, ...o }], yes = () => 0, no = () => .999;
+test('catches need time to get there', () => {
+  const up = fly([0, 1, -1.4], [0, 16, -9]), land = up.path[up.air];                            // steep, lands about 29 m out
+  let r = fieldBall(up, at({ z: land[2] }), yes); assert.ok(r.out && r.mode === 'stand');
+  r = fieldBall(up, at({ z: land[2] - 14 }), yes); assert.ok(r.out, 'can run 14 m in the hang time');
+  r = fieldBall(up, at({ z: land[2] - 27 }), yes); assert.ok(!r.out, 'cannot run 27 m');
+  const e = r.events[0]; assert.ok(e.d <= ran(e.t - .3) + 2.1);
+});
+test('low and wide needs a dive, high needs a jump', () => {
+  const flat = fly([0, 1, -1.4], [0, 3, -28]), find = o => fieldBall(flat, at(o), yes);
+  assert.equal(find({ x: 1.7, z: -18 }).mode, 'dive'); assert.equal(find({ x: 0, z: -18 }).mode, 'stand');
+  const high = fly([0, 1, -1.4], [0, 9.2, -30]); const j = fieldBall(high, at({ x: 0, z: -11.2, react: .1 }), yes); assert.ok(high.path.some(p => Math.abs(p[2] + 11.2) < .3 && p[1] > 2.15));
+  const js = [-8, -9, -10].map(z => fieldBall(fly([0, 1, -1.4], [0, 7, -30]), at({ z, react: .05 }), yes).events[0]); assert.ok(js.some(q => q?.kind === 'catch' && q.mode === 'jump'), JSON.stringify(js.map(q => q?.mode)) + j.mode);
+});
+test('drops stay in play; ground balls give sensible runs', () => {
+  const up = fly([0, 1, -1.4], [0, 16, -9]), d = fieldBall(up, at({ z: -30 }), (() => { let n = 0; return () => n++ ? .4 : .999; })()); assert.equal(d.events[0].kind, 'drop'); assert.ok(!d.out);
+  const g = v => fly([0, .5, -1.4], [v, 0, 0]); assert.equal(fieldBall(g(16), at({ x: 22, z: -1.5 }), yes).runs, 0);
+  const deep = fieldBall(g(26), at({ x: 56, z: -5 }), yes); assert.ok(deep.runs === 1 || deep.runs === 2, 'deep ' + deep.runs); assert.equal(fieldBall(g(38), at({ x: -40 }), yes).runs, 4);
+  assert.equal(fieldBall(fly([0, 1, -1.4], [0, 23, -29]), at({ x: 50 }), yes).runs, 6);
+});
+test('thin edge carries to the keeper or slips', () => {
+  const rnd = seeded(5); let c = 0; for (let i = 0; i < 40; i++) { const d = makeDelivery({ type: 'outswing', rnd }), h = judge(sw(), 128 + i % 20, d.kmh, 1, .7); const r = fieldBall(flight(d.pos(d.arrive), h, 1), lineUp(preset('attacking'), 1, d), rnd); if (r.out) c++; } assert.ok(c > 15, 'caught ' + c + '/40');
+});
+test('field settings are legal, named, and mirrored', () => {
+  for (const n of Object.keys(PRESETS)) { const p = preset(n); assert.equal(p.length, 9); p.forEach((s, i) => { assert.equal(nameOf(s), PRESETS[n][i]); const c = clampSpot(s); near(c[0], s[0], 1e-9); near(c[1], s[1], 1e-9); }); }
+  const d = makeDelivery({ type: 'fast', rnd: () => .5 }), a = lineUp(preset('balanced'), 1, d), b = lineUp(preset('balanced'), -1, d); assert.equal(a.length, 11); near(a[1].x, -b[1].x, 1e-9);
+  const c = clampSpot([200, 0]); assert.ok(Math.hypot(c[0], c[1] - PITCH_MID) < BOUNDARY); assert.ok(Math.abs(clampSpot([0, -10])[0]) > 2);
+});
+test('a clean lofted hit goes for six, a flatter one for four', () => {
+  const go = up => { const d = makeDelivery({ type: 'fast', rnd: () => .5 }), f = 20 * Math.cos(up), h = judge(sw({ speed: 20, v: [0, 20 * Math.sin(up), -f], lift: 30 }), 0, d.kmh, 1, .7); return fieldBall(flight(d.pos(d.arrive), h, 1), lineUp(preset('balanced'), 1, d)).runs; }; assert.equal(go(.8), 6); assert.equal(go(.2), 4);
+});
+test('awkward heights make mis-hits', () => { assert.equal(judge(sw(), 60, 90, 1, 1.5).name, 'Top edge'); assert.notEqual(judge(sw({ lift: 80, v: [-12, 1, -11] }), 0, 90, 1, 1.5).grade, 'Edged'); });
+test('a match-like innings gives a believable spread', () => {
+  const rnd = seeded(11), tally = { out: 0, 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 6: 0 }, N = 600; for (let i = 0; i < N; i++) { const hand = i % 2 ? 1 : -1, d = makeDelivery({ hand, rnd }), a = (rnd() - .5) * 2.4, s = 9 + rnd() * 14, up = (rnd() - .35) * 8; const h = judge(sw({ speed: s, fwd: s * Math.cos(a), v: [Math.sin(a) * s, up, -Math.cos(a) * s], lift: rnd() < .35 ? 75 : 15 }), (rnd() + rnd() + rnd() - 1.5) * 130, d.kmh, hand, d.pos(d.arrive)[1]); if (!h.contact) continue; const r = fieldBall(flight(d.pos(d.arrive), h, hand), lineUp(preset('balanced'), hand, d), rnd); assert.ok(Number.isFinite(r.end) && r.end < 20); tally[r.out ? 'out' : r.runs]++; }
+  console.log('# spread', JSON.stringify(tally)); assert.ok(tally.out / N < .3 && tally.out > 20); assert.ok(tally[4] + tally[6] > 40); assert.ok(tally[1] > 60);
 });

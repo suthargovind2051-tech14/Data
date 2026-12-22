@@ -1,15 +1,20 @@
 import { Laptop } from './link.js';
 import { SwingTracker, headingFrom, toGame, rotate } from './motion.js';
-import { makeDelivery, judge, flight, PACES, BOUNDARY, PITCH_MID, WINDOW } from './play.js';
+import { makeDelivery, judge, flight, BALLS, SPEEDS, DT, BOUNDARY, PITCH_MID, WINDOW } from './play.js';
+import { lineUp, fieldBall, preset } from './field.js';
+import { FieldMap, cleanSpots } from './fieldmap.js';
+import { Team, loadPlayers } from './players.js';
 import { Ground } from './scene.js';
 import { Trace, timing, shotMap } from './charts.js';
 import * as snd from './sound.js';
 const $ = id => document.getElementById(id), KMH = 3.6, now = () => performance.now();
 const keep = { get(k, d) { try { return localStorage.getItem('cs.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('cs.' + k, v); } catch { /* private mode */ } } };
-const opt = { pace: PACES[keep.get('pace')] ? keep.get('pace') : 'medium', hand: keep.get('hand') === '1' ? 1 : -1, view: keep.get('view') === 'side' ? 'side' : 'behind', adj: Math.max(-150, Math.min(150, Number(keep.get('adj', 0)) || 0)) };
+const opt = { ball: BALLS[keep.get('ball')] ? keep.get('ball') : 'mix', speed: SPEEDS[keep.get('speed')] ? keep.get('speed') : 'medium', path: keep.get('path') === 'off' ? 'off' : 'on', spots: cleanSpots(keep.get('field')), hand: keep.get('hand') === '1' ? 1 : -1, view: keep.get('view') === 'side' ? 'side' : 'behind', adj: Math.max(-150, Math.min(150, Number(keep.get('adj', 0)) || 0)) };
 
 let ground = null;
 try { ground = new Ground($('cv')); } catch (e) { console.error(e); $('call').style.top = '40%'; $('callBig').textContent = '3D is off'; $('callSub').textContent = 'Turn on hardware acceleration in the browser settings. The tracker still works.'; }
+let team = null, teamState = ground ? 'loading' : 'none', men = [];
+if (ground) loadPlayers(ground.r).then(A => { team = new Team(ground.s, A); teamState = 'ready'; layout(); }).catch(e => { console.warn(e); teamState = 'none'; });
 const tracker = new SwingTracker(), speedT = new Trace($('cSpeed'), { color: 'volt', min: 40, unit: 'km/h' }), forceT = new Trace($('cForce'), { color: 'ice', min: 4, unit: 'g' });
 let link, frame = null, hist = [], force = [], marks = [], raw = [], balls = [], swings = [], best = 0, t0 = now(), lastMotion = 0;
 let on = false, st = { s: 'free', t: 0 }, tab = 'B', dirty = true;
@@ -65,55 +70,83 @@ function onSwing(s) {
   if (st.s === 'live' && !st.done) {
     const err = s.t + opt.adj - (st.rel + st.d.arrive * 1000);
     if (err < -330) { rec.use = 'Before the ball'; return; }
-    const hit = judge(s, err, st.d.kmh, opt.hand); rec.use = 'Ball ' + (balls.length + 1);
+    const hit = judge(s, err, st.d.kmh, opt.hand, st.d.pos(st.d.arrive)[1]); rec.use = 'Ball ' + (balls.length + 1);
     if (hit.contact) contact(s, hit, speed, rec); else if (!st.miss || Math.abs(err) < Math.abs(st.miss.err)) st.miss = { ...hit, speed, backlift: rec.backlift };
   } else if (!on) { call(speed + ' km/h', 'Practice swing', 1400); link.tell({ type: 'swing', speed }); }
 }
 
-/* ---------- a ball ---------- */
-function setOn(v) { if (v && (tracker.heading === null || !link.open)) v = false; on = v; $('bowl').textContent = on ? 'Pause bowling' : 'Start bowling'; if (on && st.s === 'free') go('wait'); if (!on && (st.s === 'wait' || st.s === 'lamps')) { go('free'); call('', ''); } link?.tell({ type: 'state', on }); }
-function go(s, x = {}) {
-  st = { s, t: now(), ...x };
-  if (s === 'wait') { if (ground) { ground.follow = null; ground.setBall(null); ground.setBallTrail(null); ground.bowled(false); ground.setMark(); ground.setLamps(0); } call('Get ready', 'Hold the bat still, toe down, and the next ball comes.'); }
-  if (s === 'free' && ground) { ground.follow = null; ground.setLamps(0); ground.setBall(null); ground.setBallTrail(null); ground.bowled(false); ground.setMark(); }
+/* ---------- a ball: path shown, guard, run-up, live, then fielding ---------- */
+const COMING = ['show', 'guard', 'run'];
+function setOn(v) { if (v && (tracker.heading === null || !link.open)) v = false; on = v; $('bowl').textContent = on ? 'Pause bowling' : 'Start bowling'; if (on) { panel(null); if (st.s === 'free') next(); } if (!on && COMING.includes(st.s)) { free(); call('', ''); } link?.tell({ type: 'state', on }); }
+function clearBall() { if (!ground) return; ground.setBall(null); ground.setBallTrail(null); ground.showPath(null); ground.bowled(false); ground.shot('behind'); }
+function free() { st = { s: 'free', t: now() }; clearBall(); layout(); }
+function layout(d) { men = lineUp(opt.spots, opt.hand, d || makeDelivery({ type: 'fast', speed: SPEEDS[opt.speed], hand: opt.hand, rnd: () => .5 })); team?.place(men); }
+function next() {
+  clearBall(); const d = makeDelivery({ type: opt.ball, speed: SPEEDS[opt.speed], hand: opt.hand }); layout(d); st = { s: 'show', t: now(), d };
+  if (opt.path === 'on') { ground?.shot('path', { z: d.keeperZ }); call(d.name, `${d.kmh} km/h. ${d.note}.`); link.tell({ type: 'next', name: d.name }); } else { st.s = 'guard'; call('Get ready', 'Hold the bat still, toe down, and the bowler comes in.'); }
 }
 function contact(s, hit, speed, rec) {
-  st.done = true; const at = Math.max(st.rel + st.d.bounce * 0 + 1, Math.min(s.t, st.rel + st.d.arrive * 1000 + 60)), from = st.d.pos((at - st.rel) / 1000), f = flight(from, hit, opt.hand);
+  const d = st.d, at = Math.max(st.rel + 1, Math.min(s.t, st.rel + d.arrive * 1000 + 60)), from = d.pos((at - st.rel) / 1000), res = fieldBall(flight(from, hit, opt.hand), men);
+  if (hit.name === 'Defence' && !res.out) { res.runs = 0; res.end = Math.min(res.end, 2.6); }
   snd.hit(hit.grade === 'Middled' ? 1 : hit.grade === 'Edged' ? .3 : .8); link.tell({ type: 'contact', grade: hit.grade });
-  const runs = hit.name === 'Defence' ? 0 : f.runs; st = { s: 'hit', t: now(), t0: at, f, d: st.d, hit, runs, speed };
-  if (ground) { ground.follow = hit.name !== 'Defence'; ground.setBallTrail(null); }
-  const when = Math.abs(hit.err) <= 15 ? 'Perfect timing' : `${Math.abs(Math.round(hit.err))} ms ${hit.err < 0 ? 'early' : 'late'}`;
-  record({ err: hit.err, contact: true, shot: hit.name, grade: hit.grade, speed, runs, out: false, end: f.path[f.path.length - 1], dist: Math.round(f.dist), backlift: rec.backlift });
-  call(hit.name, `${hit.grade}. ${when}. ${speed} km/h bat speed.`); st.when = when;
+  const when = Math.abs(hit.err) <= 15 ? 'Perfect timing' : `${Math.abs(Math.round(hit.err))} ms ${hit.err < 0 ? 'early' : 'late'}`, last = res.events.at(-1);
+  st = { s: 'field', done: true, t: now(), t0: at, d, hit, res, speed, rec, when, seen: 0, told: res.out ? last.t + .12 : res.rope ? (res.path.length - 1) * DT : res.end - .5, reach: res.path.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[2])), 0) };
+  if (ground) { ground.setBall(from); ground.showPath(null); ground.shot(hit.name === 'Defence' ? 'behind' : 'follow', { behind: res.path[Math.min(res.path.length - 1, 40)][2] > 1.5 }); }
+  call(hit.name, `${hit.grade}. ${when}. ${speed} km/h bat speed.`, 1500);
+}
+const HOW = { stand: 'Caught', jump: 'Jumping catch', dive: 'Diving catch' }, SAVE = { pick: 'Fielded', slide: 'Sliding stop' };
+const by = n => n === 'Keeper' || n === 'Bowler' ? `by the ${n.toLowerCase()}` : /slip|gully|leg$|point$|man$/i.test(n) ? `at ${n.toLowerCase()}` : `by ${n.toLowerCase()}`;
+function tellResult() {
+  const { hit, res, speed, rec } = st, e = res.events.at(-1), ran = e ? Math.round(e.d) : 0; st.said = true; let big, sub;
+  if (res.out) { big = 'Caught!'; sub = `${HOW[res.mode]} ${by(res.by)}${ran > 3 ? `, from ${ran} m away` : ''}`; snd.thud(); snd.cheer(); }
+  else { big = res.runs === 6 ? 'Six!' : res.rope ? 'Four!' : res.runs ? `${res.runs} run${res.runs > 1 ? 's' : ''}` : 'No run'; sub = `${hit.name}, ${Math.round(st.reach)} m${res.by ? `. ${SAVE[res.mode]} ${by(res.by)}` : ''}`; if (res.rope) snd.cheer(); }
+  record({ err: hit.err, contact: true, shot: hit.name, grade: hit.grade, speed, runs: res.runs, out: res.out, how: res.out ? 'Caught' : '', fielder: res.by || '', end: res.path.at(-1), dist: Math.round(st.reach), backlift: rec.backlift });
+  call(big, sub); link.tell({ type: 'result', big, sub: `${hit.name}. ${st.when}.`, speed, out: res.out });
 }
 function finishMiss() {
-  const d = st.d, m = st.miss, out = d.hitsStumps, big = out ? 'Bowled' : m ? 'Missed' : 'Left alone';
-  const sub = m ? `Swung ${Math.abs(Math.round(m.err))} ms ${m.err < 0 ? 'early' : 'late'}` : 'No swing';
-  record({ err: m ? m.err : null, contact: false, shot: m ? 'Miss' : 'No shot', grade: m ? m.grade : '', speed: m ? m.speed : 0, runs: 0, out, end: null, dist: 0, backlift: m ? m.backlift : 0 });
-  call(big, sub); if (out) { snd.stumps(); ground?.bowled(true); } link.tell({ type: 'result', big, sub, speed: m ? m.speed : 0, out }); go2('over', 2300);
+  const d = st.d, m = st.miss, out = d.hitsStumps, big = out ? 'Bowled!' : m ? 'Missed' : 'Left alone', sub = m ? `Swung ${Math.abs(Math.round(m.err))} ms ${m.err < 0 ? 'early' : 'late'}` : 'No swing';
+  record({ err: m ? m.err : null, contact: false, shot: m ? 'Miss' : 'No shot', grade: m ? m.grade : '', speed: m ? m.speed : 0, runs: 0, out, how: out ? 'Bowled' : '', fielder: '', end: null, dist: 0, backlift: m ? m.backlift : 0 });
+  call(big, sub); link.tell({ type: 'result', big, sub, speed: m ? m.speed : 0, out }); st = { ...st, s: 'over', live: true, t: now(), ms: 2300, out };
 }
-const go2 = (s, ms) => { st = { ...st, s, t: now(), ms }; };
-function record(b) { balls.push({ n: balls.length + 1, pace: st.d.kmh, length: st.d.length, ...b }); dirty = true; }
+function record(b) { balls.push({ n: balls.length + 1, type: st.d.name, pace: st.d.kmh, ...b }); dirty = true; }
 let callT; function call(a, b = '', ms) { clearTimeout(callT); $('callBig').textContent = a; $('callSub').textContent = b; if (ms) callT = setTimeout(() => { $('callBig').textContent = $('callSub').textContent = ''; }, ms); }
 
+let cx = { mode: 'stand' }; // what the fielding side should be doing
 function step(t) {
-  if (st.s === 'wait') { if (t - st.t > 900 && frame && t - lastMotion < 250 && frame.lift < 75 && tracker.still(400)) { go('lamps', { n: 0 }); call('', ''); } }
-  else if (st.s === 'lamps') { const n = Math.min(3, 1 + Math.floor((t - st.t) / 550)); if (n !== st.n) { st.n = n; ground?.setLamps(n); snd.lamp(n); } if (t - st.t > 1100 + 120) { const d = makeDelivery(PACES[opt.pace]); st = { s: 'live', t, rel: t, d }; marks.push({ t: t + d.arrive * 1000 - opt.adj, label: 'Ball' }); snd.release(); link.tell({ type: 'ball' }); } }
-  else if (st.s === 'live') {
-    const u = (t - st.rel) / 1000, d = st.d; ground?.setBall(u < d.tStumps + (d.hitsStumps ? 0 : .25) ? d.pos(u) : d.hitsStumps ? d.pos(d.tStumps) : null);
+  const d = st.d, hold = team?.handPos(); cx = { mode: 'stand', d };
+  if (st.s === 'show') {
+    const u = (t - st.t) / 1000, k = Math.min(1, u / (d.tKeeper * 1.45)); if (ground) { ground.showPath(d, Math.max(.02, k)); ground.setGhost(d.pos(d.tKeeper * k)); }
+    if (u > d.tKeeper * 1.45 + 1.1) { ground?.setGhost(null); ground?.shot('behind'); st = { s: 'guard', t, d }; call('', ''); }
+  } else if (st.s === 'guard') {
+    const wait = teamState === 'loading'; if (t - st.t > 1600) call(wait ? 'Players walking out' : 'Get ready', wait ? 'The first ball takes a moment to load.' : 'Hold the bat still, toe down, and the bowler comes in.');
+    if (!wait && t - st.t > 500 && frame && t - lastMotion < 250 && frame.lift < 75 && tracker.still(400)) { st = { s: 'run', t, d, dur: (team ? team.dur(d) : 2.4) * 1000, foot: 0 }; call('', ''); link.tell({ type: 'run' }); }
+  } else if (st.s === 'run') {
+    const u = t - st.t, n = Math.floor(u / 285); cx = { mode: 'run', d, tb: u / 1000 }; if (n > st.foot && u < st.dur - 400) { st.foot = n; snd.step(.05 + .12 * u / st.dur); }
+    if (ground && opt.path === 'on') ground.path.m.material.opacity = .5 * Math.min(1, Math.max(0, (st.dur - u) / 700));
+    if (u >= st.dur) { ground?.showPath(null); const rel = st.t + st.dur; st = { s: 'live', t, rel, d }; marks.push({ t: rel + d.arrive * 1000 - opt.adj, label: 'Ball' }); snd.release(); link.tell({ type: 'ball' }); }
+  }
+  if (st.s === 'live' || (st.s === 'over' && st.live)) {
+    const u = (t - st.rel) / 1000; cx = { mode: 'live', d, since: u, ball: d.pos(Math.min(u, d.end)), cheer: st.out }; ground?.setBall(!d.hitsStumps && u > d.tKeeper && hold ? hold : cx.ball);
     if (ground && u > d.bounce && !st.b) { st.b = 1; const p = d.pos(d.bounce); ground.setMark(p[0], p[2]); }
-    if (u * 1000 > Math.max(d.tStumps * 1000, d.arrive * 1000 + WINDOW.edge - Math.min(0, opt.adj)) + 130) finishMiss();
-  } else if (st.s === 'hit') {
-    const i = Math.min(st.f.path.length - 1, Math.floor((t - st.t0) / 1000 / st.f.dt)); if (ground) { ground.setBall(st.f.path[i]); ground.setBallTrail(st.f.path, i); }
-    if (i === st.f.path.length - 1 || t - st.t > 6500) { const r = st.runs, big = r === 6 ? 'Six!' : r === 4 ? 'Four!' : r ? `${r} run${r > 1 ? 's' : ''}` : 'No run'; call(big, `${st.hit.name}, ${Math.round(st.f.dist)} m`); if (r >= 4) snd.cheer(); link.tell({ type: 'result', big, sub: `${st.hit.name}. ${st.when}.`, speed: st.speed }); go2('over', 1900); }
-  } else if (st.s === 'over' && t - st.t > st.ms) { call('', ''); go(on ? 'wait' : 'free'); }
+    if (u > d.end && !st.taken) { st.taken = true; if (d.hitsStumps) { snd.stumps(); snd.cheer(); ground?.bowled(true); } else snd.thud(); }
+    if (st.s === 'live' && u * 1000 > Math.max(d.end * 1000, d.arrive * 1000 + WINDOW.edge - Math.min(0, opt.adj)) + 130) finishMiss();
+  } else if (st.s === 'field') {
+    const r = st.res, u = (t - st.t0) / 1000, i = Math.min(r.path.length - 1, Math.floor(u / DT)), done = i === r.path.length - 1, e = r.events[st.seen]; let ball = r.path[i];
+    if (done && r.throwAt && u > r.throwAt) { const a = st.from ||= hold || ball, T = r.back - r.throwAt, k = Math.min(1, (u - r.throwAt) / T); ball = k < 1 ? a.map((v, j) => v + (r.to[j] - v) * k + (j === 1 ? 4.9 * T * T * k * (1 - k) : 0)) : hold || r.to; }
+    else if (done && !r.rope && hold) ball = hold;
+    if (e && u > e.t) { st.seen++; if (e.kind === 'drop') { snd.gasp(); call('Dropped!', by(e.name).replace(/^./, c => c.toUpperCase()), 1300); } else if (e.kind === 'misfield') call('Misfield', '', 900); else if (e.kind === 'stop') snd.thud(); }
+    cx = { mode: 'field', u, d, res: r, ball, cheer: r.out && u > r.events.at(-1).t + .5 }; if (ground) { ground.setBall(ball); ground.setBallTrail(r.path, i); }
+    if (!st.said && u > st.told) tellResult(); if (st.said && u > r.end && u > st.told + 1.1) { call('', ''); on ? next() : free(); }
+  }
+  if (st.s === 'over' && t - st.t > st.ms) { call('', ''); on ? next() : free(); }
+  if ((st.s === 'guard' || st.s === 'run' || st.s === 'show') && ground) ground.setBall(hold);
 }
 
 /* ---------- drawing ---------- */
 const set = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 let last = now(), slow = 0;
 function loop() {
-  requestAnimationFrame(loop); const t = now(), dt = Math.min(.1, (t - last) / 1000); last = t; step(t);
+  requestAnimationFrame(loop); const t = now(), dt = Math.min(.1, (t - last) / 1000); last = t; step(t); if (team) { team.slow = ground.low >= 2; team.update(dt, cx, ground.camPos); }
   if (frame && ground) { ground.pose(frame.blade, frame.face); ground.setSwing(hist.filter(h => h.t > frame.t - 380).map(h => h.blade)); }
   ground?.render(dt);
   if (t - slow > 66) { slow = t; tiles(t); while (marks[0]?.t < t - 9000) marks.shift(); speedT.draw(hist, t, marks); forceT.draw(force, t, []); if (dirty) { dirty = false; summary(); } }
@@ -130,11 +163,11 @@ function tiles(t) {
 }
 function summary() {
   set('runs', String(balls.reduce((a, b) => a + b.runs, 0))); set('outs', String(balls.filter(b => b.out).length)); set('balls', String(balls.length));
-  timing($('cTime'), balls); shotMap($('cMap'), balls, BOUNDARY, PITCH_MID);
+  timing($('cTime'), balls); shotMap($('cMap'), balls, BOUNDARY, PITCH_MID, opt.spots.map(s => [s[0] * opt.hand, s[1]]));
   const e = balls.filter(b => b.err !== null).slice(-8).map(b => b.err).sort((a, b) => a - b), med = e.length ? e[e.length >> 1] : 0, sug = Math.max(-150, Math.min(150, Math.round((opt.adj - med) / 5) * 5));
   $('auto').hidden = e.length < 5 || Math.abs(med) < 25 || sug === opt.adj; $('auto').textContent = `Set to ${sug} ms, from your last ${e.length} swings`; $('auto').dataset.v = sug;
-  const B = tab === 'B', cols = B ? ['Ball', 'Shot', 'Timing', 'Speed', 'Result'] : ['Swing', 'Speed', 'Backlift', 'Towards', 'Used for'];
-  const rows = B ? balls.slice().reverse().map(b => [b.n, b.shot, b.err === null ? '–' : `${Math.abs(Math.round(b.err))} ms ${b.err < 0 ? 'early' : 'late'}`, b.speed ? b.speed + ' km/h' : '–', b.out ? 'Bowled' : b.contact ? b.runs + (b.runs === 1 ? ' run' : ' runs') : '–']) : swings.slice(-200).reverse().map(s => [s.n, s.speed + ' km/h', s.backlift + '°', s.dir, s.use]);
+  const B = tab === 'B', cols = B ? ['Ball', 'Type', 'Shot', 'Timing', 'Result'] : ['Swing', 'Speed', 'Backlift', 'Towards', 'Used for'];
+  const rows = B ? balls.slice().reverse().map(b => [b.n, b.type, b.shot, b.err === null ? '–' : `${Math.abs(Math.round(b.err))} ms ${b.err < 0 ? 'early' : 'late'}`, b.out ? b.how : b.contact ? b.runs + (b.runs === 1 ? ' run' : ' runs') : '–']) : swings.slice(-200).reverse().map(s => [s.n, s.speed + ' km/h', s.backlift + '°', s.dir, s.use]);
   const row = (tag, a) => { const r = document.createElement('tr'); a.forEach(v => { const c = document.createElement(tag); c.textContent = v; r.append(c); }); return r; };
   const tb = document.querySelector('#log table'); tb.hidden = !rows.length; tb.tHead.replaceChildren(row('th', cols)); tb.tBodies[0].replaceChildren(...rows.map(r => row('td', r)));
   $('empty').textContent = rows.length ? '' : B ? 'Balls you face will be listed here.' : 'Every swing is listed here, with or without a ball.';
@@ -144,18 +177,25 @@ addEventListener('resize', () => { dirty = true; });
 
 /* ---------- controls ---------- */
 function press(attr, val) { document.querySelectorAll(`[data-${attr}]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val)))); }
-for (const a of ['pace', 'hand', 'view']) { press(a, opt[a]); document.querySelectorAll(`[data-${a}]`).forEach(b => { b.onclick = () => { opt[a] = a === 'hand' ? Number(b.dataset[a]) : b.dataset[a]; keep.set(a, opt[a]); press(a, opt[a]); apply(); }; }); }
-const apply = () => { if (ground) { ground.hand = opt.hand; ground.view = opt.view; } };
+for (const a of ['hand', 'view', 'path']) { press(a, opt[a]); document.querySelectorAll(`[data-${a}]`).forEach(b => { b.onclick = () => { opt[a] = a === 'hand' ? Number(b.dataset[a]) : b.dataset[a]; keep.set(a, opt[a]); press(a, opt[a]); apply(); }; }); }
+$('ball').append(...Object.entries(BALLS).map(([k, v]) => new Option(v.name, k)));
+for (const a of ['ball', 'speed']) { $(a).value = opt[a]; $(a).onchange = () => { opt[a] = $(a).value; keep.set(a, opt[a]); $(a).blur(); }; }
+const map = new FieldMap($('map'), $('mapNote'), (spots, done) => { opt.spots = spots; if (done) keep.set('field', JSON.stringify(spots)); press('field', map.which()); if (st.s === 'free') layout(); dirty = true; });
+document.querySelectorAll('[data-field]').forEach(b => { b.onclick = () => { map.set(preset(b.dataset.field), opt.hand); map.onChange(map.spots, true); }; });
+function panel(id) { for (const [b, p] of [['fieldBtn', 'fieldBox'], ['optBtn', 'optBox']]) { const show = p === id; $(p).hidden = !show; $(b).setAttribute('aria-expanded', String(show)); } if (id === 'fieldBox') { if (on) setOn(false); map.set(opt.spots, opt.hand); press('field', map.which()); } if (st.s === 'free') ground?.shot(id === 'fieldBox' ? 'field' : 'behind'); }
+$('fieldBtn').onclick = () => panel($('fieldBox').hidden ? 'fieldBox' : null); $('optBtn').onclick = () => panel($('optBox').hidden ? 'optBox' : null); $('fieldDone').onclick = () => panel(null); $('cv').addEventListener('pointerdown', () => panel(null));
+addEventListener('keydown', e => { if (e.key === 'Escape') panel(null); });
+const apply = () => { if (ground) { ground.hand = opt.hand; ground.view = opt.view; } if (st.s === 'free') layout(); dirty = true; };
 $('bowl').onclick = () => { snd.unlock(); setOn(!on); };
 addEventListener('pointerdown', () => snd.unlock(), { once: true });
-addEventListener('keydown', e => { if (e.code === 'Space' && !/BUTTON|INPUT/.test(document.activeElement.tagName) && !$('bowl').disabled) { e.preventDefault(); snd.unlock(); setOn(!on); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && !/BUTTON|INPUT|SELECT|g/.test(document.activeElement.tagName) && !$('bowl').disabled) { e.preventDefault(); snd.unlock(); setOn(!on); } });
 const setAdj = v => { opt.adj = v; keep.set('adj', v); $('adj').value = v; $('adjOut').textContent = (v > 0 ? '+' : '') + v + ' ms'; dirty = true; };
 $('adj').oninput = e => setAdj(Number(e.target.value)); $('auto').onclick = () => setAdj(Number($('auto').dataset.v)); setAdj(opt.adj);
 const pick = x => { tab = x; $('tabB').setAttribute('aria-selected', String(x === 'B')); $('tabM').setAttribute('aria-selected', String(x === 'M')); dirty = true; };
 $('tabB').onclick = () => pick('B'); $('tabM').onclick = () => pick('M');
 function save(name, rows) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 const n1 = v => Number.isFinite(v) ? +v.toFixed(4) : '';
-$('csvLog').onclick = () => { const h = ['type', 'number', 'pace_kmh', 'length', 'shot', 'contact', 'timing_ms', 'bat_speed_kmh', 'backlift_deg', 'runs', 'distance_m', 'bowled', 'time_s', 'rotation_deg_s', 'direction', 'used_for']; save('cricket-swing-log.csv', [h, ...balls.map(b => ['ball', b.n, b.pace, b.length, b.shot, b.grade, b.err === null ? '' : Math.round(b.err), b.speed, b.backlift, b.runs, b.dist, b.out, '', '', '', '']), ...swings.map(s => ['swing', s.n, '', '', '', '', '', s.speed, s.backlift, '', '', '', ((s.t - t0) / 1000).toFixed(2), s.gyro, s.dir, s.use])]); };
+$('csvLog').onclick = () => { const h = ['type', 'number', 'pace_kmh', 'ball_type', 'shot', 'contact', 'timing_ms', 'bat_speed_kmh', 'backlift_deg', 'runs', 'distance_m', 'out', 'fielder', 'time_s', 'rotation_deg_s', 'direction', 'used_for']; save('cricket-swing-log.csv', [h, ...balls.map(b => ['ball', b.n, b.pace, b.type, b.shot, b.grade, b.err === null ? '' : Math.round(b.err), b.speed, b.backlift, b.runs, b.dist, b.how, b.fielder, '', '', '', '']), ...swings.map(s => ['swing', s.n, '', '', '', '', '', s.speed, s.backlift, '', '', '', '', ((s.t - t0) / 1000).toFixed(2), s.gyro, s.dir, s.use])]); };
 $('csvRaw').onclick = () => save('cricket-swing-raw-motion.csv', [['time_ms', 'qx', 'qy', 'qz', 'qw', 'rotation_deg_s', 'acceleration_ms2', 'force_g', 'toe_right', 'toe_up', 'toe_back', 'bat_speed_kmh', 'bat_lift_deg'], ...raw.map(r => r.map(n1))]);
 $('clear').onclick = () => { if (!confirm('Clear all balls, swings and motion from this session?')) return; balls = []; swings = []; raw = []; best = 0; t0 = now(); dirty = true; };
 apply(); pair(); loop();

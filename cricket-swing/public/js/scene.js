@@ -1,14 +1,33 @@
 // 3D ground, bat and ball. Uses global THREE (r149).
-import { BOUNDARY, PITCH_MID, RELEASE_Z } from './play.js';
+import { BOUNDARY, PITCH_MID } from './play.js';
 const T = window.THREE;
 const mat = (c, r = 0.8, x = {}) => new T.MeshStandardMaterial({ color: c, roughness: r, ...x });
 const V = (x, y, z) => new T.Vector3(x, y, z);
 
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8; return t; }
 
+class Ribbon { // a line with real width that always faces the camera
+  constructor(scene, n, opacity) {
+    this.n = n; this.pts = []; const g = this.g = new T.BufferGeometry(), idx = []; g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 6), 3));
+    for (let i = 0; i < n - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx); g.setDrawRange(0, 0);
+    this.m = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity, side: T.DoubleSide, depthWrite: false, toneMapped: false, fog: false })); this.m.frustumCulled = false; scene.add(this.m);
+  }
+  set(pts, col, w = .0042) { this.pts = pts || []; this.col = col; this.w = w; if (!pts) this.g.setDrawRange(0, 0); }
+  face(cam) {
+    const P = this.pts, n = Math.min(P.length, this.n); if (n < 2) { this.g.setDrawRange(0, 0); return; } const a = this.g.attributes.position.array, c = this.g.attributes.color.array;
+    for (let i = 0; i < n; i++) {
+      const p = P[i], q = P[Math.max(0, i - 1)], r = P[Math.min(n - 1, i + 1)], tx = r[0] - q[0], ty = r[1] - q[1], tz = r[2] - q[2], ex = cam.x - p[0], ey = cam.y - p[1], ez = cam.z - p[2];
+      let sx = ty * ez - tz * ey, sy = tz * ex - tx * ez, sz = tx * ey - ty * ex; const l = Math.hypot(sx, sy, sz) || 1, w = Math.max(.018, Math.hypot(ex, ey, ez) * this.w) / l; sx *= w; sy *= w; sz *= w;
+      a.set([p[0] + sx, Math.max(.02, p[1] + sy), p[2] + sz, p[0] - sx, Math.max(.02, p[1] - sy), p[2] - sz], i * 6); const k = this.col(i); c.set([...k, ...k], i * 6);
+    }
+    this.g.attributes.position.needsUpdate = this.g.attributes.color.needsUpdate = true; this.g.setDrawRange(0, (n - 1) * 6);
+  }
+}
+const rgb = h => { const c = new T.Color(h); return [c.r, c.g, c.b]; }, ICE = rgb(0x5ce1ff), VOLT = rgb(0xd4ff3a);
+
 export class Ground {
   constructor(canvas) {
-    this.canvas = canvas; this.hand = -1; this.view = 'behind'; this.follow = null; this.face = 1;
+    this.canvas = canvas; this.hand = -1; this.view = 'behind'; this.mode = 'behind'; this.face = 1;
     const r = this.r = new T.WebGLRenderer({ canvas, antialias: true });
     r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
@@ -55,11 +74,6 @@ export class Ground {
     const line = (x, z, w, d) => { const o = this.add(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ color: 0xf5f5f0 }), x, .02, z, s, false); o.rotation.x = -Math.PI / 2; };
     for (const [st, cr] of [[0, -1.22], [-20.12, -18.9]]) { line(0, st, 2.64, .05); line(0, cr, 3.05, .05); for (const x of [-1.32, 1.32]) line(x, (st + cr) / 2, .05, 1.3); }
     this.wickets = [0, -20.12].map(z => { const g = new T.Group(); g.position.z = z; s.add(g); const w = mat(0xe8d3a0, .5); g.stumps = [-.095, 0, .095].map(x => { const p = new T.Group(); p.position.x = x; g.add(p); this.add(new T.CylinderGeometry(.018, .018, .71, 12), w, 0, .355, 0, p); return p; }); g.bails = [-.05, .05].map(x => { const b = this.add(new T.CylinderGeometry(.011, .011, .1, 8), w, x, .72, 0, g); b.rotation.z = Math.PI / 2; return b; }); return g; });
-    // ball machine with start lights
-    const m = new T.Group(); m.position.set(-.35, 0, RELEASE_Z - .55); s.add(m); const steel = mat(0x35414c, .45, { metalness: .5 });
-    for (const a of [0, 2.1, 4.2]) { const leg = this.add(new T.CylinderGeometry(.03, .03, 1.75, 8), steel, Math.sin(a) * .3, .83, Math.cos(a) * .3, m); leg.rotation.set(-Math.cos(a) * .34, 0, Math.sin(a) * .34); }
-    this.add(new T.BoxGeometry(.62, .55, .6), mat(0xd4ff3a, .5), 0, 1.95, 0, m); const tube = this.add(new T.CylinderGeometry(.1, .1, .42, 20), steel, 0, 2.08, .42, m); tube.rotation.x = Math.PI / 2;
-    this.lamps = [0, 1, 2].map(i => this.add(new T.SphereGeometry(.13, 20, 16), new T.MeshBasicMaterial({ color: 0x20262c }), -.4 + i * .4, 2.55, .1, m, false));
     // bat and gloves: hands at the origin, toe along -y, face along +z
     const bat = this.bat = new T.Group(); s.add(bat); const willow = mat(0xe9cf98, .55);
     const sh = new T.Shape(); sh.moveTo(-.03, 0); sh.quadraticCurveTo(-.054, -.02, -.054, -.08); sh.lineTo(-.054, -.52); sh.quadraticCurveTo(-.05, -.57, 0, -.572); sh.quadraticCurveTo(.05, -.57, .054, -.52); sh.lineTo(.054, -.08); sh.quadraticCurveTo(.054, -.02, .03, 0);
@@ -70,9 +84,10 @@ export class Ground {
     const pad = mat(0xf0f2ee, .7), palm = mat(0x9db3bd, .8);
     for (const y of [.055, -.075]) { this.add(new T.CapsuleGeometry(.036, .05, 6, 14), palm, 0, y, 0, bat); for (let i = 0; i < 4; i++) { const f = this.add(new T.CapsuleGeometry(.0145, .055, 4, 10), pad, 0, y + .042 - i * .028, .037, bat); f.rotation.z = Math.PI / 2; } const cuff = this.add(new T.CylinderGeometry(.045, .052, .1, 16), pad, .055, y + .02, -.06, bat); cuff.rotation.set(1.1, 0, -.7); }
     bat.visible = false;
-    this.ball = this.add(new T.SphereGeometry(.052, 24, 18), mat(0xffffff, .35, { emissive: 0x777777 }), 0, -5, 0);
+    this.ball = this.add(new T.SphereGeometry(.052, 24, 18), mat(0xffffff, .35, { emissive: 0x888888 }), 0, -5, 0);
     const strip = (n, c, o) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 6), 3)); const idx = []; for (let i = 0; i < n - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx); g.setDrawRange(0, 0); const o2 = new T.Mesh(g, new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, side: T.DoubleSide, depthWrite: false })); o2.frustumCulled = false; s.add(o2); return o2; };
-    this.swingTrail = strip(60, 0xd4ff3a, .3); this.ballTrail = strip(900, 0x5ce1ff, .75);
+    this.swingTrail = strip(60, 0xd4ff3a, .3); this.ballTrail = new Ribbon(s, 240, .8); this.path = new Ribbon(s, 90, .85);
+    this.ghost = this.add(new T.SphereGeometry(.05, 20, 14), new T.MeshBasicMaterial({ color: 0xffffff }), 0, -5, 0, s, false);
     this.mark = this.add(new T.RingGeometry(.07, .1, 32), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .8 }), 0, -5, 0, s, false); this.mark.rotation.x = -Math.PI / 2;
   }
   setHand(h) { this.hand = h; }
@@ -82,34 +97,39 @@ export class Ground {
   }
   pose(blade, face) {
     const y = V(-blade[0], -blade[1], -blade[2]).normalize(), z = V(...face).multiplyScalar(this.face); z.addScaledVector(y, -z.dot(y)).normalize();
-    this.bat.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(y, z), y, z)); this.bat.position.copy(this.hands(blade)); this.bat.visible = true;
+    this.bat.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(y, z), y, z)); this.bat.position.copy(this.hands(blade)); this.batOn = true;
   }
   setSwing(list) { // ribbon of recent bat positions, from mid-blade to toe
     const p = this.swingTrail.geometry.attributes.position, n = Math.min(60, list.length);
     for (let i = 0; i < n; i++) { const b = list[list.length - n + i], h = this.hands(b), d = V(...b); const a = h.clone().addScaledVector(d, .45), t = h.addScaledVector(d, .74); p.setXYZ(i * 2, a.x, a.y, a.z); p.setXYZ(i * 2 + 1, t.x, t.y, t.z); }
     p.needsUpdate = true; this.swingTrail.geometry.setDrawRange(0, Math.max(0, (n - 1) * 6));
   }
-  setBallTrail(path, upto) {
-    const p = this.ballTrail.geometry.attributes.position; if (!path) { this.ballTrail.geometry.setDrawRange(0, 0); return; }
-    const step = Math.max(1, Math.ceil(upto / 890)); let n = 0;
-    for (let i = 0; i <= upto && n < 899; i += step) { const a = path[i], w = .04 + Math.hypot(a[0], a[2]) * .0035; p.setXYZ(n * 2, a[0], a[1] + w, a[2]); p.setXYZ(n * 2 + 1, a[0], Math.max(.03, a[1] - w), a[2]); n++; }
-    p.needsUpdate = true; this.ballTrail.geometry.setDrawRange(0, Math.max(0, (n - 1) * 6));
+  setBallTrail(path, upto) { if (!path) { this.ballTrail.set(null); return; } const k = Math.max(1, Math.ceil(upto / 230)), p = []; for (let i = 0; i <= upto; i += k) p.push(path[i]); if (upto % k) p.push(path[upto]); this.ballTrail.set(p, () => ICE, .0026); }
+  showPath(d, upto = 1) { // outline of the coming ball, from the bowler's hand to the keeper's gloves
+    if (!d) { this.path.set(null); this.setMark(); this.ghost.position.y = -5; return; }
+    const p = [], n = 80; let hit = 0; for (let i = 0; i <= n; i++) { const t = d.tKeeper * upto * i / n; if (t <= d.bounce) hit = i; p.push(d.pos(t)); } this.path.set(p, i => i <= hit ? ICE : VOLT); this.path.m.material.opacity = .85; upto === 1 && this.setMark(...[0, 2].map(k => d.pos(d.bounce)[k]));
   }
-  setBall(p) { p ? this.ball.position.set(...p) : this.ball.position.set(0, -5, 0); this.ball.scale.setScalar(p && this.follow ? 1 + Math.hypot(p[0], p[2]) * .045 : 1); } // grows with distance so it stays visible
+  setGhost(p) { p ? this.ghost.position.set(...p) : this.ghost.position.set(0, -5, 0); }
+  setBall(p) { p ? this.ball.position.set(...p) : this.ball.position.set(0, -5, 0); this.ball.scale.setScalar(p ? 1 + this.camPos.distanceTo(this.ball.position) * (this.mode === 'follow' ? .06 : .012) : 1); } // grows with distance so it stays visible
   setMark(x, z) { this.mark.position.set(x ?? 0, x === undefined ? -5 : .025, z ?? 0); }
-  setLamps(n) { const c = [0xff5a4a, 0xffc23d, 0x8dff5a]; this.lamps.forEach((l, i) => l.material.color.setHex(i < n ? c[i] : 0x20262c)); }
+  // behind | path (elevated, whole delivery) | follow (the ball in the field) | field (setting the field)
+  shot(mode, o = {}) { const cut = mode !== this.mode && (mode !== 'follow' || o.behind); this.mode = mode; this.so = o; this.age2 = 0; if (cut) { const [p, l] = this.aim(); this.camPos.copy(p); this.look.copy(l); } }
+  aim() {
+    const h = this.hand, b = this.ball.position, o = this.so || {};
+    if (this.mode === 'path') return [V(7.2 * h, 4.6, o.z + 5.5), V(-1.2 * h, .2, -5.5)];
+    if (this.mode === 'field') { const x = this.cam.aspect > 1.1 ? 34 : 0; return [V(x, 82, 36), V(x, 0, -14)]; };
+    if (this.mode === 'follow') { const dx = b.x, dz = b.z + 1.4, d = Math.hypot(dx, dz) || 1, k = Math.min(11, d + 4.5), up = 2 + Math.min(4, d * .12); return o.behind ? [V(b.x * .4 + 1.5 * h, 2.3, Math.min(-6, b.z - 14)), V(b.x, Math.max(.5, b.y * .8), b.z)] : [V(b.x - dx / d * k + dz / d * 2.2, up + b.y * .25, b.z - dz / d * k - dx / d * 2.2), V(b.x, Math.max(.7, b.y * .85), b.z)]; }
+    if (this.view === 'side') return [V(4.1 * h, 1.45, -1.9), V(0, .95, -1.6)];
+    if (this.fall) return [V(1.1 * h, 1.7, 3.1), V(0, .5, -2.5)];
+    return [V(.2 * h, 1.7, 1.6), V(.02 * h, -.05, -7)];
+  }
   bowled(on) { this.fall = on ? performance.now() : 0; if (!on) { const w = this.wickets[0]; w.stumps.forEach(s => s.rotation.set(0, 0, 0)); w.bails.forEach((b, i) => { b.position.set(i ? .05 : -.05, .72, 0); b.rotation.set(0, 0, Math.PI / 2); }); } }
   render(dt) {
     // slow graphics: drop resolution, then shadows, so the timing stays playable
     this.avg = (this.avg ?? .016) * .97 + dt * .03; this.age = (this.age || 0) + dt;
     if (this.age > 3 && this.avg > .026 && (this.low || 0) < 3) { this.low = (this.low || 0) + 1; this.age = 0; if (this.low === 3) { this.r.shadowMap.autoUpdate = false; } this.resize(); }
     if (this.fall) { const t = Math.min(1.1, (performance.now() - this.fall) / 1000), w = this.wickets[0]; w.stumps.forEach((s, i) => { s.rotation.x = Math.min(1.35, t * [2.2, 4, 1.6][i]); s.rotation.z = [.3, 0, -.25][i] * Math.min(1, t * 3); }); w.bails.forEach((b, i) => { b.position.set((i ? 1 : -1) * (.05 + t * .7), Math.max(.012, .72 + 2.4 * t - 4.9 * t * t), t * 1.6); b.rotation.x = t * 14; }); }
-    const h = this.hand; let pos, look;
-    if (this.follow) { const b = this.ball.position, d = Math.hypot(b.x, b.z); pos = V(.3 * h - b.x * .1, 2.4 + Math.min(9, d * .13), 4.6 - b.z * .02); look = V(b.x, Math.max(.4, b.y * .8), b.z); if (b.z > 0) { pos = V(-b.x * .15, 7, -9); } }
-    else if (this.view === 'side') { pos = V(4.1 * h, 1.45, -1.9); look = V(0, .95, -1.6); }
-    else if (this.fall) { pos = V(1.1 * h, 1.7, 3.1); look = V(0, .5, -2.5); }
-    else { pos = V(.2 * h, 1.7, 1.6); look = V(.02 * h, -.25, -7); }
-    const k = 1 - Math.exp(-dt * (this.follow ? 3 : 5)); this.camPos.lerp(pos, k); this.look.lerp(look, k);
-    this.cam.position.copy(this.camPos); this.cam.lookAt(this.look); this.r.render(this.s, this.cam);
+    this.age2 = (this.age2 || 0) + dt; const [pos, look] = this.aim(), f = this.mode === 'follow'; this.camPos.lerp(pos, 1 - Math.exp(-dt * (f ? Math.min(3.2, .6 + this.age2 * 3) : 5))); this.look.lerp(look, 1 - Math.exp(-dt * (f ? 9 : 5)));
+    this.cam.position.copy(this.camPos); this.cam.lookAt(this.look); this.bat.visible = this.batOn && (!this.mode || this.mode === 'behind'); this.swingTrail.visible = this.bat.visible; this.ballTrail.face(this.camPos); this.path.face(this.camPos); this.r.render(this.s, this.cam);
   }
 }

@@ -8,7 +8,7 @@ export class Trace { // last few seconds of one measurement
   draw(data, now, marks) {
     const [g, w, h] = fit(this.cv); if (!w) return; const L = 34, B = h - 18, Tp = 8, X = t => w - 4 - (now - t) / this.span * (w - L - 4);
     let max = this.min; for (const p of data) if (p.t > now - this.span && p.v > max) max = p.v;
-    const step = [1, 2, 5, 10, 20, 25, 50, 100].find(s => max / s <= 4) || 200, goal = Math.ceil(max / step) * step; this.top += (goal - this.top) * (goal > this.top ? .5 : .06); const Y = v => B - v / this.top * (B - Tp);
+    const step = [1, 2, 5, 10, 20, 25, 50, 100].find(s => Math.max(max, this.top) / s <= 4.5) || 200, goal = Math.ceil(max / step) * step; this.top += (goal - this.top) * (goal > this.top ? .5 : .06); const Y = v => B - v / this.top * (B - Tp);
     g.lineWidth = 1; g.textBaseline = 'middle'; g.textAlign = 'right';
     for (let v = 0; v <= this.top + .01; v += step) { g.strokeStyle = C.line; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - 4, Y(v)); g.stroke(); g.fillStyle = C.mute; if (Y(v) > Tp - 3) g.fillText(v, L - 6, Y(v)); }
     g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillText(this.span / 1000 + ' s ago', L, h - 3); g.textAlign = 'right'; g.fillText('now', w - 4, h - 3);
@@ -24,8 +24,8 @@ export function timing(cv, balls) { // each ball's error around perfect, newest 
   g.strokeStyle = C.mute; g.lineWidth = 1; g.beginPath(); g.moveTo(w / 2, top); g.lineTo(w / 2, h); g.stroke();
   rows.forEach((b, i) => { const y = top + 11 + i * (h - top - 16) / 9.5, x = X(b.err), last = i === rows.length - 1; g.beginPath(); g.arc(x, y, last ? 6 : 4.5, 0, 7); g.lineWidth = 2; if (b.contact) { g.fillStyle = last ? C.volt : C.ice; g.fill(); } else { g.strokeStyle = last ? C.volt : C.mute; g.stroke(); } if (last) { g.fillStyle = C.ink; const r = b.err < 100; g.textAlign = r ? 'left' : 'right'; g.fillText(`${Math.abs(Math.round(b.err))} ms`, x + (r ? 11 : -11), y + 4); } });
 }
-export function shotMap(cv, balls, bound, mid) { // seen from above, bowler at the top
+export function shotMap(cv, balls, bound, mid, men = []) { // seen from above, bowler at the top
   const [g, w, h] = fit(cv); if (!w) return; const R = Math.min(w, h) / 2 - 8, k = R / bound, X = x => w / 2 + x * k, Y = z => h / 2 + (z - mid) * k;
   g.strokeStyle = C.mute; g.lineWidth = 1.5; g.beginPath(); g.arc(w / 2, h / 2, R, 0, 7); g.stroke(); g.strokeStyle = C.line; g.beginPath(); g.arc(w / 2, h / 2, 27.4 * k, 0, 7); g.stroke(); g.fillStyle = C.line; g.fillRect(X(-2), Y(-20), 4 * k, 20 * k);
-  const hits = balls.filter(b => b.end); hits.forEach((b, i) => { const last = i === hits.length - 1; g.strokeStyle = last ? C.volt : C.ice; g.globalAlpha = last ? 1 : .55; g.lineWidth = last ? 3 : 2; g.beginPath(); g.moveTo(X(0), Y(-1.4)); g.lineTo(X(b.end[0]), Y(b.end[2])); g.stroke(); g.globalAlpha = 1; if (last || b.runs >= 4) { g.fillStyle = C.ink; g.textAlign = 'center'; g.textBaseline = 'middle'; const q = b.runs >= 4 ? .88 : 1; g.fillText(b.runs, X(b.end[0] * q) + 8, Y(b.end[2] * q + mid * (1 - q)) + 8); g.textBaseline = 'alphabetic'; } });
+  g.fillStyle = C.ember; for (const m of men) { g.beginPath(); g.arc(X(m[0]), Y(m[1]), 2.5, 0, 7); g.fill(); } const hits = balls.filter(b => b.end); hits.forEach((b, i) => { const last = i === hits.length - 1; g.strokeStyle = last ? C.volt : C.ice; g.globalAlpha = last ? 1 : .55; g.lineWidth = last ? 3 : 2; g.beginPath(); g.moveTo(X(0), Y(-1.4)); g.lineTo(X(b.end[0]), Y(b.end[2])); g.stroke(); g.globalAlpha = 1; if (last || b.runs >= 4 || b.out) { g.fillStyle = C.ink; g.textAlign = 'center'; g.textBaseline = 'middle'; const q = b.runs >= 4 ? .88 : 1; g.fillText(b.out ? 'W' : b.runs, X(b.end[0] * q) + 8, Y(b.end[2] * q + mid * (1 - q)) + 8); g.textBaseline = 'alphabetic'; } });
 }

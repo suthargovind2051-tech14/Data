@@ -1,16 +1,21 @@
-# Cricket Swing (MVP)
+# Cricket Swing
 
 Bat with your phone, play on your laptop, and see every movement of the bat. A website, nothing to install.
 
 - `public/index.html`: laptop page (3D ground, movement tracker, QR code)
 - `public/bat.html`: phone page (motion sensors)
 - `public/js/motion.js`: phone orientation to bat pose, swing detection, clock sync
-- `public/js/play.js`: deliveries, timing judgement, shots, ball flight
+- `public/js/play.js`: ball types and their path, timing judgement, shots, ball flight
+- `public/js/field.js`: field settings and fielding: running, catches, jumps, dives, slides, drops, throws and runs
+- `public/js/players.js`, `public/js/human.js`: the 3D bowler, keeper and fielders (models in `public/players/`)
+- `public/js/fieldmap.js`: drag-and-drop field setting
 - `public/js/link.js`: direct phone-to-laptop link (WebRTC)
 - `netlify/functions/signal.mts`: introduces the two devices. Connection details are deleted once read; motion data never goes through it.
 
 ## Run and test
 `npm install`, then `npm run dev` for http://localhost:8123. Phones need https, so use the live site for real swings.
-`npm test` runs the logic tests. `node test/e2e.mjs timing`, `flow` and `look` run both pages in Chromium with simulated swings.
+`npm test` runs the logic tests. `node test/e2e.mjs timing`, `timing2`, `flow` and `look` run both pages in Chromium with simulated swings.
 
-Third party: three.js r149 (MIT), qrcode-generator (MIT), Barlow Condensed and Inter (SIL OFL).
+A catch only happens if the fielder can really get there: 0.13 to 0.42 s to react, 5.5 m/s² up to 7 m/s, plus a 0.55 m jump or a 2.1 m dive. Hard chances can be dropped.
+
+Third party: player model and lighting credits are in `public/players/CREDITS.txt`; three.js r149 (MIT), qrcode-generator (MIT), Barlow Condensed and Inter (SIL OFL).

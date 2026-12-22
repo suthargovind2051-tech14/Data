@@ -1,77 +1,88 @@
-// Cricket rules of the MVP: the delivery, timing judgement, shot naming and where the ball goes.
-const G = 9.81, D = Math.PI / 180;
-export const RELEASE_Z = -18.7, CONTACT_Z = -1.4, BOUNDARY = 60, PITCH_MID = -10.06;
-export const PACES = { slow: 62, medium: 80, fast: 105 };       // km/h
-export const WINDOW = { middle: 40, good: 85, edge: 150 };       // ms either side of perfect
+// Cricket rules: ball types and their path, timing judgement, shot naming, and the ball's flight off the bat.
+const G = 9.81, D = Math.PI / 180, R = 0.036;
+export const RELEASE = [0.465, 2.161, -19.103]; // where the bowler's hand lets go, measured from the bowling action
+export const CONTACT_Z = -1.4, BOUNDARY = 60, PITCH_MID = -10.06;
+export const SPEEDS = { easy: 0.55, medium: 0.7, fast: 0.85, real: 1 };   // share of true match speed
+export const WINDOW = { middle: 40, good: 85, edge: 150 };                // ms either side of perfect
 
-export function makeDelivery(kmh, rnd = Math.random) {
-  const v = kmh / 3.6, p0 = [-0.35, 2.1, RELEASE_Z];
-  const zB = -(3.6 + rnd() * 3.6), xEnd = -0.22 + rnd() * 0.5;    // bounce point; line at the stumps
-  const t1 = (zB - p0[2]) / v, vy0 = (0.036 - p0[1] + 0.5 * G * t1 * t1) / t1;
-  const vy1 = -(vy0 - G * t1) * 0.58, v2 = v * 0.88;
-  const T = t1 - zB / v2, vx = (xEnd - p0[0]) / T;
-  const pos = t => t <= t1
-    ? [p0[0] + vx * t, p0[1] + vy0 * t - 0.5 * G * t * t, p0[2] + v * t]
-    : (() => { const u = t - t1; return [p0[0] + vx * t, Math.max(0.036, 0.036 + vy1 * u - 0.5 * G * u * u), zB + v2 * u]; })();
-  const arrive = t1 + (CONTACT_Z - zB) / v2, tStumps = T;
-  const s = pos(tStumps);
-  return { kmh, bounce: t1, arrive, tStumps, pos, zB, length: zB > -4.6 ? 'Full' : zB > -6.2 ? 'Good length' : 'Short of a length',
-    hitsStumps: Math.abs(s[0]) < 0.15 && s[1] < 0.74 };
-}
-
+// kmh: true speed. zB: where it pitches. swing: metres it curves in the air, spin: degrees it turns off the pitch.
+// side: 'in' / 'away' move relative to the batter; a number is a fixed direction (+x is a right-hander's off side).
+export const BALLS = {
+  fast:     { name: 'Fast ball',   kmh: 136, zB: [-7.6, -5.6], note: 'Straight, on a good length' },
+  outswing: { name: 'Outswinger',  kmh: 128, zB: [-6.4, -4.6], swing: [0.45, 0.75], side: 'away', note: 'Curves away from you in the air' },
+  inswing:  { name: 'Inswinger',   kmh: 128, zB: [-6.2, -4.2], swing: [0.45, 0.75], side: 'in', note: 'Curves in towards you in the air' },
+  yorker:   { name: 'Yorker',      kmh: 134, zB: [-1.9, -1.5], line: [-0.06, 0.1], note: 'Lands at your feet' },
+  bouncer:  { name: 'Bouncer',     kmh: 134, zB: [-11.4, -10.2], line: [-0.1, 0.2], bounce: 1.12, note: 'Short, and rises to your chest' },
+  slower:   { name: 'Slower ball', kmh: 102, zB: [-5.6, -4], note: 'Same run-up, much less pace' },
+  cutter:   { name: 'Off-cutter',  kmh: 118, zB: [-6.8, -5.2], spin: [2.5, 4], side: -1, note: 'Moves sideways off the pitch' },
+  offspin:  { name: 'Off spin',    kmh: 86, zB: [-5.4, -3.8], spin: [5, 8], side: -1, slow: true, note: 'Turns after it bounces' },
+  legspin:  { name: 'Leg spin',    kmh: 82, zB: [-5.2, -3.8], spin: [6, 9], side: 1, slow: true, note: 'Turns the other way to off spin' },
+  googly:   { name: 'Googly',      kmh: 82, zB: [-5.2, -3.8], spin: [5, 8], side: -1, slow: true, note: 'Looks like leg spin, turns like off spin' }
+};
+const MIX = ['fast', 'fast', 'outswing', 'outswing', 'inswing', 'inswing', 'yorker', 'bouncer', 'slower', 'cutter', 'offspin', 'offspin', 'legspin', 'legspin', 'googly'];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
-// err: ms, negative = early. hand: +1 right, -1 left. az: degrees, positive = off side, 0 = back past the bowler.
-export function judge(swing, err, ballKmh, hand) {
+export function makeDelivery({ type = 'mix', speed = 0.7, hand = 1, p0, rnd = Math.random } = {}) {
+  const key = BALLS[type] ? type : MIX[Math.floor(rnd() * MIX.length) % MIX.length], b = BALLS[key], mix = r => r[0] + (r[1] - r[0]) * rnd();
+  p0 ||= RELEASE;
+  const kmh = Math.max(b.slow ? 56 : 60, b.kmh * speed * (0.97 + rnd() * 0.06)), v = kmh / 3.6, spin = !!b.slow;
+  const keeperZ = spin ? 1.7 : clamp(3 + (kmh - 60) * 0.15, 4, 13.5);
+  const zB = mix(b.zB), xT = mix(b.line || [-0.12, 0.34]) * hand;             // line at the stumps, mostly around off stump
+  const dir = b.side === 'in' ? -hand : b.side === 'away' ? hand : b.side || 0;
+  const t1 = (zB - p0[2]) / v, v2 = v * (spin ? 0.8 : 0.88), t2 = -zB / v2;
+  const ax = b.swing ? dir * mix(b.swing) * 2 / (t1 * t1) * 0.5 : 0, kick = b.spin ? dir * Math.tan(mix(b.spin) * D) * v2 : 0;
+  const k = v2 / v, vx = (xT - p0[0] - 0.5 * ax * t1 * t1 - ax * t1 * k * t2 - kick * t2) / (t1 + k * t2); // aimed so it ends on that line
+  const vy0 = (R - p0[1] + 0.5 * G * t1 * t1) / t1, down = -(vy0 - G * t1);
+  const segs = [{ t: 0, p: p0, v: [vx, vy0, v], ax }];
+  let t = t1, p = [p0[0] + vx * t1 + 0.5 * ax * t1 * t1, R, zB], up = down * clamp(0.66 - (v - 16) * 0.006, 0.5, 0.66) * (b.bounce || 1), vel = [(vx + ax * t1) * k + kick, up, v2];
+  for (let i = 0; i < 6; i++) { segs.push({ t, p, v: vel, ax: 0 }); const d = 2 * vel[1] / G; p = [p[0] + vel[0] * d, R, p[2] + vel[2] * d]; t += d; vel = [vel[0] * 0.8, vel[1] * 0.5, vel[2] * 0.8]; if (p[2] > keeperZ + 2) break; }
+  const pos = time => { let s = segs[0]; for (const x of segs) if (time >= x.t) s = x; const u = Math.max(0, time - s.t); return [s.p[0] + s.v[0] * u + 0.5 * s.ax * u * u, Math.max(R, s.p[1] + s.v[1] * u - 0.5 * G * u * u), s.p[2] + s.v[2] * u]; };
+  const when = z => { for (let i = segs.length - 1; i >= 0; i--) if (z >= segs[i].p[2]) return segs[i].t + (z - segs[i].p[2]) / segs[i].v[2]; return 0; };
+  const tStumps = when(0), s = pos(tStumps), hitsStumps = Math.abs(s[0]) < 0.15 && s[1] < 0.75, tKeeper = when(keeperZ);
+  return { type: key, name: b.name, note: b.note, spin, kmh: Math.round(kmh), bounce: t1, arrive: when(CONTACT_Z), tStumps, tKeeper, keeperZ, end: hitsStumps ? tStumps : tKeeper, pos, zB, hitsStumps };
+}
+
+// err: ms, negative = early. hand: +1 right, -1 left. az: degrees, positive = off side, 0 = back past the bowler, 180 = behind.
+// height: how high the ball is when it reaches the bat.
+export function judge(swing, err, ballKmh, hand, height = 0.7) {
   const e = Math.abs(err);
   if (e > WINDOW.edge) return { contact: false, err, grade: err < 0 ? 'Too early' : 'Too late' };
-  const cross = swing.lift > 52;                                  // bat near horizontal at impact
-  const soft = swing.speed < 5;
+  const cross = swing.lift > 52, soft = swing.speed < 5, vb = ballKmh / 3.6; // cross = bat near level at impact
   const off = swing.v[0] * hand, fwd = Math.max(0.01, -swing.v[2]), hor = Math.hypot(off, fwd);
   const swingAz = clamp(Math.atan2(off, fwd) / D, -80, 80) * (cross ? 1.25 : 0.8);
   let az = swingAz + err * 0.45;                                  // late goes to off, early to leg
-  let el = clamp(Math.atan2(swing.v[1], hor) / D * 0.6 - err * 0.08 + 3, -8, 48);
-  const grade = e <= WINDOW.middle ? 'Middled' : e <= WINDOW.good ? 'Good contact' : 'Edged';
-  const q = grade === 'Middled' ? 1 : grade === 'Good contact' ? 0.78 : 0.38;
-  let exit = q * (swing.speed * 1.1 + ballKmh / 3.6 * 0.25);
-  let name;
-  if (soft) { name = 'Defence'; exit = Math.min(exit, 5); el = Math.min(el, 4); }
-  else if (grade === 'Edged' && err > 0) { name = 'Outside edge'; az = 105 + (e - WINDOW.good) * 0.8; el = 8; exit = ballKmh / 3.6 * 0.6; }
-  else if (grade === 'Edged') { name = 'Leading edge'; el = 46; exit = Math.min(exit, 15); }
+  let el = clamp(Math.atan2(swing.v[1], hor) / D * 0.6 - err * 0.12 + 3, -8, 50);
+  let g = e <= WINDOW.middle ? 2 : e <= WINDOW.good ? 1 : 0;
+  // a straight bat to a chest-high ball, or a level bat to one at your feet, is a harder shot
+  const awkward = !soft && ((height > 1.2 && !cross) || (height < 0.3 && cross));
+  if (awkward) { g = Math.max(0, g - 1); if (height > 1.2) el = Math.max(el, 24); }
+  const grade = ['Edged', 'Good contact', 'Middled'][g];
+  let exit = [0.38, 0.78, 1][g] * (swing.speed * 1.35 + vb * 0.3), name;
+  if (soft) { name = 'Defence'; exit = Math.min(exit, 4); el = Math.min(el, 2); }
+  else if (!g && awkward) { name = height > 1.2 ? 'Top edge' : 'Bottom edge'; el = height > 1.2 ? 55 : -8; exit = Math.min(Math.max(exit, 12), 17); az += 25; }
+  else if (!g && err > 0) { name = 'Outside edge'; az = 172 - (WINDOW.edge - e) / (WINDOW.edge - WINDOW.good) * 45; el = 7; exit = vb * 0.75; } // thinnest edges go to the keeper
+  else if (!g) { name = 'Leading edge'; el = 46; exit = Math.min(exit, 16); }
   else if (cross) name = az > 35 ? 'Cut' : az < -30 ? 'Pull' : 'Slog';
   else name = az > 78 ? 'Late cut' : az > 40 ? 'Cover drive' : az > 15 ? 'Off drive' : az >= -15 ? 'Straight drive' : az >= -42 ? 'On drive' : 'Flick';
-  if (!soft && grade !== 'Edged' && el > 20) name = 'Lofted ' + name.toLowerCase();
-  exit = clamp(exit, 1, 46);
-  return { contact: true, err, grade, name, az, el, exit, cross };
+  if (!soft && g && el > 20) name = 'Lofted ' + name.toLowerCase();
+  return { contact: true, err, grade, name, az, el, exit: clamp(exit, 1, 46), cross };
 }
 
-// Flight after contact, 120 steps a second, until it stops or crosses the rope.
+// Ball flight, 120 steps a second, until it stops or crosses the rope. air = index of the first bounce.
+export const DT = 1 / 120;
+export function fly(p, v, bounced = false) {
+  p = p.slice(); v = v.slice(); const path = [p.slice()]; let air = bounced ? 0 : Infinity, rope = false, roll = false;
+  for (let i = 1; i < 120 * 16; i++) {
+    if (!roll) {
+      v[1] -= G * DT; const drag = 1 - 0.006 * Math.hypot(...v) * DT; v = v.map(x => x * drag); p = p.map((x, k) => x + v[k] * DT);
+      if (p[1] < R && v[1] < 0) { p[1] = R; if (air === Infinity) air = i; v[1] *= -0.45; v[0] *= 0.86; v[2] *= 0.86; if (v[1] < 0.5) { roll = true; v[1] = 0; } }
+    } else { const sp = Math.hypot(v[0], v[2]); if (sp < 0.4) break; const k = Math.max(0, 1 - 2.9 * DT / sp); v[0] *= k; v[2] *= k; p[0] += v[0] * DT; p[2] += v[2] * DT; }
+    path.push(p.slice());
+    if (Math.hypot(p[0], p[2] - PITCH_MID) >= BOUNDARY) { rope = true; break; }
+  }
+  return { path, air: Math.min(air, path.length), rope };
+}
 export function flight(from, hit, hand) {
   const a = hit.az * D * hand, el = hit.el * D, h = hit.exit * Math.cos(el);
-  const v = [h * Math.sin(a), hit.exit * Math.sin(el), -h * Math.cos(a)];
-  const p = [from[0], Math.max(0.05, from[1]), from[2]], path = [p.slice()], dt = 1 / 120;
-  let bounced = false, rope = false, roll = false, carry = 0;
-  const far = () => Math.hypot(p[0], p[2] - PITCH_MID);
-  for (let i = 0; i < 120 * 14; i++) {
-    const sp = Math.hypot(v[0], v[2]);
-    if (!roll) {
-      v[1] -= G * dt; const drag = 1 - 0.006 * Math.hypot(...v) * dt; v[0] *= drag; v[1] *= drag; v[2] *= drag;
-      p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
-      if (p[1] < 0.036 && v[1] < 0) {
-        p[1] = 0.036; if (!bounced) carry = Math.hypot(p[0] - from[0], p[2] - from[2]);
-        bounced = true; v[1] *= -0.45; v[0] *= 0.86; v[2] *= 0.86;
-        if (v[1] < 0.5) { roll = true; v[1] = 0; }
-      }
-    } else {
-      if (sp < 0.4) break;
-      const k = Math.max(0, 1 - 2.9 * dt / sp); v[0] *= k; v[2] *= k;
-      p[0] += v[0] * dt; p[2] += v[2] * dt;
-    }
-    path.push(p.slice());
-    if (far() >= BOUNDARY) { rope = true; break; }
-  }
-  if (!bounced) carry = Math.hypot(p[0] - from[0], p[2] - from[2]);
-  const dist = Math.hypot(p[0] - from[0], p[2] - from[2]);
-  const runs = rope ? (bounced ? 4 : 6) : dist > 45 ? 2 : dist > 16 ? 1 : 0;
-  return { path, dt, runs, rope, dist, carry };
+  return fly([from[0], Math.max(0.05, from[1]), from[2]], [h * Math.sin(a), hit.exit * Math.sin(el), -h * Math.cos(a)]);
 }

@@ -1,8 +1,8 @@
 // Runs both pages in Chromium with fake motion sensors.
-// Usage: node test/e2e.mjs <part: timing|flow|look> [baseUrl|local] [shotDir]   (parts are independent, run them side by side)
+// Usage: node test/e2e.mjs <part: timing|timing2|flow|look> [baseUrl|local] [shotDir]   (parts are independent, run them side by side)
 import { createRequire } from 'node:module'; import { makeDelivery } from '../public/js/play.js'; import { start } from './dev-server.mjs';
 const { chromium } = createRequire('/')('playwright');
-const part = process.argv[2] || 'timing', port = 8124 + ['timing', 'flow', 'look'].indexOf(part), local = !process.argv[3]?.startsWith('http');
+const part = process.argv[2] || 'timing', port = 8124 + ['timing', 'timing2', 'flow', 'look'].indexOf(part), local = !process.argv[3]?.startsWith('http');
 const base = local ? `http://localhost:${port}` : process.argv[3], shots = process.argv[4], big = part === 'look';
 const server = local ? await start(port) : null;
 const b = await chromium.launch({ ...(!local && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY } } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -29,26 +29,32 @@ await ph.click('#ready'); await ph.waitForSelector('#play:not([hidden])'); await
 await ph.evaluate(() => { sim.flat = false; }); await lap.waitForTimeout(1500);
 check('bat hangs straight down', Number.parseInt(await T(lap, '#tLift')) <= 2, await T(lap, '#tLift')); check('live readings', Number(await T(lap, '#tRate')) > 35, await T(lap, '#tRate') + '/s, delay ' + await T(lap, '#tDelay') + ' ms'); await shot(lap, '2-guard');
 const freeSwing = async () => { await ph.evaluate(() => { sim.swingAt = performance.now() + 700; }); await lap.waitForTimeout(2600); };
-const arrive = makeDelivery(80, () => 0.5).arrive * 1000;
-const ball = async (err, side = 0) => { const n = Number(await T(lap, '#balls')); await ph.waitForFunction(() => document.querySelector('#big').textContent === 'Watch the ball', null, { timeout: 15000, polling: 5 });
-  await ph.evaluate(([a, s]) => { sim.side = s; if (a !== null) sim.swingAt = performance.now() + a; }, [err === null ? null : arrive + err, side]);
-  if (big) { await lap.waitForTimeout(arrive - 60); await shot(lap, '3-impact'); await lap.waitForTimeout(500); await shot(lap, '4-flight'); }
-  await lap.waitForFunction(k => Number(document.querySelector('#balls').textContent) > k, n, { timeout: 15000 }); const r = (await lap.locator('#log tbody tr').first().locator('td').allTextContents()).join(' | '); await ph.waitForFunction(() => document.querySelector('#big').textContent !== 'Watch the ball', null, { timeout: 15000 }); return r; };
+const RUN = 3735, arrive = makeDelivery({ type: 'fast', speed: .7, hand: -1, rnd: () => 0.5 }).arrive * 1000; await lap.selectOption('#ball', 'fast');
+const ball = async (err, side = 0) => { const n = Number(await T(lap, '#balls'));
+  // the bowler takes a fixed time from the first step to release, so the whole ball can be timed from the start of the run-up
+  const go = ph.waitForFunction(([a, s]) => { if (document.querySelector('#big').textContent !== 'Bowler running in') return false; sim.side = s; if (a !== null) sim.swingAt = performance.now() + a; return true; }, [err === null ? null : RUN + arrive + err, side], { timeout: 40000, polling: 5 }); if (big) { await lap.waitForTimeout(1300); await shot(lap, '3a-path'); } await go; const t0 = Date.now(), at = async (ms, n) => { await lap.waitForTimeout(Math.max(0, t0 + RUN + ms - Date.now())); await shot(lap, n); };
+  if (big) { await at(-1500, '3b-runup'); await at(arrive - 150, '3-impact'); await at(arrive + 600, '4-flight'); await at(arrive + 1500, '4b-field'); }
+  await lap.waitForFunction(k => Number(document.querySelector('#balls').textContent) > k, n, { timeout: 40000 }); const r = (await lap.locator('#log tbody tr').first().locator('td').allTextContents()).join(' | '); await ph.waitForFunction(() => document.querySelector('#big').textContent !== 'Watch the ball', null, { timeout: 15000 }); return r; };
 await lap.evaluate(() => { Math.random = () => 0.5; }); // from here every ball is the same
 const ms = r => { const m = r.match(/(\d+) ms (early|late)/); return m ? (m[2] === 'early' ? -1 : 1) * m[1] : NaN; };
 const tap = s => lap.evaluate(q => document.querySelector(q).click(), s); let r;
+if (part.startsWith('timing')) { await tap('[data-path=off]'); await tap('[data-field=attacking]'); await tap('#bowl'); }
 if (part === 'timing') {
-  await tap('#bowl');
   r = await ball(0); check('on-time swing is hit', Math.abs(ms(r)) < 45 && /drive/i.test(r), r);
-  r = await ball(250); check('late swing misses', /Miss/.test(r) && ms(r) > 190, r);
+  r = await ball(250); check('late swing misses', /Miss|Bowled/.test(r) && ms(r) > 190, r);
+}
+if (part === 'timing2') {
   r = await ball(-70); check('early swing measured', ms(r) < -35 && ms(r) > -115, r);
+  r = await ball(118); check('late edge is caught behind or in the slips', /edge/i.test(r) && /Caught/.test(r) && (await T(lap, '#outs')) === '1', r);
   r = await ball(null); check('no swing, no shot', /No shot/.test(r), r);
 }
 if (part === 'flow') {
   await freeSwing(); await tap('#tabM'); await lap.waitForTimeout(500); check('practice swing logged once', (await lap.locator('#log tbody tr').count()) === 1, (await lap.locator('#log tbody tr').first().locator('td').allTextContents()).join(' | ')); await tap('#tabB');
   const [dl] = await Promise.all([lap.waitForEvent('download'), tap('#csvRaw')]); check('raw motion downloads', dl.suggestedFilename().endsWith('.csv'));
   await tap('#bowl'); check('bowling starts', (await T(lap, '#bowl')) === 'Pause bowling'); await tap('#bowl'); check('pause works', (await T(lap, '#bowl')) === 'Start bowling');
+  await tap('#fieldBtn'); await tap('[data-field=attacking]'); check('field map opens with nine fielders', (await lap.locator('#map .man').count()) === 9 && (await lap.locator('#map .man text').allTextContents()).includes('Second slip'));
+  const man = lap.locator('#map .man').first(); await man.focus(); for (let i = 0; i < 3; i++) await lap.keyboard.press('ArrowUp'); const own = await lap.evaluate(() => JSON.parse(localStorage.getItem('cs.field'))[0][1]); check('fielder moves and is saved', own === 9, String(own)); await tap('#fieldDone');
   await lap.reload(); await ph.waitForSelector('#aim:not([hidden])', { timeout: 30000 }).then(() => check('phone reconnects after laptop reload', true), () => check('phone reconnects after laptop reload', false));
 }
-if (part === 'look') { await tap('#bowl'); r = await ball(0, -45); check('swing across goes to one side', !/Straight/.test(r), r); await lap.waitForTimeout(1500); await shot(lap, '5-after'); await shot(ph, 'p3-result'); }
+if (part === 'look') { await tap('#fieldBtn'); await lap.waitForTimeout(1500); await shot(lap, '2b-field'); await tap('#fieldDone'); await tap('#bowl'); r = await ball(0, -45); check('swing across goes to one side', !/Straight/.test(r), r); await lap.waitForTimeout(1500); await shot(lap, '5-after'); await shot(ph, 'p3-result'); }
 check('no page errors', !errs.length, errs.join(' ; ')); console.log(fails ? `${part}: ${fails} failed` : `${part}: all passed`); process.exit(fails ? 1 : 0);

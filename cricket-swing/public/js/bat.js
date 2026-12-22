@@ -81,6 +81,8 @@ const say = (big, spd, sub) => { $('big').textContent = big; $('spd').textConten
 function onMsg(m) {
   if (m.type === 'state') { running = !!m.on; $('bowl').firstElementChild.textContent = running ? 'Pause bowling' : 'Start bowling'; }
   if (!aimed) return;
+  if (m.type === 'next') say(String(m.name), '', 'Look at the laptop for the ball\'s path, then hold the bat still.');
+  if (m.type === 'run') say('Bowler running in', '', '');
   if (m.type === 'ball') say('Watch the ball', '', '');
   if (m.type === 'contact') buzz(m.grade === 'Middled' ? 45 : m.grade === 'Edged' ? [15, 25, 15, 25, 15] : 80);
   if (m.type === 'result') { say(String(m.big), m.speed ? m.speed + ' km/h bat speed' : '', String(m.sub)); if (m.out) buzz([200, 80, 200]); }
