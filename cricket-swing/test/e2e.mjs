@@ -45,7 +45,7 @@ if (part === 'timing') {
 }
 if (part === 'timing2') {
   r = await ball(-70); check('early swing measured', ms(r) < -35 && ms(r) > -115, r);
-  r = await ball(118); check('late edge is caught behind or in the slips', /edge/i.test(r) && /Caught/.test(r) && (await T(lap, '#outs')) === '1', r);
+  const outs = Number(await T(lap, '#outs')); r = await ball(118); check('late edge is caught behind or in the slips', /edge/i.test(r) && /Caught/.test(r) && Number(await T(lap, '#outs')) === outs + 1, r);
   r = await ball(null); check('no swing, no shot', /No shot/.test(r), r);
 }
 if (part === 'flow') {
