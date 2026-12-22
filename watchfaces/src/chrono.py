@@ -20,7 +20,7 @@ def dials():
         dm = mat('dial', d, metal=.75, rough=.20, coat=.3); fl = mat('flat', d, metal=.65, rough=.33, brushed='ray', grain=.12); pr = mat('pr', ink, metal=0, rough=.5, emit=.05)
         solid(disc(2.0).difference(disc(SR - .02, SUB['heart'])), -.06, .05, fl, .004)
         P = .068; vs = []; fs = []; n = 26
-        keep = disc(1.56).difference(unary_union([disc(SR - .05, c) for k, c in SUB.items() if k != 'heart'] + [disc(SR + .055, SUB['heart']), disc(.17, pol(1.29, 135))]))
+        keep = disc(1.56).difference(unary_union([disc(SR - .05, c) for k, c in SUB.items() if k != 'heart'] + [disc(SR + .055, SUB['heart']), disc(.17, pol(1.29, 135)), box(-.50, .80, .50, 1.0)]))
         for i in range(-n, n):
             for j in range(-n, n):
                 x, y = (i + .5) * P, (j + .5) * P
@@ -33,7 +33,7 @@ def dials():
         for i in range(300):
             mid = i % 5 == 0
             solid(bar(pol(1.80 if mid else 1.85, 1.2 * i), pol(1.895, 1.2 * i), .018 if mid else .008), .025, .003, pr, .0005)
-        text('CHRONO GT', (0, .90), .215, pr, .015, .03, 'SairaXC-Bold.ttf', bevel=.003, space=1.10)
+        text('CHRONO GT', (0, .90), .225, pr, -.010, .004, 'SairaXC-Bold.ttf', bevel=0, space=1.16)
         render(f'{OUT}/dial_{v}.png', samples=120)
 
 FUNC = {'power': (-120, 120, 20, (('0', -120), ('50', 0), ('100', 120)), 'POWER'), 'steps': (-150, 150, 20, (('0', -150), ('50', 0), ('100', 150)), 'STEPS'),

@@ -2,12 +2,15 @@
 # Installs each APK on the connected Wear OS device, makes it the active face, and screenshots it.
 mkdir -p shots
 for i in $(seq 40); do adb shell dumpsys package com.google.android.wearable.app >/dev/null 2>&1 && break; sleep 3; done
+adb shell dumpsys battery unplug; adb shell dumpsys battery set level 82   # otherwise the charging screen covers the face
+adb shell settings put system screen_off_timeout 600000
 sleep 25
 for apk in watchfaces/dist/*.apk; do
   f=$(basename "$apk" .apk); adb logcat -c
   adb install -r "$apk" || { echo "INSTALL FAILED $f"; continue; }
   adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation set-watchface --es watchFaceId "app.atelier.face.$f"
-  sleep 12; adb shell input keyevent KEYCODE_WAKEUP; sleep 2
-  adb exec-out screencap -p > "shots/$f-1.png"; sleep 2; adb exec-out screencap -p > "shots/$f-2.png"
+  sleep 10; adb shell input keyevent KEYCODE_WAKEUP; sleep 2
+  for n in 1 2 3; do adb exec-out screencap -p > "shots/$f-$n.png"; sleep 1; done
+  adb shell dumpsys meminfo com.google.wear.watchface.runtime > "shots/$f.mem"
   adb logcat -d > "shots/$f.log"; grep -iE "watchface|wff|dwf" "shots/$f.log" | grep -iE " E | W |exception|error" | head -15
 done
