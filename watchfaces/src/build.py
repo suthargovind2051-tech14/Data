@@ -2,7 +2,7 @@
 
 usage: build.py RENDERS OUT [--apk] [face ...]     needs ANDROID_HOME for --apk
 """
-import json, os, re, shutil, subprocess, sys
+import base64, io, json, os, re, shutil, subprocess, sys
 from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
 import faces as F
@@ -119,21 +119,24 @@ def apk(root, face):
     print(f'{face}.apk {os.path.getsize(f"{dst}/{face}.apk") / 1e6:.1f} MB', flush=True)
 
 def web(roots):
-    """Preview site data: one shared sprite folder per collection plus the untouched XML."""
-    W = f'{OUT}/web'; shutil.rmtree(W, ignore_errors=True); os.makedirs(W); rows = []
+    """Preview site data: the untouched XML in faces.json, and sprites packed one JSON per face (heroes also share one)."""
+    W = f'{OUT}/web'; shutil.rmtree(W, ignore_errors=True); os.makedirs(W); rows = []; use = {}
+    b64 = lambda f: base64.b64encode(open(f, 'rb').read()).decode()
     for face, root in roots.items():
-        d = 'heroes' if face in F.HEROES else face; os.makedirs(f'{W}/{d}', exist_ok=True); doc = open(f'{root}/res/raw/watchface.xml').read(); st = dict(re.findall(r'<string name="(\w+)">([^<]*)<', open(f'{root}/res/values/strings.xml').read()))
-        an = set(re.findall(r'<AnimatedImage resource="(\w+)"', doc))
-        for u in set(re.findall(r'(?:resource|icon)="(\w+)"', doc)) - an: shutil.copy(f'{root}/res/drawable-nodpi/{u}.webp', f'{W}/{d}/{u}.webp')
-        pv = f'{HERE}/../previews/{face}.png'
-        if os.path.exists(pv): Image.open(pv).resize((184, 184), Image.LANCZOS).save(f'{W}/{d}/preview_{face}.webp', quality=88)
-        for u in an: shutil.copy(f'{OUT}/strips/{u}_strip.webp', f'{W}/{d}/{u}_strip.webp')
-        rows.append(json.dumps({'id': face, 'dir': d, 'title': F.FACES[face][0], 'strings': st, 'xml': doc}))
+        doc = open(f'{root}/res/raw/watchface.xml').read(); an = set(re.findall(r'<AnimatedImage resource="(\w+)"', doc))
+        use[face] = {u: f'{root}/res/drawable-nodpi/{u}.webp' for u in set(re.findall(r'(?:resource|icon)="(\w+)"', doc)) - an} | {f'{u}_strip': f'{OUT}/strips/{u}_strip.webp' for u in an}
+    hs = [use[f] for f in roots if f in F.HEROES]; shared = {u: f for h in hs for u, f in h.items() if sum(u in x for x in hs) > 1}
+    def pack(name, d): open(f'{W}/{name}.json', 'w').write('[\n' + ',\n'.join(json.dumps({'name': u, 'webp': b64(f)}) for u, f in sorted(d.items())) + '\n]')
+    if shared: pack('heroes', shared)
+    for face, root in roots.items():
+        hero = face in F.HEROES; pack(face, {u: f for u, f in use[face].items() if not (hero and u in shared)})
+        st = dict(re.findall(r'<string name="(\w+)">([^<]*)<', open(f'{root}/res/values/strings.xml').read())); pv = f'{HERE}/../previews/{face}.png'; buf = io.BytesIO()
+        if os.path.exists(pv): Image.open(pv).resize((184, 184), Image.LANCZOS).save(buf, 'WEBP', quality=88)
+        rows.append(json.dumps({'id': face, 'packs': [face] + ['heroes'] * (hero and bool(shared)), 'title': F.FACES[face][0], 'preview': base64.b64encode(buf.getvalue()).decode(), 'strings': st, 'xml': open(f'{root}/res/raw/watchface.xml').read()}))
     open(f'{W}/faces.json', 'w').write('[\n' + ',\n'.join(rows) + '\n]')
     for k, v in FONT.items(): shutil.copy(f'{FONTS}/{v}', f'{W}/{k}.ttf')
-    for f in ('index.html', 'player.js'): 
-        if os.path.exists(f'{HERE}/../web/{f}'): shutil.copy(f'{HERE}/../web/{f}', f'{W}/{f}')
-    print('web files', sum(len(x) for *_, x in os.walk(W)), 'MB', round(sum(os.path.getsize(os.path.join(a, c)) for a, _, x in os.walk(W) for c in x) / 1e6, 1))
+    for f in ('index.html', 'player.js'): shutil.copy(f'{HERE}/../web/{f}', f'{W}/{f}')
+    print('web files', len(os.listdir(W)), 'MB', round(sum(os.path.getsize(f'{W}/{x}') for x in os.listdir(W)) / 1e6, 1))
 
 def one(f):
     r = xml(f)

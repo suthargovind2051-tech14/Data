@@ -35,8 +35,8 @@ function values(now, tilt, data) {
 const argb = c => c && c.length === 9 ? `rgba(${[3, 5, 7].map(i => parseInt(c.slice(i, i + 2), 16))},${parseInt(c.slice(1, 3), 16) / 255})` : c;
 
 class Player {
-  constructor(xml, dir, load) {
-    const doc = new DOMParser().parseFromString(xml, 'text/xml'); this.scene = doc.querySelector('Scene'); this.dir = dir; this.load = load; this.img = {}; this.cfg = {};
+  constructor(xml, load) {
+    const doc = new DOMParser().parseFromString(xml, 'text/xml'); this.scene = doc.querySelector('Scene'); this.load = load; this.img = {}; this.cfg = {};
     this.settings = [...doc.querySelector('UserConfigurations').children].map(c => ({ id: c.getAttribute('id'), label: c.getAttribute('displayName'), bool: c.tagName[0] === 'B', def: c.getAttribute('defaultValue'),
       options: [...c.children].map(o => ({ id: o.getAttribute('id'), label: o.getAttribute('displayName'), icon: o.getAttribute('icon') })) }));
     for (const s of this.settings) this.cfg[s.id] = s.def;
@@ -48,7 +48,7 @@ class Player {
       return n; };
     this.root = prep(this.scene);
   }
-  pic(name) { let p = this.img[name]; if (!p) { p = this.img[name] = this.load(`${this.dir}/${name}.webp`); } return p.complete && p.naturalWidth ? p : null; }
+  pic(name) { let p = this.img[name]; if (!p) { p = this.img[name] = this.load(name); } return p.complete && p.naturalWidth ? p : null; }
   busy() { return Object.values(this.img).some(p => !p.complete); }
   draw(ctx, V, ambient, data) { this.V = V; this.amb = ambient; this.data = data; for (const k of this.root.kids) this.node(ctx, k); }
   kids(ctx, n) { for (const k of n.kids) this.node(ctx, k); }

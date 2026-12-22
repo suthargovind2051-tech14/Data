@@ -71,7 +71,10 @@ code{font:500 14px/1.6 ui-monospace,Menlo,monospace;background:#e9eef3;border-ra
 <script src="player.js"></script>
 <script>{
 const $ = id => document.getElementById(id), ctx = $('c').getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const load = u => { const i = new Image(); i.src = u; return i; };
+const packs = {}, bits = b => URL.createObjectURL(new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], { type: 'image/webp' }));
+const pack = n => packs[n] ??= fetch(n + '.json').then(r => r.json()).then(a => new Map(a.map(x => [x.name, bits(x.webp)]))).catch(e => { delete packs[n]; throw e; });
+const pic = (maps, n) => { const i = new Image(); i.src = maps.find(m => m.has(n))?.get(n) || ''; return i; };
+const oops = () => { $('load').hidden = false; $('load').textContent = 'The parts could not be loaded. Reload the page.'; };
 const day = new Date().toLocaleDateString('en-GB', { weekday: 'short' }), date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const data = { battery: 82, steps: 6480, slots: { STEP_COUNT: ['6,480', 'Steps'], WATCH_BATTERY: ['82%', 'Battery'], DAY_OF_WEEK: [day], DATE: [date] } };
 let faces = [], cur, P, ambient = false, tilt = [0, 0], aim = [0, 0]; const players = {}, frozen = new URLSearchParams(location.search).get('t');
@@ -82,16 +85,20 @@ function options() {
     const os = s.bool ? [{ id: 'TRUE', label: 'On' }, { id: 'FALSE', label: 'Off' }] : s.options;
     v.textContent = T(os.find(o => o.id === P.cfg[s.id]).label);
     for (const o of os) { const b = document.createElement('button'); b.type = 'button'; b.id = `o-${s.id}-${o.id}`; b.title = T(o.label); b.setAttribute('aria-pressed', P.cfg[s.id] === o.id);
-      if (o.icon) { const i = load(`${cur.dir}/${o.icon}.webp`); i.alt = T(o.label); b.append(i); } else { b.className = 'word'; b.textContent = T(o.label); }
+      if (o.icon) { const i = P.load(o.icon); i.alt = T(o.label); b.append(i); } else { b.className = 'word'; b.textContent = T(o.label); }
       b.onclick = () => { set(s.id, o.id); $(b.id).focus(); }; r.append(b); }
     return f; }));
 }
 function keep() { try { localStorage.setItem(key(cur.id), JSON.stringify(P.cfg)); } catch {} }
 function set(k, v) { P.cfg[k] = v; keep(); options(); }
-function open(id) {
-  cur = faces.find(f => f.id === id) || faces[0]; P = players[cur.id] ??= new Player(cur.xml, cur.dir, load);
+let want;
+async function open(id) {
+  const f = want = faces.find(f => f.id === id) || faces[0]; window.ready = false; $('load').hidden = false;
+  for (const b of $('faces').children) b.setAttribute('aria-pressed', b.dataset.id === f.id);
+  const maps = await Promise.all(f.packs.map(pack)); if (want !== f) return;          // another face was picked meanwhile
+  cur = f; P = players[f.id] ??= new Player(f.xml, n => pic(maps, n));
   if (frozen === null) try { const s = JSON.parse(localStorage.getItem(key(cur.id)) || '{}'); for (const c of P.settings) if (c.bool ? /^(TRUE|FALSE)$/.test(s[c.id]) : c.options.some(o => o.id === s[c.id])) P.cfg[c.id] = s[c.id]; } catch {}
-  for (const b of $('faces').children) b.setAttribute('aria-pressed', b.dataset.id === cur.id); options();
+  options();
 }
 $('mix').onclick = () => { for (const s of P.settings) if (!s.bool && s.id !== 'time') P.cfg[s.id] = s.options[Math.floor(Math.random() * s.options.length)].id; keep(); options(); };
 $('reset').onclick = () => { for (const s of P.settings) P.cfg[s.id] = s.def; keep(); options(); };
@@ -100,16 +107,16 @@ $('c').onpointermove = e => { const r = e.target.getBoundingClientRect(); aim = 
 $('c').onpointerleave = () => aim = [0, 0];
 let last = 0;
 function tick(ts) {
-  requestAnimationFrame(tick); if (ts - last < (still ? 1000 : 32) || document.hidden) return; last = ts;
+  requestAnimationFrame(tick); if (!P || ts - last < (still ? 1000 : 32) || document.hidden) return; last = ts;
   tilt = tilt.map((v, i) => v + (aim[i] - v) * .12);
   const now = frozen !== null ? new Date(2026, 11, 22, 10, 8, 32, +frozen) : new Date(); if (ambient) now.setSeconds(0, 0);
   ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.clearRect(0, 0, 450, 450); ctx.save(); ctx.beginPath(); ctx.arc(225, 225, 225, 0, 7); ctx.clip();
-  P.draw(ctx, values(now, tilt, data), ambient, data); ctx.restore(); $('load').hidden = !P.busy(); window.ready = !P.busy();
+  P.draw(ctx, values(now, tilt, data), ambient, data); ctx.restore(); window.ready = want === cur && !P.busy(); $('load').hidden = window.ready;
 }
-addEventListener('hashchange', () => open(location.hash.slice(1)));
+addEventListener('hashchange', () => open(location.hash.slice(1)).catch(oops));
 Promise.all([fetch('faces.json').then(r => r.json()), ...['saira', 'marcellus', 'chakra'].map(f => document.fonts.load(`20px ${f}`).catch(() => 0))]).then(([f]) => {
-  faces = f; $('faces').replaceChildren(...f.map(x => { const b = document.createElement('button'), i = load(`${x.dir}/preview_${x.id}.webp`); b.type = 'button'; b.dataset.id = x.id; i.alt = ''; b.append(i, x.title); b.onclick = () => { history.replaceState(null, '', '#' + x.id); open(x.id); }; return b; }));
-  open(location.hash.slice(1)); requestAnimationFrame(tick);
-}).catch(() => $('load').textContent = 'The parts could not be loaded. Reload the page.');
+  faces = f; $('faces').replaceChildren(...f.map(x => { const b = document.createElement('button'), i = new Image(); i.src = bits(x.preview); b.type = 'button'; b.dataset.id = x.id; i.alt = ''; b.append(i, x.title); b.onclick = () => { history.replaceState(null, '', '#' + x.id); open(x.id).catch(oops); }; return b; }));
+  requestAnimationFrame(tick); return open(location.hash.slice(1));
+}).catch(oops);
 }</script>
 </body></html>
