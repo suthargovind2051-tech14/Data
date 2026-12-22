@@ -30,7 +30,7 @@ const RES = [1.5, 1.2, 1, .75, .55]; // picture sharpness, from best to fastest
 
 export class Ground {
   constructor(canvas) {
-    this.canvas = canvas; this.hand = -1; this.view = 'behind'; this.mode = 'behind'; this.face = 1;
+    this.canvas = canvas; this.hand = -1; this.stance = 0; this.shift = 0; this.view = 'behind'; this.mode = 'behind'; this.face = 1;
     const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
     r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;
@@ -97,7 +97,7 @@ export class Ground {
   setHand(h) { this.hand = h; }
   hands(blade) { // plausible hand position for a given bat direction: arms swing with the bat
     const d = V(blade[0] * .7 + .32 * this.hand, blade[1] * .7 - .4, blade[2] * .7 - .3).normalize();
-    return V(-.42 * this.hand, 1.32, -1.0).addScaledVector(d, .6);
+    return V(-.42 * this.hand + this.shift, 1.32, -1.0).addScaledVector(d, .6);
   }
   pose(blade, face) {
     const y = V(-blade[0], -blade[1], -blade[2]).normalize(), z = V(...face).multiplyScalar(this.face); z.addScaledVector(y, -z.dot(y)).normalize();
@@ -120,13 +120,13 @@ export class Ground {
   // behind (batter's eyes) | track (batter's view, a little higher, for the ball's path) | follow (the ball in the field) | field (setting the field)
   shot(mode, o = {}) { const cut = mode !== this.mode && (o.behind || (mode !== 'follow' && ['follow', 'field'].includes(this.mode)) || mode === 'field'); this.mode = mode; this.so = o; this.age2 = 0; if (cut) { const [p, l] = this.aim(); this.camPos.copy(p); this.look.copy(l); } }
   aim() {
-    const h = this.hand, b = this.ball.position, o = this.so || {};
-    if (this.mode === 'track') return [V(.45 * h, 2.35, 3), V(.05 * h, -.1, -7)];
+    const h = this.hand, x = this.shift, b = this.ball.position, o = this.so || {};
+    if (this.mode === 'track') return [V(.45 * h + x, 2.35, 3), V(.05 * h + x * .5, -.1, -7)];
     if (this.mode === 'field') { const x = this.cam.aspect > 1.1 ? 34 : 0; return [V(x, 82, 36), V(x, 0, -14)]; };
     if (this.mode === 'follow') { const dx = b.x, dz = b.z + 1.4, d = Math.hypot(dx, dz) || 1, k = Math.min(11, d + 4.5), up = 2 + Math.min(4, d * .12); return o.behind ? [V(b.x * .4 + 1.5 * h, 2.3, Math.min(-6, b.z - 14)), V(b.x, Math.max(.5, b.y * .8), b.z)] : [V(b.x - dx / d * k + dz / d * 2.2, up + b.y * .25, b.z - dz / d * k - dx / d * 2.2), V(b.x, Math.max(.7, b.y * .85), b.z)]; }
-    if (this.view === 'side') return [V(4.1 * h, 1.45, -1.9), V(0, .95, -1.6)];
+    if (this.view === 'side') return [V(4.1 * h + x, 1.45, -1.9), V(x, .95, -1.6)];
     if (this.fall) return [V(1.1 * h, 1.7, 3.1), V(0, .5, -2.5)];
-    return [V(.2 * h, 1.7, 1.6), V(.02 * h, -.05, -7)];
+    return [V(.2 * h + x, 1.7, 1.6), V(.02 * h + x * .5, -.05, -7)];
   }
   bowled(on) { this.fall = on ? performance.now() : 0; if (!on) { const w = this.wickets[0]; w.stumps.forEach(s => s.rotation.set(0, 0, 0)); w.bails.forEach((b, i) => { b.position.set(i ? .05 : -.05, .72, 0); b.rotation.set(0, 0, Math.PI / 2); }); } }
   pace(dt) { // keep it smooth: if frames run late, soften the picture a step; if that doesn't help, put it back
@@ -140,7 +140,7 @@ export class Ground {
     hid.forEach(([o, v, f]) => { o.visible = v; o.frustumCulled = f; }); this.age = 0;
   }
   render(dt) {
-    this.pace(dt);
+    this.pace(dt); const to = this.stance - this.shift; this.shift += Math.sign(to) * Math.min(Math.abs(to), dt * 1.8); // sidestep at walking speed
     if (this.fall) { const t = Math.min(1.1, (performance.now() - this.fall) / 1000), w = this.wickets[0]; w.stumps.forEach((s, i) => { s.rotation.x = Math.min(1.35, t * [2.2, 4, 1.6][i]); s.rotation.z = [.3, 0, -.25][i] * Math.min(1, t * 3); }); w.bails.forEach((b, i) => { b.position.set((i ? 1 : -1) * (.05 + t * .7), Math.max(.012, .72 + 2.4 * t - 4.9 * t * t), t * 1.6); b.rotation.x = t * 14; }); }
     this.age2 = (this.age2 || 0) + dt; const [pos, look] = this.aim(), f = this.mode === 'follow'; this.camPos.lerp(pos, 1 - Math.exp(-dt * (f ? Math.min(3.2, .6 + this.age2 * 3) : 5))); this.look.lerp(look, 1 - Math.exp(-dt * (f ? 9 : 5)));
     this.cam.position.copy(this.camPos); this.cam.lookAt(this.look); this.bat.visible = this.batOn && ['behind', 'track'].includes(this.mode); this.swingTrail.visible = this.bat.visible; this.ballTrail.face(this.camPos); this.path.face(this.camPos); this.r.render(this.s, this.cam);

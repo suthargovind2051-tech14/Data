@@ -42,20 +42,26 @@ export function makeDelivery({ type = 'mix', speed = 0.7, hand = 1, p0, rnd = Ma
   return { type: key, name: b.name, note: b.note, spin, kmh: Math.round(kmh), bounce: t1, arrive: when(CONTACT_Z), tStumps, tKeeper, keeperZ, end: hitsStumps ? tStumps : tKeeper, pos, zB, hitsStumps };
 }
 
+// How far the ball is from where the bat naturally swings, in metres. Positive = wide on the off side.
+export const REACH_EASY = 0.4, REACH_MAX = 0.65, MOVE_MAX = 0.75, MOVE_STEP = 0.15;
+export const lineGap = (ballX, stance, hand) => (ballX - stance) * hand - 0.1;
+
 // err: ms, negative = early. hand: +1 right, -1 left. az: degrees, positive = off side, 0 = back past the bowler, 180 = behind.
-// height: how high the ball is when it reaches the bat.
-export function judge(swing, err, ballKmh, hand, height = 0.7) {
-  const e = Math.abs(err);
+// height: how high the ball is when it reaches the bat. gap: from lineGap.
+export function judge(swing, err, ballKmh, hand, height = 0.7, gap = 0) {
+  const e = Math.abs(err), wide = Math.abs(gap);
+  if (wide > REACH_MAX) return { contact: false, wide: true, err, grade: 'Out of reach' };
   if (e > WINDOW.edge) return { contact: false, err, grade: err < 0 ? 'Too early' : 'Too late' };
   const cross = swing.lift > 52, soft = swing.speed < 5, vb = ballKmh / 3.6; // cross = bat near level at impact
   const off = swing.v[0] * hand, fwd = Math.max(0.01, -swing.v[2]), hor = Math.hypot(off, fwd);
   const swingAz = clamp(Math.atan2(off, fwd) / D, -80, 80) * (cross ? 1.25 : 0.8);
-  let az = swingAz + err * 0.45;                                  // late goes to off, early to leg
+  let az = swingAz + err * 0.45 + gap * 35;                                  // late goes to off, early to leg
   let el = clamp(Math.atan2(swing.v[1], hor) / D * 0.6 - err * 0.12 + 3, -8, 50);
   let g = e <= WINDOW.middle ? 2 : e <= WINDOW.good ? 1 : 0;
   // a straight bat to a chest-high ball, or a level bat to one at your feet, is a harder shot
   const awkward = !soft && ((height > 1.2 && !cross) || (height < 0.3 && cross));
   if (awkward) { g = Math.max(0, g - 1); if (height > 1.2) el = Math.max(el, 24); }
+  if (wide > REACH_EASY && !soft) g = Math.max(0, g - 1);   // reaching for it
   const grade = ['Edged', 'Good contact', 'Middled'][g];
   let exit = [0.38, 0.78, 1][g] * (swing.speed * 1.35 + vb * 0.3), name;
   if (soft) { name = 'Defence'; exit = Math.min(exit, 4); el = Math.min(el, 2); }

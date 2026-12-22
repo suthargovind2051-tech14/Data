@@ -47,17 +47,20 @@ if (part === 'timing') {
 }
 if (part === 'timing2') {
   r = await ball(-70); check('early swing measured', ms(r) < -35 && ms(r) > -115, r);
+  for (let i = 0; i < 5; i++) await tap('#move [data-move="1"]'); const far = await ball(0); check('too far across, out of reach', /Miss|Bowled/.test(far), far); await tap('#stance');
   const outs = Number(await T(lap, '#outs')); r = await ball(118); check('late edge is caught behind or in the slips', /edge/i.test(r) && /Caught/.test(r) && Number(await T(lap, '#outs')) === outs + 1, r);
   r = await ball(null); check('no swing, no shot', /No shot/.test(r), r);
 }
 if (part === 'flow') {
   await freeSwing(); await tap('#tabM'); await lap.waitForTimeout(500); check('practice swing logged once', (await lap.locator('#log tbody tr').count()) === 1, (await lap.locator('#log tbody tr').first().locator('td').allTextContents()).join(' | ')); await tap('#tabB');
+  await ph.locator('[data-move="1"]').dispatchEvent('pointerdown'); await ph.locator('[data-move="1"]').dispatchEvent('pointerup'); await lap.waitForFunction(() => Math.abs(cricket.shift - .15) < .001, null, { timeout: 5000 }).catch(() => {}); check('phone + moves right', Math.abs(await lap.evaluate(() => cricket.shift) - .15) < .001 && (await T(ph, '#stance')) === '15 cm right', await T(ph, '#stance'));
+  await lap.evaluate(() => document.activeElement.blur()); await lap.keyboard.press('-'); await lap.keyboard.press('ArrowLeft'); check('laptop keys move left', (await T(lap, '#stance')) === '15 cm left', await T(lap, '#stance')); await tap('#stance'); check('centre button', (await T(lap, '#stance')) === 'Centre');
   const [dl] = await Promise.all([lap.waitForEvent('download'), tap('#csvRaw')]); check('raw motion downloads', dl.suggestedFilename().endsWith('.csv'));
   await tap('#bowl'); check('bowling starts', (await T(lap, '#bowl')) === 'Pause bowling'); await tap('#bowl'); check('pause works', (await T(lap, '#bowl')) === 'Start bowling');
   await tap('#fieldBtn'); await tap('[data-field=attacking]'); check('field map opens with nine fielders', (await lap.locator('#map .man').count()) === 9 && (await lap.locator('#map .man text').allTextContents()).includes('Second slip'));
   const man = lap.locator('#map .man').first(); await man.focus(); for (let i = 0; i < 3; i++) await lap.keyboard.press('ArrowUp'); const own = await lap.evaluate(() => JSON.parse(localStorage.getItem('cs.field'))[0][1]); check('fielder moves and is saved', own === 9, String(own)); await tap('#fieldDone');
   await lap.reload(); await ph.waitForSelector('#aim:not([hidden])', { timeout: 30000 }).then(() => check('phone reconnects after laptop reload', true), () => check('phone reconnects after laptop reload', false));
 }
-if (part === 'look') { await tap('#fieldBtn'); await lap.waitForTimeout(1500); await shot(lap, '2b-field'); await tap('#fieldDone'); await tap('#bowl'); r = await ball(0, -45); check('swing across goes to one side', !/Straight/.test(r), r); r = await ball(null); await shot(lap, '5-after'); await shot(ph, 'p3-result'); }
+if (part === 'look') { for (let i = 0; i < 3; i++) await tap('#move [data-move="-1"]'); await lap.waitForTimeout(900); await shot(lap, '2a-left'); await shot(ph, 'p4-play'); await tap('#stance'); await tap('#fieldBtn'); await lap.waitForTimeout(1500); await shot(lap, '2b-field'); await tap('#fieldDone'); await tap('#bowl'); r = await ball(0, -45); check('swing across goes to one side', !/Straight/.test(r), r); r = await ball(null); await shot(lap, '5-after'); await shot(ph, 'p3-result'); }
 if (part.startsWith('timing')) { const z = await lap.evaluate(() => runs); check('the bowler runs in from his mark every ball', z.length >= 2 && z.every(v => v <= -34), z.join(', ')); }
 check('no page errors', !errs.length, errs.join(' ; ')); console.log(fails ? `${part}: ${fails} failed` : `${part}: all passed`); process.exit(fails ? 1 : 0);

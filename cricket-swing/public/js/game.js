@@ -1,6 +1,6 @@
 import { Laptop } from './link.js';
 import { SwingTracker, ahead, headingFrom, toGame, rotate } from './motion.js';
-import { makeDelivery, judge, flight, BALLS, SPEEDS, DT, BOUNDARY, PITCH_MID, WINDOW } from './play.js';
+import { makeDelivery, judge, lineGap, REACH_EASY, MOVE_MAX, MOVE_STEP, flight, BALLS, SPEEDS, DT, BOUNDARY, PITCH_MID, WINDOW } from './play.js';
 import { lineUp, fieldBall, preset } from './field.js';
 import { FieldMap, cleanSpots } from './fieldmap.js';
 import { Team, loadPlayers } from './players.js';
@@ -47,9 +47,19 @@ function onMsg(m) {
     $('pair').hidden = true; $('bowl').disabled = false; call('Take guard', 'Swing freely to warm up. Start bowling when you\'re ready.', 5000); tellState();
   }
   if (m.type === 'bowl') setOn(!!m.on);
+  if (m.type === 'move' && (m.dir === 1 || m.dir === -1)) move(m.dir);
 }
 let faceSet = false;
-const tellState = () => link.tell({ type: 'state', on });
+const tellState = () => { link.tell({ type: 'state', on }); link.tell({ type: 'stance', label: where() }); };
+
+/* ---------- moving left and right in front of the stumps ---------- */
+let stance = 0; const where = () => stance ? `${Math.round(Math.abs(stance) * 100)} cm ${stance < 0 ? 'left' : 'right'}` : 'Centre', here = () => ground ? ground.shift : stance;
+function move(dir) { // dir 0 = back to the centre. No sidestepping in the middle of a swing
+  if (dir && frame && now() - lastMotion < 250 && frame.speed > 4) return; stance = dir ? Math.max(-MOVE_MAX, Math.min(MOVE_MAX, Math.round((stance + dir * MOVE_STEP) * 100) / 100)) : 0;
+  if (ground) ground.stance = stance; $('stance').textContent = where(); link?.tell({ type: 'stance', label: where() }); if (st.s === 'show') lineUpHint();
+}
+const gapNow = (d, x) => lineGap(d.pos(d.arrive)[0], x, opt.hand);
+function lineUpHint() { const d = st.d, g = gapNow(d, stance), side = g * opt.hand > 0 ? 'right with +' : 'left with −'; call(d.name, Math.abs(g) > REACH_EASY ? `It's wide of you. Move ${side}` : `${d.kmh} km/h. ${d.note}.`); }
 
 /* ---------- motion ---------- */
 function onMotion(s) {
@@ -71,7 +81,7 @@ function onSwing(s) {
   if (st.s === 'live' && !st.done) {
     const err = s.t + opt.adj - (st.rel + st.d.arrive * 1000);
     if (err < -330) { rec.use = 'Before the ball'; return; }
-    const hit = judge(s, err, st.d.kmh, opt.hand, st.d.pos(st.d.arrive)[1]); rec.use = 'Ball ' + (balls.length + 1);
+    const hit = judge(s, err, st.d.kmh, opt.hand, st.d.pos(st.d.arrive)[1], gapNow(st.d, here())); rec.use = 'Ball ' + (balls.length + 1);
     if (hit.contact) contact(s, hit, speed, rec); else if (!st.miss || Math.abs(err) < Math.abs(st.miss.err)) st.miss = { ...hit, speed, backlift: rec.backlift };
   } else if (!on) { call(speed + ' km/h', 'Practice swing', 1400); link.tell({ type: 'swing', speed }); }
 }
@@ -84,7 +94,7 @@ function free() { st = { s: 'free', t: now() }; clearBall(); layout(); }
 function layout(d) { cx = { mode: 'stand', d };  men = lineUp(opt.spots, opt.hand, d || makeDelivery({ type: 'fast', speed: SPEEDS[opt.speed], hand: opt.hand, rnd: () => .5 })); team?.place(men); }
 function next() {
   clearBall(); const d = makeDelivery({ type: opt.ball, speed: SPEEDS[opt.speed], hand: opt.hand }); layout(d); st = { s: 'show', t: now(), d };
-  if (opt.path === 'on') { ground?.shot('track'); call(d.name, `${d.kmh} km/h. ${d.note}.`); link.tell({ type: 'next', name: d.name }); } else { st.s = 'guard'; call('Get ready', 'Hold the bat still, toe down, and the bowler comes in.'); }
+  if (opt.path === 'on') { ground?.shot('track'); lineUpHint(); link.tell({ type: 'next', name: d.name }); } else { st.s = 'guard'; call('Get ready', 'Hold the bat still, toe down, and the bowler comes in.'); }
 }
 function contact(s, hit, speed, rec) {
   const d = st.d, at = Math.max(st.rel + 1, Math.min(s.t, st.rel + d.arrive * 1000 + 60)), from = d.pos((at - st.rel) / 1000), res = fieldBall(flight(from, hit, opt.hand), men);
@@ -105,7 +115,7 @@ function tellResult() {
   call(big, sub); link.tell({ type: 'result', big, sub: `${hit.name}. ${st.when}.`, speed, out: res.out });
 }
 function finishMiss() {
-  const d = st.d, m = st.miss, out = d.hitsStumps, big = out ? 'Bowled!' : m ? 'Missed' : 'Left alone', sub = m ? `Swung ${Math.abs(Math.round(m.err))} ms ${m.err < 0 ? 'early' : 'late'}` : 'No swing';
+  const d = st.d, m = st.miss, out = d.hitsStumps, big = out ? 'Bowled!' : m?.wide ? 'Out of reach' : m ? 'Missed' : 'Left alone', sub = m?.wide ? 'Move closer to the ball with − and +' : m ? `Swung ${Math.abs(Math.round(m.err))} ms ${m.err < 0 ? 'early' : 'late'}` : 'No swing';
   record({ err: m ? m.err : null, contact: false, shot: m ? 'Miss' : 'No shot', grade: m ? m.grade : '', speed: m ? m.speed : 0, runs: 0, out, how: out ? 'Bowled' : '', fielder: '', end: null, dist: 0, backlift: m ? m.backlift : 0 });
   call(big, sub); link.tell({ type: 'result', big, sub, speed: m ? m.speed : 0, out }); ground?.shot('track'); st = { ...st, s: 'over', live: true, t: now(), ms: 2600, out };
 }
@@ -188,6 +198,8 @@ function panel(id) { for (const [b, p] of [['fieldBtn', 'fieldBox'], ['optBtn', 
 $('fieldBtn').onclick = () => panel($('fieldBox').hidden ? 'fieldBox' : null); $('optBtn').onclick = () => panel($('optBox').hidden ? 'optBox' : null); $('fieldDone').onclick = () => panel(null); $('cv').addEventListener('pointerdown', () => panel(null));
 addEventListener('keydown', e => { if (e.key === 'Escape') panel(null); });
 const apply = () => { if (ground) { ground.hand = opt.hand; ground.view = opt.view; } if (st.s === 'free') layout(); dirty = true; };
+document.querySelectorAll('#move [data-move]').forEach(b => { b.onclick = () => { move(Number(b.dataset.move)); b.blur(); }; }); $('stance').onclick = () => { move(0); $('stance').blur(); };
+addEventListener('keydown', e => { const k = { '+': 1, '=': 1, ArrowRight: 1, '-': -1, '_': -1, ArrowLeft: -1 }[e.key]; if (k && !e.ctrlKey && !e.metaKey && !/INPUT|SELECT|^g$/.test(document.activeElement.tagName)) { e.preventDefault(); move(k); } });
 $('bowl').onclick = () => { snd.unlock(); setOn(!on); };
 addEventListener('pointerdown', () => snd.unlock(), { once: true });
 addEventListener('keydown', e => { if (e.code === 'Space' && !/BUTTON|INPUT|SELECT|g/.test(document.activeElement.tagName) && !$('bowl').disabled) { e.preventDefault(); snd.unlock(); setOn(!on); } });
@@ -200,5 +212,5 @@ const n1 = v => Number.isFinite(v) ? +v.toFixed(4) : '';
 $('csvLog').onclick = () => { const h = ['type', 'number', 'pace_kmh', 'ball_type', 'shot', 'contact', 'timing_ms', 'bat_speed_kmh', 'backlift_deg', 'runs', 'distance_m', 'out', 'fielder', 'time_s', 'rotation_deg_s', 'direction', 'used_for']; save('cricket-swing-log.csv', [h, ...balls.map(b => ['ball', b.n, b.pace, b.type, b.shot, b.grade, b.err === null ? '' : Math.round(b.err), b.speed, b.backlift, b.runs, b.dist, b.how, b.fielder, '', '', '', '']), ...swings.map(s => ['swing', s.n, '', '', '', '', '', s.speed, s.backlift, '', '', '', '', ((s.t - t0) / 1000).toFixed(2), s.gyro, s.dir, s.use])]); };
 $('csvRaw').onclick = () => save('cricket-swing-raw-motion.csv', [['time_ms', 'qx', 'qy', 'qz', 'qw', 'rotation_deg_s', 'acceleration_ms2', 'force_g', 'toe_right', 'toe_up', 'toe_back', 'bat_speed_kmh', 'bat_lift_deg'], ...raw.map(r => r.map(n1))]);
 $('clear').onclick = () => { if (!confirm('Clear all balls, swings and motion from this session?')) return; balls = []; swings = []; raw = []; best = 0; t0 = now(); dirty = true; };
-window.cricket = { get bowler() { return team ? team.men[10].z : null; }, get state() { return st.s; }, get fps() { return ground?.fps; }, get quality() { return ground?.low || 0; } }; // read-only, for checks
+window.cricket = { get bowler() { return team ? team.men[10].z : null; }, get state() { return st.s; }, get shift() { return ground ? ground.shift : stance; }, get fps() { return ground?.fps; }, get quality() { return ground?.low || 0; } }; // read-only, for checks
 apply(); pair(); loop();

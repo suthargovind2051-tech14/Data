@@ -75,11 +75,16 @@ function hold(btn, f) {
 }
 hold($('recentre'), () => { aimed = false; show('aim'); link?.tell({ type: 'bowl', on: false }); buzz(30); });
 hold($('bowl'), () => { link?.tell({ type: 'bowl', on: !running }); buzz(30); });
+document.querySelectorAll('[data-move]').forEach(b => { // acts on touch; keep holding to keep moving
+  let t; const go = () => link?.tell({ type: 'move', dir: Number(b.dataset.move) }), off = () => clearInterval(t);
+  b.addEventListener('pointerdown', () => { off(); go(); buzz(12); t = setInterval(go, 220); }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => b.addEventListener(n, off)); b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') go(); });
+});
 addEventListener('contextmenu', e => e.preventDefault());
 
 const say = (big, spd, sub) => { $('big').textContent = big; $('spd').textContent = spd; $('sub').textContent = sub; };
 function onMsg(m) {
   if (m.type === 'state') { running = !!m.on; $('bowl').firstElementChild.textContent = running ? 'Pause bowling' : 'Start bowling'; }
+  if (m.type === 'stance') $('stance').textContent = String(m.label);
   if (!aimed) return;
   if (m.type === 'next') say(String(m.name), '', 'Look at the laptop for the ball\'s path, then hold the bat still.');
   if (m.type === 'run') say('Bowler running in', '', '');

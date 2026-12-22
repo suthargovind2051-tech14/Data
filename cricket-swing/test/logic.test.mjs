@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { quatFromEuler, rotate, headingFrom, toGame, SwingTracker, Dejitter, ClockSync, REACH } from '../public/js/motion.js';
-import { makeDelivery, judge, flight, fly, CONTACT_Z, BALLS, SPEEDS, BOUNDARY, PITCH_MID, DT } from '../public/js/play.js';
+import { makeDelivery, judge, flight, fly, CONTACT_Z, lineGap, MOVE_MAX, BALLS, SPEEDS, BOUNDARY, PITCH_MID, DT } from '../public/js/play.js';
 import { fieldBall, lineUp, preset, PRESETS, SPOTS, nameOf, clampSpot, ran } from '../public/js/field.js';
 const D = Math.PI / 180, near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
 export const mul = (a, b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0], a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
@@ -98,4 +98,10 @@ test('awkward heights make mis-hits', () => { assert.equal(judge(sw(), 60, 90, 1
 test('a match-like innings gives a believable spread', () => {
   const rnd = seeded(11), tally = { out: 0, 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 6: 0 }, N = 600; for (let i = 0; i < N; i++) { const hand = i % 2 ? 1 : -1, d = makeDelivery({ hand, rnd }), a = (rnd() - .5) * 2.4, s = 9 + rnd() * 14, up = (rnd() - .35) * 8; const h = judge(sw({ speed: s, fwd: s * Math.cos(a), v: [Math.sin(a) * s, up, -Math.cos(a) * s], lift: rnd() < .35 ? 75 : 15 }), (rnd() + rnd() + rnd() - 1.5) * 130, d.kmh, hand, d.pos(d.arrive)[1]); if (!h.contact) continue; const r = fieldBall(flight(d.pos(d.arrive), h, hand), lineUp(preset('balanced'), hand, d), rnd); assert.ok(Number.isFinite(r.end) && r.end < 20); tally[r.out ? 'out' : r.runs]++; }
   console.log('# spread', JSON.stringify(tally)); assert.ok(tally.out / N < .3 && tally.out > 20); assert.ok(tally[4] + tally[6] > 40); assert.ok(tally[1] > 60);
+});
+test('moving sideways changes reach and shot direction', () => {
+  const rnd = seeded(3); for (const type of Object.keys(BALLS)) for (const hand of [1, -1]) for (let i = 0; i < 100; i++) { const d = makeDelivery({ type, hand, rnd }), g = lineGap(d.pos(d.arrive)[0], 0, hand); assert.ok(Math.abs(g) <= .42, `${type} comfortable from the centre: ${g}`); }
+  near(lineGap(.1, 0, 1), 0, 1e-9); near(lineGap(-.1, 0, -1), 0, 1e-9);
+  assert.ok(judge(sw(), 0, 90, 1, .7, .7).wide); assert.equal(judge(sw(), 0, 90, 1, .7, .7).contact, false); assert.equal(judge(sw(), 0, 90, 1, .7, .5).grade, 'Good contact'); assert.equal(judge(sw(), 0, 90, 1, .7, 0).grade, 'Middled');
+  assert.ok(judge(sw(), 0, 90, 1, .7, .3).az > judge(sw(), 0, 90, 1, .7, -.3).az); assert.ok(Math.abs(lineGap(.2, -MOVE_MAX, 1)) > .65);
 });
