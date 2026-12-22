@@ -33,12 +33,14 @@ const RUN = 3735, arrive = makeDelivery({ type: 'fast', speed: .7, hand: -1, rnd
 const ball = async (err, side = 0) => { const n = Number(await T(lap, '#balls'));
   // the bowler takes a fixed time from the first step to release, so the whole ball can be timed from the start of the run-up
   const go = ph.waitForFunction(([a, s]) => { if (document.querySelector('#big').textContent !== 'Bowler running in') return false; sim.side = s; if (a !== null) sim.swingAt = performance.now() + a; return true; }, [err === null ? null : RUN + arrive + err, side], { timeout: 40000, polling: 5 }); if (big) { await lap.waitForTimeout(1300); await shot(lap, '3a-path'); } await go; const t0 = Date.now(), at = async (ms, n) => { await lap.waitForTimeout(Math.max(0, t0 + RUN + ms - Date.now())); await shot(lap, n); };
-  if (big) { await at(-1500, '3b-runup'); await at(arrive - 150, '3-impact'); await at(arrive + 600, '4-flight'); await at(arrive + 1500, '4b-field'); }
+  if (big) { await at(-1500, '3b-runup'); await at(arrive - 150, '3-impact'); await at(arrive + 600, '4-flight'); await lap.waitForFunction(() => cricket.state === 'over', null, { timeout: 30000 }); await lap.waitForTimeout(500); await shot(lap, '4b-trail'); }
   await lap.waitForFunction(k => Number(document.querySelector('#balls').textContent) > k, n, { timeout: 40000 }); const r = (await lap.locator('#log tbody tr').first().locator('td').allTextContents()).join(' | '); await ph.waitForFunction(() => document.querySelector('#big').textContent !== 'Watch the ball', null, { timeout: 15000 }); return r; };
 await lap.evaluate(() => { Math.random = () => 0.5; }); // from here every ball is the same
 const ms = r => { const m = r.match(/(\d+) ms (early|late)/); return m ? (m[2] === 'early' ? -1 : 1) * m[1] : NaN; };
 const tap = s => lap.evaluate(q => document.querySelector(q).click(), s); let r;
 if (part.startsWith('timing')) { await tap('[data-path=off]'); await tap('[data-field=attacking]'); await tap('#bowl'); }
+// where the bowler is when each run-up begins
+if (part.startsWith('timing')) await lap.evaluate(() => { window.runs = []; let was = ''; setInterval(() => { const s = cricket.state; if (s === 'run' && was !== 'run') runs.push(Math.round(cricket.bowler)); was = s; }, 10); });
 if (part === 'timing') {
   r = await ball(0); check('on-time swing is hit', Math.abs(ms(r)) < 45 && /drive/i.test(r), r);
   r = await ball(250); check('late swing misses', /Miss|Bowled/.test(r) && ms(r) > 190, r);
@@ -56,5 +58,6 @@ if (part === 'flow') {
   const man = lap.locator('#map .man').first(); await man.focus(); for (let i = 0; i < 3; i++) await lap.keyboard.press('ArrowUp'); const own = await lap.evaluate(() => JSON.parse(localStorage.getItem('cs.field'))[0][1]); check('fielder moves and is saved', own === 9, String(own)); await tap('#fieldDone');
   await lap.reload(); await ph.waitForSelector('#aim:not([hidden])', { timeout: 30000 }).then(() => check('phone reconnects after laptop reload', true), () => check('phone reconnects after laptop reload', false));
 }
-if (part === 'look') { await tap('#fieldBtn'); await lap.waitForTimeout(1500); await shot(lap, '2b-field'); await tap('#fieldDone'); await tap('#bowl'); r = await ball(0, -45); check('swing across goes to one side', !/Straight/.test(r), r); await lap.waitForTimeout(1500); await shot(lap, '5-after'); await shot(ph, 'p3-result'); }
+if (part === 'look') { await tap('#fieldBtn'); await lap.waitForTimeout(1500); await shot(lap, '2b-field'); await tap('#fieldDone'); await tap('#bowl'); r = await ball(0, -45); check('swing across goes to one side', !/Straight/.test(r), r); r = await ball(null); await shot(lap, '5-after'); await shot(ph, 'p3-result'); }
+if (part.startsWith('timing')) { const z = await lap.evaluate(() => runs); check('the bowler runs in from his mark every ball', z.length >= 2 && z.every(v => v <= -34), z.join(', ')); }
 check('no page errors', !errs.length, errs.join(' ; ')); console.log(fails ? `${part}: ${fails} failed` : `${part}: all passed`); process.exit(fails ? 1 : 0);

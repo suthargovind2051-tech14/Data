@@ -122,3 +122,10 @@ export class ClockSync {
   get offset() { return this.best ? this.best.off : 0; }
   get rtt() { if (!this.s.length) return null; const r = this.s.slice(-8).map(x => x.rtt).sort((a, b) => a - b); return r[r.length >> 1]; }
 }
+
+// Where the bat will be `ms` after its last reading, from how it was turning. Hides the delay between phone and picture.
+export function ahead(prev, cur, ms) {
+  const dt = cur.t - prev.t, k = dt > 4 && dt < 60 ? Math.min(35, Math.max(0, ms)) / dt : 0;
+  const turn = (a, b) => { const d = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])), an = Math.acos(d); if (an < .01 || an > 1) return b; const o = [0, 1, 2].map(i => (b[i] * d - a[i]) / Math.sin(an)), w = an * k; return b.map((x, i) => x * Math.cos(w) + o[i] * Math.sin(w)); };
+  return { blade: turn(prev.blade, cur.blade), face: turn(prev.face, cur.face) };
+}

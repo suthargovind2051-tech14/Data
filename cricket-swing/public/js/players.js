@@ -15,8 +15,8 @@ function cloth(key, o, code, normal) {
   };
   m.customProgramCacheKey = () => key; return m;
 }
-function kit(skinMap, env, fine) {
-  const k = fine ? 'f' : 'c', m = {}, n = s => fine ? s : '';
+function kit(skinMap, env) {
+  const k = '', m = {}, n = s => s;
   m.skin = [0xffffff, 0xd2ab8c, 0xa67c5e].map(c => cloth('skin' + k, { map: skinMap, color: c, roughness: 0.52, side: T.FrontSide }, '')); // three skin tones
   m.shirt = cloth('shirt' + k, {}, 'if (r.y < 1.046 && ax < .23) discard; vec3 c = vec3(.80,.145,.022); float side = smoothstep(.004,-.004, ax < .235 ? .150 - ax + .30 * max(0., abs(r.z - .02) - .055) : 1.); c = mix(c, vec3(.012,.026,.075), side * smoothstep(1.36,1.33,r.y)); float u = dot(vec3(ax,r.y,r.z) - vec3(.184,1.496,.019), vec3(.662,-.749,.014)); c = mix(c, vec3(.012,.026,.075), step(.18,ax) * smoothstep(.180,.184,u)); diffuseColor.rgb = c * (.93 + .10 * vn(r.xy * 500.));',
     n('vec3 q = vRest; float aa = atan(q.x, q.z - .01); float tw = smoothstep(1.30, 1.08, q.y); float hh = mix(crease(vec2(aa * 2.6 + q.y * 3.5, q.y * 7. + aa * 1.3)) * (.45 + .55 * tw), crease(vec2(q.y * 13. + q.x * 9., q.z * 9.)), step(.215, abs(q.x))); normal = bump(normal, hh * .0062, 1.);'));
@@ -36,6 +36,16 @@ function simplify(g, cell) { // far-away version: snap corners to a coarse grid 
   for (let i = 0; i < src.length; i += 3) { const a = rep[src[i]], b = rep[src[i + 1]], c = rep[src[i + 2]]; if (a !== b && b !== c && a !== c) out.push(a, b, c); }
   const o = new T.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(out); o.boundingSphere = g.boundingSphere; return o;
 }
+// One small mesh for a player far away: all parts merged, plain colours painted on, about a tenth of the triangles.
+const PAINT = { skin: (x, y, z, t) => t, hands: (x, y, z, t) => t, gloves: () => [.62, .30, .05], pads: () => [.8, .8, .775], straps: () => [.8, .8, .775], shoes: (x, y) => y < .023 ? [.035, .05, .1] : [.8, .81, .8], hair: () => [.004, .003, .003], cap: () => [.012, .026, .075], trousers: () => [.014, .03, .085],
+  shirt: (x, y, z) => { const a = Math.abs(x); return (a < .235 ? a > .15 + .3 * Math.max(0, Math.abs(z - .02) - .055) : (a - .184) * .662 - (y - 1.496) * .749 > .18) && y < 1.36 ? [.012, .026, .075] : [.80, .145, .022]; } };
+function merge(lo, parts, tone) {
+  const P = [], N = [], C = [], SI = [], SW = [], I = [];
+  for (const n of parts) { const g = lo[n], a = g.attributes, map = new Map(), keep = i => !(n === 'shirt' && a.position.getY(i) < 1.046 && Math.abs(a.position.getX(i)) < .23) && !(n === 'hair' && a.position.getY(i) > 1.805);
+    const at = i => { if (map.has(i)) return map.get(i); const k = P.length / 3, x = a.position.getX(i), y = a.position.getY(i), z = a.position.getZ(i), nb = a.normal.data.array; P.push(x, y, z); N.push(nb[i * 4] / 127, nb[i * 4 + 1] / 127, nb[i * 4 + 2] / 127); C.push(...PAINT[n](x, y, z, tone)); for (let j = 0; j < 4; j++) { SI.push(a.skinIndex.array[i * 4 + j]); SW.push(a.skinWeight.array[i * 4 + j]); } map.set(i, k); return k; };
+    const q = g.index.array; for (let i = 0; i < q.length; i += 3) if (keep(q[i]) || keep(q[i + 1]) || keep(q[i + 2])) I.push(at(q[i]), at(q[i + 1]), at(q[i + 2])); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setAttribute('skinIndex', new T.BufferAttribute(new Uint8Array(SI), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(SW), 4, true)); g.setIndex(I); g.boundingSphere = lo.skin.boundingSphere; return g;
+}
 export async function loadPlayers(renderer, base = '/players/') {
   const get = async (n, kind) => { const r = await fetch(base + n); if (!r.ok) throw new Error(n + ' missing'); return r[kind](); };
   const [meta, buf, envB, skin] = await Promise.all([get('player.json', 'json'), get('player.bin', 'arrayBuffer'), get('env_dusk.bin', 'arrayBuffer'), new T.TextureLoader().loadAsync(base + 'skin.jpg')]);
@@ -45,12 +55,12 @@ export async function loadPlayers(renderer, base = '/players/') {
     g.setAttribute('position', new T.BufferAttribute(new Float32Array(buf, p.pos, p.nv * 3), 3)); g.setAttribute('normal', new T.InterleavedBufferAttribute(nb, 3, 0, true)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(buf, p.uv, p.nv * 2), 2));
     g.setAttribute('skinIndex', new T.BufferAttribute(new Uint8Array(buf, p.si, p.nv * 4), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(buf, p.sw, p.nv * 4), 4, true));
     g.setIndex(new T.BufferAttribute(p.nv > 65535 ? new Uint32Array(buf, p.idx, p.ni) : new Uint16Array(buf, p.idx, p.ni), 1)); g.setAttribute('ao', new T.BufferAttribute(new Uint8Array(buf, p.ao, p.nv * 4), 4, true));
-    g.boundingSphere = ball; hi[p.name] = g; lo[p.name] = simplify(g, p.name === 'hands' || p.name === 'gloves' ? .018 : .026);
+    g.boundingSphere = ball; hi[p.name] = g; lo[p.name] = simplify(g, p.name === 'hands' || p.name === 'gloves' ? .02 : .034);
   }
   const s = new Uint16Array(envB), w = 256, h = 128, o = new Uint16Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 3, j = (y * w + x) * 4; o[j] = s[i]; o[j + 1] = s[i + 1]; o[j + 2] = s[i + 2]; o[j + 3] = 15360; }
   const e = new T.DataTexture(o, w, h, T.RGBAFormat, T.HalfFloatType); e.mapping = T.EquirectangularReflectionMapping; e.magFilter = e.minFilter = T.LinearFilter; e.needsUpdate = true;
   const pm = new T.PMREMGenerator(renderer), env = pm.fromEquirectangular(e).texture; pm.dispose(); e.dispose();
-  return { meta, geo: hi, lo, mats: kit(skin, env, true), matsLo: kit(skin, env, false) };
+  return { meta, geo: hi, lo, mats: kit(skin, env), far: new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }) };
 }
 
 /* ---------- poses (rig space: facing +z, left = +x) ---------- */
@@ -79,14 +89,14 @@ function gait(ph, v) { // running at v m/s; ph advances by pi each step
 /* ---------- the team ---------- */
 export class Team {
   constructor(scene, A) {
-    this.A = A; this.m = new H.BowlMotion(); this.t = 0; this.frame = 0;
+    this.A = A; this.m = new H.BowlMotion(); this.t = 0; this.frame = 0; const cache = {};
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), k = g.createRadialGradient(32, 32, 2, 32, 32, 32); k.addColorStop(0, 'rgba(0,0,0,.42)'); k.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = k; g.fillRect(0, 0, 64, 64);
     const blob = new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false }), disc = new T.PlaneGeometry(1.15, 1.15).rotateX(-PI / 2);
     this.men = Array.from({ length: 11 }, (_, i) => {
-      const keeper = i === 9, parts = ['skin', keeper ? 'gloves' : 'hands', 'shirt', 'trousers', 'shoes', 'hair', 'cap', ...(keeper ? ['pads', 'straps'] : [])], tone = [0, 1, 2, 1, 0, 2, 1, 0, 1, 2, 1][i], pick = m => ({ ...m, skin: m.skin[tone], hands: m.skin[tone] });
-      const hi = pick(A.mats), lo = pick(A.matsLo), rig = new H.Rig(A, { parts, mats: hi }), sh = new T.Mesh(disc, blob); scene.add(rig.root, sh);
-      for (const x of Object.values(rig.mesh)) x.frustumCulled = true;
-      return { i, rig, hi, lo, sh, fine: true, keeper, bowler: i === 10, x: 0, z: 0, yaw: 0, y: 0, lean: 0, cur: { ...STAND }, ph: i, hand: V(0, 0, 0), seed: i * 1.7 };
+      const keeper = i === 9, parts = ['skin', keeper ? 'gloves' : 'hands', 'shirt', 'trousers', 'shoes', 'hair', 'cap', ...(keeper ? ['pads', 'straps'] : [])], tone = [0, 1, 2, 1, 0, 2, 1, 0, 1, 2, 1][i], mats = { ...A.mats, skin: A.mats.skin[tone], hands: A.mats.skin[tone] };
+      const rig = new H.Rig(A, { parts, mats }), key = tone + (keeper ? 'k' : ''), geo = cache[key] ||= merge(A.lo, parts, [[.46, .235, .15], [.31, .11, .05], [.19, .05, .02]][tone]), far = new T.SkinnedMesh(geo, A.far), sh = new T.Mesh(disc, blob); far.bind(rig.skel, new T.Matrix4()); rig.root.add(far); scene.add(rig.root, sh);
+      for (const x of Object.values(rig.mesh)) { x.frustumCulled = true; x.receiveShadow = false; x.castShadow = i > 8; }
+      return { i, rig, far, sh, fine: null, keeper, bowler: i === 10, x: 0, z: 0, yaw: 0, y: 0, lean: 0, cur: { ...STAND }, ph: i, hand: V(0, 0, 0), seed: i * 1.7 };
     });
   }
   dur(d) { return this.lead(d).ramp + (this.m.k.tR - this.lead(d).t0) / (d.spin ? .92 : 1); } // seconds from the first step to release
@@ -96,9 +106,10 @@ export class Team {
   update(dt, c, cam) {
     if (!this.list) return; this.t += dt; this.frame++; this.holder = null;
     for (const m of this.men) {
-      const far = Math.hypot(cam.x - m.x, cam.z - m.z) > 17; if (far === m.fine) { m.fine = !far; for (const [n, x] of Object.entries(m.rig.mesh)) { x.geometry = (far ? this.A.lo : this.A.geo)[n]; x.material = (far ? m.lo : m.hi)[n]; } }
-      const busy = c.mode === 'field' && c.res.events.some(e => e.who === m.i); if (this.slow && far && !busy && !m.bowler && (this.frame + m.i) % 3) continue;
-      const step = this.slow && far && !busy && !m.bowler ? dt * 3 : dt; m.bowler && c.mode !== 'field' && !m.free ? this.bowl(m, c) : this.man(m, c, step);
+      const dist = Math.hypot(cam.x - m.x, cam.z - m.z), fine = dist < (m.fine ? 15 : 13) && !this.slow; if (fine !== m.fine) { m.fine = fine; m.far.visible = !fine; for (const x of Object.values(m.rig.mesh)) x.visible = fine; }
+      m.rig.root.visible = dist > 1.8 || c.mode === 'field'; // never stand inside the camera
+      const calm = !m.bowler && !m.keeper && !fine && (c.mode === 'stand' || (c.mode === 'field' && !m.moving && !c.res.events.some(e => e.who === m.i))); if (calm && (this.frame + m.i) % 3) continue; // someone just standing there doesn't need every frame
+      const step = calm ? dt * 3 : dt; m.bowler && c.mode !== 'field' && !m.free ? this.bowl(m, c) : this.man(m, c, step);
       m.sh.position.set(m.px, .015, m.pz); m.sh.scale.setScalar(m.lean > .8 ? 1.4 : 1);
     }
   }
@@ -120,7 +131,7 @@ export class Team {
     const f = m.home, u = c.u, ball = c.ball, e = c.mode === 'field' && c.res.events.find(e => e.who === m.i && (e.kind === 'catch' || e.kind === 'stop' || u < e.t + .75));
     if (m.bowler) m.free = true;
     let gx = m.x, gz = m.z, pose = null, look = ball || [0, 1, -1], tgt = ball, tw = 0, lean = 0, y = 0, rate = 14, face = null, v = 0, exact = false;
-    const T0 = this.t + m.seed;
+    const T0 = this.t + m.seed; m.moving = false;
     if (e) {
       const [bx, by, bz] = e.p, dx = bx - e.start[0], dz = bz - e.start[1], d = Math.hypot(dx, dz) || .001, ux = dx / d, uz = dz / d, k = u - e.t, off = { stand: .42, jump: .22, pick: .5, slide: .75, dive: Math.min(2, Math.max(.6, d)) }[e.mode];
       const goal = Math.max(0, d - off), need = ran(e.t - e.react) || 1, s = goal * Math.min(1, ran(u - e.react) / Math.min(need, Math.max(goal, .01))); exact = true;
@@ -149,7 +160,7 @@ export class Team {
       if (c.mode === 'live') { const k = smooth((c.since - c.d.tKeeper + .4) / .4); gx = f.x + (p[0] - f.x) * k * .8; tw = k; tgt = c.since > c.d.tKeeper ? p : ball; if (c.since > c.d.tKeeper && !c.d.hitsStumps) this.holder = m; if (c.cheer) { pose = CHEER; tw = 0; y = Math.abs(Math.sin(T0 * 7)) * .12; } gz = f.z + .28; }
       else gz = f.z + .28;
     } else { const near = c.mode === 'run' ? smooth((c.tb - this.dur(c.d) + 1.3) / .7) : c.mode === 'live' ? 1 : 0; pose = mix(STAND, READY, near); if (c.cheer) { pose = CHEER; y = Math.abs(Math.sin(T0 * 7)) * .12; } }
-    if (!pose || (v > .8 && !tw)) { m.ph += v * dt / (.95 + .09 * v) * PI; const g = gait(m.ph, v); pose = pose && v < .8 ? pose : g; rate = Math.max(rate, 26); }
+    m.moving = v > .2 || !!c.cheer; if (!pose || (v > .8 && !tw)) { m.ph += v * dt / (.95 + .09 * v) * PI; const g = gait(m.ph, v); pose = pose && v < .8 ? pose : g; rate = Math.max(rate, 26); }
     const sway = v < .5 && !tw ? Math.sin(T0 * 1.6) * .006 : 0, k = 1 - Math.exp(-dt * rate); m.cur = mix(m.cur, pose, k); const out = { ...m.cur, pel: [m.cur.pel[0], m.cur.pel[1] + sway, m.cur.pel[2]] };
     const kp = exact ? 1 - Math.exp(-dt * 30) : 1; m.x += (gx - m.x) * kp; m.z += (gz - m.z) * kp; if (face === null) face = Math.atan2(look[0] - m.x, look[2] - m.z); let da = (face - m.yaw) % (2 * PI); if (da > PI) da -= 2 * PI; if (da < -PI) da += 2 * PI; m.yaw += da * (1 - Math.exp(-dt * 11));
     m.lean += (lean - m.lean) * (1 - Math.exp(-dt * 26)); m.y += (y - m.y) * (1 - Math.exp(-dt * 30));

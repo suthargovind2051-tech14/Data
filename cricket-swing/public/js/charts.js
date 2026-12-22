@@ -1,7 +1,8 @@
 // Small canvas charts for the tracker. One series per chart, one axis each.
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const C = { ink: css('--ink'), mute: css('--mute'), line: css('--line'), volt: css('--volt'), ice: css('--ice'), ember: css('--ember'), panel: css('--panel') };
-function fit(cv) { const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1), w = Math.round(r.width * d), h = Math.round(r.height * d); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, r.height); g.font = '12px Inter, system-ui, sans-serif'; return [g, r.width, r.height]; }
+const sizes = new WeakMap(), watch = new ResizeObserver(l => l.forEach(e => sizes.set(e.target, e.contentRect)));
+function fit(cv) { let r = sizes.get(cv); if (!r) { r = cv.getBoundingClientRect(); sizes.set(cv, r); watch.observe(cv); } const d = Math.min(2, devicePixelRatio || 1), w = Math.round(r.width * d), h = Math.round(r.height * d); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, r.height); g.font = '12px Inter, system-ui, sans-serif'; return [g, r.width, r.height]; }
 
 export class Trace { // last few seconds of one measurement
   constructor(cv, { color, min, unit, span = 8000 }) { Object.assign(this, { cv, color: C[color], min, unit, span, top: min, hover: null }); cv.addEventListener('pointermove', e => { this.hover = e.offsetX; }); cv.addEventListener('pointerleave', () => { this.hover = null; }); }

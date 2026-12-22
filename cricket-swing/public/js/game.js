@@ -1,5 +1,5 @@
 import { Laptop } from './link.js';
-import { SwingTracker, headingFrom, toGame, rotate } from './motion.js';
+import { SwingTracker, ahead, headingFrom, toGame, rotate } from './motion.js';
 import { makeDelivery, judge, flight, BALLS, SPEEDS, DT, BOUNDARY, PITCH_MID, WINDOW } from './play.js';
 import { lineUp, fieldBall, preset } from './field.js';
 import { FieldMap, cleanSpots } from './fieldmap.js';
@@ -14,9 +14,10 @@ const opt = { ball: BALLS[keep.get('ball')] ? keep.get('ball') : 'mix', speed: S
 let ground = null;
 try { ground = new Ground($('cv')); } catch (e) { console.error(e); $('call').style.top = '40%'; $('callBig').textContent = '3D is off'; $('callSub').textContent = 'Turn on hardware acceleration in the browser settings. The tracker still works.'; }
 let team = null, teamState = ground ? 'loading' : 'none', men = [];
-if (ground) loadPlayers(ground.r).then(A => { team = new Team(ground.s, A); teamState = 'ready'; layout(); }).catch(e => { console.warn(e); teamState = 'none'; });
+if (ground) loadPlayers(ground.r).then(A => { team = new Team(ground.s, A); layout(); team.update(.016, cx, ground.camPos); ground.warm(); teamState = 'ready'; }).catch(e => { console.warn(e); teamState = 'none'; });
+let cx = { mode: 'stand' }; // what the fielding side should be doing
 const tracker = new SwingTracker(), speedT = new Trace($('cSpeed'), { color: 'volt', min: 40, unit: 'km/h' }), forceT = new Trace($('cForce'), { color: 'ice', min: 4, unit: 'g' });
-let link, frame = null, hist = [], force = [], marks = [], raw = [], balls = [], swings = [], best = 0, t0 = now(), lastMotion = 0;
+let link, frame = null, prevFrame = null, hist = [], force = [], marks = [], raw = [], balls = [], swings = [], best = 0, t0 = now(), lastMotion = 0;
 let on = false, st = { s: 'free', t: 0 }, tab = 'B', dirty = true;
 
 /* ---------- pairing ---------- */
@@ -53,7 +54,7 @@ const tellState = () => link.tell({ type: 'state', on });
 /* ---------- motion ---------- */
 function onMotion(s) {
   lastMotion = now(); const r = tracker.push(s); if (!r) return;
-  const f = frame = r.frame, kmh = f.speed * KMH;
+  prevFrame = frame; const f = frame = r.frame, kmh = f.speed * KMH;
   // whichever side of the phone faces the bowler when the player first settles is the bat's face
   if (!faceSet && f.lift < 50 && tracker.still(350)) { if (ground) ground.face = f.face[2] <= 0 ? 1 : -1; faceSet = true; }
   hist.push({ t: f.t, v: kmh, blade: f.blade }); force.push({ t: f.t, v: s.g });
@@ -80,17 +81,17 @@ const COMING = ['show', 'guard', 'run'];
 function setOn(v) { if (v && (tracker.heading === null || !link.open)) v = false; on = v; $('bowl').textContent = on ? 'Pause bowling' : 'Start bowling'; if (on) { panel(null); if (st.s === 'free') next(); } if (!on && COMING.includes(st.s)) { free(); call('', ''); } link?.tell({ type: 'state', on }); }
 function clearBall() { if (!ground) return; ground.setBall(null); ground.setBallTrail(null); ground.showPath(null); ground.bowled(false); ground.shot('behind'); }
 function free() { st = { s: 'free', t: now() }; clearBall(); layout(); }
-function layout(d) { men = lineUp(opt.spots, opt.hand, d || makeDelivery({ type: 'fast', speed: SPEEDS[opt.speed], hand: opt.hand, rnd: () => .5 })); team?.place(men); }
+function layout(d) { cx = { mode: 'stand', d };  men = lineUp(opt.spots, opt.hand, d || makeDelivery({ type: 'fast', speed: SPEEDS[opt.speed], hand: opt.hand, rnd: () => .5 })); team?.place(men); }
 function next() {
   clearBall(); const d = makeDelivery({ type: opt.ball, speed: SPEEDS[opt.speed], hand: opt.hand }); layout(d); st = { s: 'show', t: now(), d };
-  if (opt.path === 'on') { ground?.shot('path', { z: d.keeperZ }); call(d.name, `${d.kmh} km/h. ${d.note}.`); link.tell({ type: 'next', name: d.name }); } else { st.s = 'guard'; call('Get ready', 'Hold the bat still, toe down, and the bowler comes in.'); }
+  if (opt.path === 'on') { ground?.shot('track'); call(d.name, `${d.kmh} km/h. ${d.note}.`); link.tell({ type: 'next', name: d.name }); } else { st.s = 'guard'; call('Get ready', 'Hold the bat still, toe down, and the bowler comes in.'); }
 }
 function contact(s, hit, speed, rec) {
   const d = st.d, at = Math.max(st.rel + 1, Math.min(s.t, st.rel + d.arrive * 1000 + 60)), from = d.pos((at - st.rel) / 1000), res = fieldBall(flight(from, hit, opt.hand), men);
   if (hit.name === 'Defence' && !res.out) { res.runs = 0; res.end = Math.min(res.end, 2.6); }
   snd.hit(hit.grade === 'Middled' ? 1 : hit.grade === 'Edged' ? .3 : .8); link.tell({ type: 'contact', grade: hit.grade });
   const when = Math.abs(hit.err) <= 15 ? 'Perfect timing' : `${Math.abs(Math.round(hit.err))} ms ${hit.err < 0 ? 'early' : 'late'}`, last = res.events.at(-1);
-  st = { s: 'field', done: true, t: now(), t0: at, d, hit, res, speed, rec, when, seen: 0, told: res.out ? last.t + .12 : res.rope ? (res.path.length - 1) * DT : res.end - .5, reach: res.path.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[2])), 0) };
+  st = { s: 'field', done: true, t: now(), rel: st.rel, t0: at, d, hit, res, speed, rec, when, seen: 0, told: res.out ? last.t + .12 : res.rope ? (res.path.length - 1) * DT : res.end - .5, reach: res.path.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[2])), 0) };
   if (ground) { ground.setBall(from); ground.showPath(null); ground.shot(hit.name === 'Defence' ? 'behind' : 'follow', { behind: res.path[Math.min(res.path.length - 1, 40)][2] > 1.5 }); }
   call(hit.name, `${hit.grade}. ${when}. ${speed} km/h bat speed.`, 1500);
 }
@@ -106,17 +107,16 @@ function tellResult() {
 function finishMiss() {
   const d = st.d, m = st.miss, out = d.hitsStumps, big = out ? 'Bowled!' : m ? 'Missed' : 'Left alone', sub = m ? `Swung ${Math.abs(Math.round(m.err))} ms ${m.err < 0 ? 'early' : 'late'}` : 'No swing';
   record({ err: m ? m.err : null, contact: false, shot: m ? 'Miss' : 'No shot', grade: m ? m.grade : '', speed: m ? m.speed : 0, runs: 0, out, how: out ? 'Bowled' : '', fielder: '', end: null, dist: 0, backlift: m ? m.backlift : 0 });
-  call(big, sub); link.tell({ type: 'result', big, sub, speed: m ? m.speed : 0, out }); st = { ...st, s: 'over', live: true, t: now(), ms: 2300, out };
+  call(big, sub); link.tell({ type: 'result', big, sub, speed: m ? m.speed : 0, out }); ground?.shot('track'); st = { ...st, s: 'over', live: true, t: now(), ms: 2600, out };
 }
 function record(b) { balls.push({ n: balls.length + 1, type: st.d.name, pace: st.d.kmh, ...b }); dirty = true; }
 let callT; function call(a, b = '', ms) { clearTimeout(callT); $('callBig').textContent = a; $('callSub').textContent = b; if (ms) callT = setTimeout(() => { $('callBig').textContent = $('callSub').textContent = ''; }, ms); }
 
-let cx = { mode: 'stand' }; // what the fielding side should be doing
 function step(t) {
   const d = st.d, hold = team?.handPos(); cx = { mode: 'stand', d };
   if (st.s === 'show') {
-    const u = (t - st.t) / 1000, k = Math.min(1, u / (d.tKeeper * 1.45)); if (ground) { ground.showPath(d, Math.max(.02, k)); ground.setGhost(d.pos(d.tKeeper * k)); }
-    if (u > d.tKeeper * 1.45 + 1.1) { ground?.setGhost(null); ground?.shot('behind'); st = { s: 'guard', t, d }; call('', ''); }
+    const u = (t - st.t) / 1000, k = Math.min(1, u / (d.tKeeper * 1.45)); if (ground) { ground.showPath(d, d.tKeeper * Math.max(.02, k)); ground.setGhost(d.pos(d.tKeeper * k)); }
+    if (u > d.tKeeper * 1.45 + .8) { ground?.setGhost(null); ground?.shot('behind'); st = { s: 'guard', t, d }; call('', ''); }
   } else if (st.s === 'guard') {
     const wait = teamState === 'loading'; if (t - st.t > 1600) call(wait ? 'Players walking out' : 'Get ready', wait ? 'The first ball takes a moment to load.' : 'Hold the bat still, toe down, and the bowler comes in.');
     if (!wait && t - st.t > 500 && frame && t - lastMotion < 250 && frame.lift < 75 && tracker.still(400)) { st = { s: 'run', t, d, dur: (team ? team.dur(d) : 2.4) * 1000, foot: 0 }; call('', ''); link.tell({ type: 'run' }); }
@@ -126,8 +126,7 @@ function step(t) {
     if (u >= st.dur) { ground?.showPath(null); const rel = st.t + st.dur; st = { s: 'live', t, rel, d }; marks.push({ t: rel + d.arrive * 1000 - opt.adj, label: 'Ball' }); snd.release(); link.tell({ type: 'ball' }); }
   }
   if (st.s === 'live' || (st.s === 'over' && st.live)) {
-    const u = (t - st.rel) / 1000; cx = { mode: 'live', d, since: u, ball: d.pos(Math.min(u, d.end)), cheer: st.out }; ground?.setBall(!d.hitsStumps && u > d.tKeeper && hold ? hold : cx.ball);
-    if (ground && u > d.bounce && !st.b) { st.b = 1; const p = d.pos(d.bounce); ground.setMark(p[0], p[2]); }
+    const u = (t - st.rel) / 1000; cx = { mode: 'live', d, since: u, ball: d.pos(Math.min(u, d.end)), cheer: st.out }; ground?.setBall(!d.hitsStumps && u > d.tKeeper && hold ? hold : cx.ball); ground?.showPath(d, Math.max(.02, Math.min(u, d.end))); // trail behind the ball, from the batter's view
     if (u > d.end && !st.taken) { st.taken = true; if (d.hitsStumps) { snd.stumps(); snd.cheer(); ground?.bowled(true); } else snd.thud(); }
     if (st.s === 'live' && u * 1000 > Math.max(d.end * 1000, d.arrive * 1000 + WINDOW.edge - Math.min(0, opt.adj)) + 130) finishMiss();
   } else if (st.s === 'field') {
@@ -136,8 +135,11 @@ function step(t) {
     else if (done && !r.rope && hold) ball = hold;
     if (e && u > e.t) { st.seen++; if (e.kind === 'drop') { snd.gasp(); call('Dropped!', by(e.name).replace(/^./, c => c.toUpperCase()), 1300); } else if (e.kind === 'misfield') call('Misfield', '', 900); else if (e.kind === 'stop') snd.thud(); }
     cx = { mode: 'field', u, d, res: r, ball, cheer: r.out && u > r.events.at(-1).t + .5 }; if (ground) { ground.setBall(ball); ground.setBallTrail(r.path, i); }
-    if (!st.said && u > st.told) tellResult(); if (st.said && u > r.end && u > st.told + 1.1) { call('', ''); on ? next() : free(); }
+    if (!st.said && u > st.told) tellResult(); if (st.said && u > r.end && u > st.told + 1.1) { // then show the ball that was bowled, from where the batter stood
+      ground?.setBallTrail(null); ground?.shot('track'); ground?.showPath(d, (st.t0 - st.rel) / 1000); call(d.name, `${d.kmh} km/h. ${st.when}.`); st = { s: 'over', t, d, ms: 2000, meet: d.pos((st.t0 - st.rel) / 1000) }; layout(d);
+    }
   }
+  if (st.s === 'over' && st.meet) ground?.setBall(st.meet);
   if (st.s === 'over' && t - st.t > st.ms) { call('', ''); on ? next() : free(); }
   if ((st.s === 'guard' || st.s === 'run' || st.s === 'show') && ground) ground.setBall(hold);
 }
@@ -146,15 +148,15 @@ function step(t) {
 const set = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 let last = now(), slow = 0;
 function loop() {
-  requestAnimationFrame(loop); const t = now(), dt = Math.min(.1, (t - last) / 1000); last = t; step(t); if (team) { team.slow = ground.low >= 2; team.update(dt, cx, ground.camPos); }
-  if (frame && ground) { ground.pose(frame.blade, frame.face); ground.setSwing(hist.filter(h => h.t > frame.t - 380).map(h => h.blade)); }
+  requestAnimationFrame(loop); const t = now(), dt = Math.min(.1, (t - last) / 1000); last = t; step(t); if (team) { team.slow = ground.low >= 3; team.update(dt, cx, ground.camPos); }
+  if (frame && ground) { const a = prevFrame && t - lastMotion < 120 ? ahead(prevFrame, frame, t - frame.t) : frame; ground.pose(a.blade, a.face); ground.setSwing(hist.filter(h => h.t > frame.t - 380).map(h => h.blade)); }
   ground?.render(dt);
-  if (t - slow > 66) { slow = t; tiles(t); while (marks[0]?.t < t - 9000) marks.shift(); speedT.draw(hist, t, marks); forceT.draw(force, t, []); if (dirty) { dirty = false; summary(); } }
+  if (t - slow > (st.s === 'live' || st.s === 'run' ? 125 : 80)) { slow = t; tiles(t); while (marks[0]?.t < t - 9000) marks.shift(); speedT.draw(hist, t, marks); forceT.draw(force, t, []); if (dirty) { dirty = false; summary(); } }
 }
 let tileT = 0;
 function tiles(t) {
   if (t - tileT < 120) return; tileT = t; const live = frame && t - lastMotion < 600, f = frame, x = link.stats;
-  if (link.open) status(live ? 'Live' : frame ? 'No motion arriving' : 'Connected', live || !frame ? 'on' : 'bad');
+  if (link.open) status(live ? `Live${ground?.fps ? `, ${ground.fps} fps` : ''}` : frame ? 'No motion arriving' : 'Connected', live || !frame ? 'on' : 'bad');
   set('tSpeed', live ? String(Math.round(Math.max(...hist.slice(-7).map(h => h.v)))) : '–'); set('tBest', best ? String(best) : '–');
   set('tLift', live ? Math.round(f.lift) + '°' : '–'); set('tDir', live ? sector(f.blade) : '–');
   const fz = live ? f.face.map(v => v * (ground?.face ?? 1)) : null; set('tFace', live ? (Math.hypot(fz[0], fz[2]) < .3 ? 'Flat' : Math.round(Math.abs(Math.atan2(fz[0], -fz[2]) * 180 / Math.PI)) + '°') : '–');
@@ -198,4 +200,5 @@ const n1 = v => Number.isFinite(v) ? +v.toFixed(4) : '';
 $('csvLog').onclick = () => { const h = ['type', 'number', 'pace_kmh', 'ball_type', 'shot', 'contact', 'timing_ms', 'bat_speed_kmh', 'backlift_deg', 'runs', 'distance_m', 'out', 'fielder', 'time_s', 'rotation_deg_s', 'direction', 'used_for']; save('cricket-swing-log.csv', [h, ...balls.map(b => ['ball', b.n, b.pace, b.type, b.shot, b.grade, b.err === null ? '' : Math.round(b.err), b.speed, b.backlift, b.runs, b.dist, b.how, b.fielder, '', '', '', '']), ...swings.map(s => ['swing', s.n, '', '', '', '', '', s.speed, s.backlift, '', '', '', '', ((s.t - t0) / 1000).toFixed(2), s.gyro, s.dir, s.use])]); };
 $('csvRaw').onclick = () => save('cricket-swing-raw-motion.csv', [['time_ms', 'qx', 'qy', 'qz', 'qw', 'rotation_deg_s', 'acceleration_ms2', 'force_g', 'toe_right', 'toe_up', 'toe_back', 'bat_speed_kmh', 'bat_lift_deg'], ...raw.map(r => r.map(n1))]);
 $('clear').onclick = () => { if (!confirm('Clear all balls, swings and motion from this session?')) return; balls = []; swings = []; raw = []; best = 0; t0 = now(); dirty = true; };
+window.cricket = { get bowler() { return team ? team.men[10].z : null; }, get state() { return st.s; }, get fps() { return ground?.fps; }, get quality() { return ground?.low || 0; } }; // read-only, for checks
 apply(); pair(); loop();
