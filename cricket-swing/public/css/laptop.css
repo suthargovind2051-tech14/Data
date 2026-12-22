@@ -16,7 +16,7 @@
 #qr{background:#fff;border-radius:12px;padding:14px;flex:none;width:248px;height:248px}#qr svg{display:block;width:100%;height:100%}
 .card h1{font:800 42px/1 var(--head);margin-bottom:10px;text-wrap:balance}.card p{color:var(--mute)}.card .alt{margin-top:18px;font-size:14px}.card .alt b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
 #code{font:700 40px/1.2 var(--head);letter-spacing:.14em}#fresh{margin-top:14px}
-aside{background:var(--panel);overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:20px}
+aside{background:var(--panel);overflow-y:auto;padding:20px 20px 84px;display:flex;flex-direction:column;gap:20px}
 aside header{display:flex;justify-content:space-between;align-items:baseline}h2{font:700 26px/1 var(--head)}
 #linkState{font-size:14px;color:var(--mute)}#linkState.on{color:var(--volt)}#linkState.bad{color:var(--ember)}
 #tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 10px}#tiles .wide{grid-column:span 2}

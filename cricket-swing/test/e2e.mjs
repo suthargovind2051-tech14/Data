@@ -8,7 +8,6 @@ const server = local ? await start(port) : null;
 const b = await chromium.launch({ ...(!local && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY } } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const lap = await (await b.newContext({ viewport: big ? { width: 1366, height: 768 } : { width: 700, height: 420 } })).newPage(), ph = await (await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, permissions: ['accelerometer', 'gyroscope', 'magnetometer'] })).newPage();
 const errs = []; for (const [n, p] of [['laptop', lap], ['phone', ph]]) { p.on('pageerror', e => errs.push(n + ': ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push(n + ' console: ' + m.text())); }
-await lap.addInitScript(() => { Math.random = () => 0.5; }); // every ball the same
 await ph.addInitScript(() => {
   const D = Math.PI / 180, mul = (a, b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0], a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]], ax = (v, d) => { const s = Math.sin(d*D/2); return [v[0]*s, v[1]*s, v[2]*s, Math.cos(d*D/2)]; };
   const euler = ([x, y, z, w]) => { // quaternion -> W3C alpha, beta, gamma
@@ -35,6 +34,7 @@ const ball = async (err, side = 0) => { const n = Number(await T(lap, '#balls'))
   await ph.evaluate(([a, s]) => { sim.side = s; if (a !== null) sim.swingAt = performance.now() + a; }, [err === null ? null : arrive + err, side]);
   if (big) { await lap.waitForTimeout(arrive - 60); await shot(lap, '3-impact'); await lap.waitForTimeout(500); await shot(lap, '4-flight'); }
   await lap.waitForFunction(k => Number(document.querySelector('#balls').textContent) > k, n, { timeout: 15000 }); const r = (await lap.locator('#log tbody tr').first().locator('td').allTextContents()).join(' | '); await ph.waitForFunction(() => document.querySelector('#big').textContent !== 'Watch the ball', null, { timeout: 15000 }); return r; };
+await lap.evaluate(() => { Math.random = () => 0.5; }); // from here every ball is the same
 const ms = r => { const m = r.match(/(\d+) ms (early|late)/); return m ? (m[2] === 'early' ? -1 : 1) * m[1] : NaN; };
 const tap = s => lap.evaluate(q => document.querySelector(q).click(), s); let r;
 if (part === 'timing') {

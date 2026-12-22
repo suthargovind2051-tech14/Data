@@ -64,7 +64,9 @@ function aim() {
   if (!q || headingFrom(q) === null) { $('aimErr').textContent = 'Hold it flatter, with the top edge towards the laptop.'; buzz([30, 60, 30]); return false; }
   $('aimErr').textContent = ''; link.tell({ type: 'aim', q }); return true;
 }
-$('ready').onclick = () => { if (aim()) { aimed = true; show('play'); say('Take guard', '', 'Hold the bottom of the phone. The top edge is the toe of the bat, so point it at the floor.'); buzz(60); } };
+// full screen while batting, so a stray thumb can't reach the browser bar or a link (iPhones may not allow it)
+async function immerse() { try { await document.querySelector('main').requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('portrait'); } catch { /* plays fine without */ } }
+$('ready').onclick = () => { if (aim()) { immerse(); aimed = true; show('play'); say('Take guard', '', 'Hold the bottom of the phone. The top edge is the toe of the bat, so point it at the floor.'); buzz(60); } };
 function hold(btn, f) {
   let t; const off = () => { clearTimeout(t); btn.classList.remove('on'); };
   btn.addEventListener('pointerdown', () => { btn.classList.add('on'); t = setTimeout(() => { off(); f(); }, 600); });
