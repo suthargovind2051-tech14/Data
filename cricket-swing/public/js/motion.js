@@ -1,0 +1,124 @@
+// Motion maths: phone orientation -> bat pose in the game world -> swings.
+// Game world: x right, y up, bowler towards -z. Phone top edge = toe of the bat.
+export const REACH = 1.15;        // metres from shoulder pivot to sweet spot (estimate used for bat speed)
+const D = Math.PI / 180;
+
+export function quatFromEuler(alpha, beta, gamma) { // W3C order: Z (alpha), X (beta), Y (gamma)
+  const z = alpha * D / 2, x = beta * D / 2, y = gamma * D / 2;
+  const cz = Math.cos(z), sz = Math.sin(z), cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y);
+  return [
+    sx * cy * cz - cx * sy * sz,
+    cx * sy * cz + sx * cy * sz,
+    cx * cy * sz + sx * sy * cz,
+    cx * cy * cz - sx * sy * sz
+  ];
+}
+export function rotate(q, v) {
+  const [x, y, z, w] = q, [a, b, c] = v;
+  const tx = 2 * (y * c - z * b), ty = 2 * (z * a - x * c), tz = 2 * (x * b - y * a);
+  return [a + w * tx + y * tz - z * ty, b + w * ty + z * tx - x * tz, c + w * tz + x * ty - y * tx];
+}
+export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const len = a => Math.hypot(a[0], a[1], a[2]);
+
+// Heading (radians) of the phone's top edge when it is pointed at the screen; null if held too upright.
+export function headingFrom(q) {
+  const y = rotate(q, [0, 1, 0]), h = Math.hypot(y[0], y[1]);
+  return h < 0.5 ? null : Math.atan2(y[1], y[0]);
+}
+export function toGame(v, heading) { // earth (x east, y north, z up) -> game
+  const c = Math.cos(heading), s = Math.sin(heading);
+  return [v[0] * s - v[1] * c, v[2], -(v[0] * c + v[1] * s)];
+}
+
+// Browser sensor events arrive with jittery timestamps although the sensor is regular.
+// This smooths them, which matters because speed = change / time.
+export class Dejitter {
+  constructor() { this.last = null; this.period = 1000 / 60; }
+  push(t) {
+    if (this.last === null || t - this.last > this.period * 3 || t < this.last - 40) { this.last = t; return t; }
+    const raw = t - this.last;
+    if (raw > 2) this.period += (Math.min(40, Math.max(4, raw)) - this.period) * 0.04;
+    const err = t - (this.last + this.period);
+    const out = Math.abs(err) > this.period * 1.6 ? t : this.last + this.period + err * 0.12;
+    this.last = Math.max(out, this.last + 1);
+    return this.last;
+  }
+}
+
+// Turns a stream of poses into bat angles, bat speed and swing events.
+export class SwingTracker {
+  constructor() { this.heading = null; this.reset(); }
+  reset() { this.h = []; this.cand = null; this.lastSwing = -1e9; }
+  setHeading(h) { this.heading = h; this.reset(); }
+
+  // s: {t(ms, laptop clock), q, gyro(deg/s), acc(m/s2)} -> {frame, swing|null}
+  push(s) {
+    if (this.heading === null) return null;
+    const blade = toGame(rotate(s.q, [0, 1, 0]), this.heading);
+    const face = toGame(rotate(s.q, [0, 0, 1]), this.heading);
+    const f = { t: s.t, blade, face, gyro: s.gyro, acc: s.acc, v: [0, 0, 0], fwd: 0, speed: 0,
+      lift: Math.acos(Math.max(-1, Math.min(1, -blade[1]))) / D, tm: s.t };
+    const p = this.h[this.h.length - 1];
+    if (p) {
+      const dt = (s.t - p.t) / 1000;
+      if (dt <= 0.002) return null;
+      if (dt < 0.12) {
+        f.raw = blade.map((b, i) => (b - p.blade[i]) / dt * REACH);
+        f.tm = (s.t + p.t) / 2;
+        const r = p.raw || f.raw;
+        f.v = f.raw.map((x, i) => x * 0.65 + r[i] * 0.35);   // light smoothing
+        f.tm -= dt * 1000 * 0.35;                              // and its delay
+        f.speed = len(f.v);
+        f.fwd = f.lift < 105 ? -f.v[2] : 0;                    // toe above the hands = still in the backlift
+      } else this.cand = null;
+    }
+    this.h.push(f);
+    while (this.h.length && s.t - this.h[0].t > 1600) this.h.shift();
+    return { frame: f, swing: this.detect(f) };
+  }
+
+  // A swing is a peak in the toe's speed TOWARDS the bowler, so backlifts and waggles don't count.
+  detect(f) {
+    const c = this.cand;
+    if (!c) {
+      if (f.fwd > 1.8 && f.t - this.lastSwing > 260) this.cand = { peak: f, i: 1 };
+      return null;
+    }
+    if (f.fwd > c.peak.fwd) { c.peak = f; return null; }
+    if (f.fwd > c.peak.fwd * 0.9 && f.t - c.peak.t < 60) return null;
+    this.cand = null;
+    const k = this.h.indexOf(c.peak);
+    if (k < 1 || c.peak.fwd < 2.4) return null;
+    this.lastSwing = c.peak.t;
+    const a = this.h[k - 1], b = this.h[k], d = this.h[k + 1] || b;
+    // finer peak time from a parabola through three samples
+    let t = b.tm;
+    const den = a.fwd - 2 * b.fwd + d.fwd;
+    if (den < -1e-6) t += Math.max(-0.5, Math.min(0.5, 0.5 * (a.fwd - d.fwd) / den)) * (d.tm - a.tm) / 2;
+    const near = this.h.filter(x => x.t >= b.t - 45 && x.t <= b.t + 22);
+    const v = [0, 0, 0]; near.forEach(x => x.v.forEach((n, i) => { v[i] += n / near.length; }));
+    const before = this.h.filter(x => x.t >= b.t - 900 && x.t <= b.t);
+    return {
+      t, speed: b.speed, fwd: b.fwd, v, blade: b.blade, lift: b.lift,
+      backlift: Math.max(...before.map(x => x.lift)),
+      gyro: Math.max(...before.map(x => x.gyro)),
+      path: this.h.filter(x => x.t >= b.t - 450 && x.t <= b.t + 150).map(x => ({ t: x.t - b.t, blade: x.blade }))
+    };
+  }
+  still(ms = 450) {
+    if (!this.h.length) return false;
+    const t = this.h[this.h.length - 1].t;
+    const r = this.h.filter(x => t - x.t < ms);
+    return t - this.h[0].t > ms * 0.9 && r.every(x => x.speed < 1.6);
+  }
+}
+
+// Laptop and phone clocks differ; the fastest of the recent pings gives the best estimate.
+export class ClockSync {
+  constructor() { this.s = []; }
+  add(t0, tPhone, t1) { this.s.push({ rtt: t1 - t0, off: (t0 + t1) / 2 - tPhone }); if (this.s.length > 24) this.s.shift(); }
+  get best() { return this.s.reduce((a, b) => (!a || b.rtt < a.rtt ? b : a), null); }
+  get offset() { return this.best ? this.best.off : 0; }
+  get rtt() { if (!this.s.length) return null; const r = this.s.slice(-8).map(x => x.rtt).sort((a, b) => a - b); return r[r.length >> 1]; }
+}

@@ -1,0 +1,14 @@
+@font-face{font-family:Barlow Condensed;font-weight:600;src:url(/fonts/barlow-condensed-latin-600-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Barlow Condensed;font-weight:700;src:url(/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Barlow Condensed;font-weight:800;src:url(/fonts/barlow-condensed-latin-800-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Inter;font-weight:100 900;src:url(/fonts/inter-latin-wght-normal.woff2) format("woff2");font-display:swap}
+:root{--bg:#07090B;--panel:#0E1216;--panel2:#171D23;--line:#262E37;--ink:#F2F5F8;--mute:#98A2AF;--volt:#D4FF3A;--ice:#5CE1FF;--ember:#FF8A52;--on:#0A0C0E;--head:"Barlow Condensed",system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif}
+button{font:600 15px/1 Inter,system-ui,sans-serif;color:var(--ink);background:var(--panel2);border:0;border-radius:10px;padding:0 16px;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:hover{background:#212932}
+button.go{background:var(--volt);color:var(--on)}button.go:hover{background:#E2FF74}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

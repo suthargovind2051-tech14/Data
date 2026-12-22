@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Bat with your phone, play on your laptop, and see every movement of the bat.">
+<meta name="theme-color" content="#07090B">
+<title>Cricket Swing</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/laptop.css">
+</head>
+<body>
+<main id="app">
+  <div id="stage">
+    <canvas id="cv" aria-label="3D cricket ground showing your bat and the ball"></canvas>
+    <div id="score"><div><b id="runs">0</b><span>runs</span></div><div><b id="outs">0</b><span>outs</span></div><div><b id="balls">0</b><span>balls</span></div></div>
+    <div id="call" role="status"><div id="callBig"></div><div id="callSub"></div></div>
+    <div id="bar">
+      <button id="bowl" class="go" disabled>Start bowling</button>
+      <div class="seg" role="group" aria-label="Bowling pace"><button data-pace="slow">Slow</button><button data-pace="medium">Medium</button><button data-pace="fast">Fast</button></div>
+      <div class="seg" role="group" aria-label="Batting hand"><button data-hand="-1">Left-handed</button><button data-hand="1">Right-handed</button></div>
+      <div class="seg" role="group" aria-label="Camera"><button data-view="behind">Behind</button><button data-view="side">Side</button></div>
+    </div>
+    <div id="pair">
+      <div class="card">
+        <div id="qr" aria-hidden="true"></div>
+        <div>
+          <h1 id="pairTitle">Scan with your phone</h1>
+          <p id="pairMsg">Your phone becomes the bat. Keep it on the same Wi-Fi as this laptop.</p>
+          <p class="alt">No camera? Open <b id="url"></b> on the phone and type</p>
+          <div id="code"></div>
+          <button id="fresh" hidden>Get a new code</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside aria-label="Movement tracker">
+    <header><h2>Movement tracker</h2><span id="linkState">No phone</span></header>
+    <dl id="tiles">
+      <div class="wide"><dt>Bat speed</dt><dd><b id="tSpeed">–</b> km/h</dd></div>
+      <div class="wide"><dt>Fastest swing</dt><dd><b id="tBest">–</b> km/h</dd></div>
+      <div><dt title="0° is straight down, 90° is level, 180° is straight up">Bat lift</dt><dd><b id="tLift">–</b></dd></div>
+      <div><dt title="Which way the toe of the bat points, seen from above">Toe points</dt><dd><b id="tDir" class="txt">–</b></dd></div>
+      <div><dt title="How far the face is turned away from the bowler">Face turn</dt><dd><b id="tFace">–</b></dd></div>
+      <div><dt>Rotation</dt><dd><b id="tGyro">–</b> °/s</dd></div>
+      <div><dt>Force</dt><dd><b id="tG">–</b> g</dd></div>
+      <div><dt>Link delay</dt><dd><b id="tDelay">–</b> ms</dd></div>
+      <div><dt>Readings</dt><dd><b id="tRate">–</b> /s</dd></div>
+      <div><dt>Lost</dt><dd><b id="tLoss">–</b> %</dd></div>
+    </dl>
+    <figure><figcaption>Bat speed, km/h</figcaption><canvas id="cSpeed" class="trace"></canvas></figure>
+    <figure><figcaption>Force on the phone, g</figcaption><canvas id="cForce" class="trace"></canvas></figure>
+    <div class="two">
+      <figure><figcaption>Timing, last 10 balls</figcaption><canvas id="cTime"></canvas></figure>
+      <figure><figcaption>Where you hit it</figcaption><canvas id="cMap"></canvas></figure>
+    </div>
+    <div id="adjust"><label for="adj">Timing correction <output id="adjOut">0 ms</output></label><input id="adj" type="range" min="-150" max="150" step="5" value="0"><p id="adjHint">If good swings keep showing as late, move this left.</p><button id="auto" hidden></button></div>
+    <section>
+      <div class="tabs" role="tablist"><button role="tab" id="tabB" aria-controls="log" aria-selected="true">Balls</button><button role="tab" id="tabM" aria-controls="log" aria-selected="false">Every swing</button></div>
+      <div id="log" role="tabpanel" tabindex="0"><table><thead></thead><tbody></tbody></table><p id="empty"></p></div>
+      <div class="acts"><button id="csvLog">Download log</button><button id="csvRaw">Download raw motion</button><button id="clear">Clear session</button></div>
+    </section>
+    <p class="fine">Bat speed is an estimate from how fast the phone turns and an assumed arm-and-bat length of 1.15 m. Nothing is uploaded: this session stays in this tab until you close it.</p>
+  </aside>
+</main>
+<script src="/vendor/three.min.js"></script>
+<script src="/vendor/qrcode.js"></script>
+<script type="module" src="/js/game.js"></script>
+</body>
+</html>

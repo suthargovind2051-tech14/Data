@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#07090B">
+<title>Cricket Swing: phone bat</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/css/base.css">
+<style>
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+main{height:100dvh;padding:max(24px,env(safe-area-inset-top)) 22px max(22px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px}
+section{flex:1;display:flex;flex-direction:column;gap:16px;min-height:0}
+h1{font:800 44px/1 var(--head);text-wrap:balance}
+p{font-size:17px;color:var(--mute);max-width:34ch}p b{color:var(--ink);font-weight:600}
+.push{margin-top:auto}
+button{width:100%;min-height:60px;font-size:18px;border-radius:14px}
+input{width:100%;height:64px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:700 34px/1 var(--head);letter-spacing:.2em;text-align:center;text-transform:uppercase;-webkit-user-select:text;user-select:text}
+.err{color:var(--ember)}
+#play{text-align:center}
+#play .big{font:800 clamp(54px,19vw,92px)/.95 var(--head);margin-top:auto;overflow-wrap:anywhere}
+#play .sub{font-size:19px;color:var(--mute);margin:0 auto}
+#play .speed{font:700 26px/1 var(--head);color:var(--volt);min-height:26px}
+.row{display:flex;gap:10px;margin-top:auto}
+.hold{position:relative;overflow:hidden}.hold span{position:relative}
+.hold::before{content:"";position:absolute;inset:0;background:rgba(92,225,255,.35);transform:scaleX(0);transform-origin:left}
+.hold.on::before{transform:scaleX(1);transition:transform .6s linear}
+small{color:var(--mute);font-size:14px;text-align:center}
+svg.point{width:100%;max-height:190px}
+@media (max-height:560px){h1{font-size:34px}svg.point{max-height:110px}}
+</style>
+</head>
+<body>
+<main>
+<section id="start">
+  <h1>Your phone is the bat</h1>
+  <p>Use a <b>strap or a grippy case</b>, and make sure nobody and nothing is within a bat's swing of you.</p>
+  <div id="codeBox" hidden><p style="margin-bottom:10px">Type the code shown on the laptop</p><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code from the laptop"></div>
+  <p id="startErr" class="err" role="alert"></p>
+  <button id="allow" class="go push">Allow motion and connect</button>
+</section>
+<section id="join" hidden>
+  <h1>Connecting to the laptop</h1><p id="joinMsg">This takes a few seconds. Keep both on the same Wi-Fi.</p>
+  <button id="retry" class="go push" hidden>Try again</button>
+</section>
+<section id="aim" hidden>
+  <h1>Point at the screen</h1>
+  <svg class="point" viewBox="0 0 320 150" role="img" aria-label="Phone held flat, top edge pointing at the laptop"><g fill="none" stroke="#F2F5F8" stroke-width="3" stroke-linejoin="round"><path d="M222 22h78v72h-78zM210 108h102"/><path d="M22 112l66-16 34 8-66 17z" fill="#171D23"/></g><path d="M134 95l68-24m-16-5 16 5-8 14" fill="none" stroke="#D4FF3A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <p>Hold the phone flat like a TV remote, top edge towards the laptop, then tap Ready.</p>
+  <p id="aimErr" class="err" role="alert"></p>
+  <button id="ready" class="go push">Ready</button>
+</section>
+<section id="play" hidden>
+  <div class="big" id="big">Take guard</div>
+  <div class="speed" id="spd"></div>
+  <p class="sub" id="sub">Hold the bottom of the phone. The top edge is the toe of the bat, so point it at the floor.</p>
+  <div class="row"><button id="recentre" class="hold"><span>Re-centre</span></button><button id="bowl" class="hold"><span>Start bowling</span></button></div>
+  <small>Press and hold these, so your grip can't set them off</small>
+</section>
+</main>
+<script type="module" src="/js/bat.js"></script>
+</body>
+</html>
