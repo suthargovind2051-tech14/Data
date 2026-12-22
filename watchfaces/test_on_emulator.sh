@@ -1,4 +1,5 @@
 #!/bin/bash
+# Usage: test_on_emulator.sh FACE...   Best with one face per fresh emulator.
 # Installs each APK on the connected Wear OS device, makes it the active face, and captures it awake and always-on.
 mkdir -p shots
 for i in $(seq 40); do adb shell dumpsys package com.google.android.wearable.app >/dev/null 2>&1 && break; sleep 3; done
@@ -10,8 +11,8 @@ key() { adb shell input keyevent "KEYCODE_$1"; }
 state() { adb logcat -d | grep -o "State changed visible .*" | tail -1; }
 # Switching faces over adb sometimes leaves the new one marked hidden; cycle the screen until Wear OS shows it.
 until_state() { for try in 1 2 3 4 5 6; do [[ "$(state)" == *"$1"* ]] && return 0; key SLEEP; sleep 2; key WAKEUP; sleep 3; done; echo "NOT VISIBLE $f"; return 1; }
-for apk in watchfaces/dist/*.apk; do
-  f=$(basename "$apk" .apk); adb logcat -c
+for f in "$@"; do
+  apk=watchfaces/dist/$f.apk; adb logcat -c
   adb install -r "$apk" || { echo "INSTALL FAILED $f"; continue; }
   adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation set-watchface --es watchFaceId "app.atelier.face.$f"
   sleep 4; until_state "visible [ true ] ambient [ false ]"; sleep 2
