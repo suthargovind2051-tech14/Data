@@ -3,7 +3,7 @@ name: Test watch faces on Wear OS
 on:
   push:
     branches: ['claude/**']
-    paths: ['watchfaces/dist/**', '.github/workflows/watchfaces.yml']
+    paths: ['watchfaces/dist/**', 'watchfaces/test_on_emulator.sh', '.github/workflows/watchfaces.yml']
   workflow_dispatch:
 
 permissions:

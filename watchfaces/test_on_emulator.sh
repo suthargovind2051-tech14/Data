@@ -9,8 +9,8 @@ adb shell settings put system screen_off_timeout 600000
 sleep 25
 key() { adb shell input keyevent "KEYCODE_$1"; }
 state() { adb logcat -d | grep -o "State changed visible .*" | tail -1; }
-# Switching faces over adb sometimes leaves the new one marked hidden; cycle the screen until Wear OS shows it.
-until_state() { for try in 1 2 3 4 5 6; do [[ "$(state)" == *"$1"* ]] && return 0; key SLEEP; sleep 2; key WAKEUP; sleep 3; done; echo "NOT VISIBLE $f"; return 1; }
+# A face set over adb can miss its first visibility event; opening an app and going Home makes the system send it again.
+until_state() { for try in 1 2 3 4 5 6; do [[ "$(state)" == *"$1"* ]] && return 0; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3; key HOME; sleep 3; done; echo "NOT VISIBLE $f"; return 1; }
 for f in "$@"; do
   apk=watchfaces/dist/$f.apk; adb logcat -c
   adb install -r "$apk" || { echo "INSTALL FAILED $f"; continue; }
