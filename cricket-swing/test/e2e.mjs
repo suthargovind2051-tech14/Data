@@ -48,7 +48,7 @@ if (part === 'timing') {
 if (part === 'timing2') {
   r = await ball(-70); check('early swing measured', ms(r) < -35 && ms(r) > -115, r);
   for (let i = 0; i < 5; i++) await tap('#move [data-move="1"]'); const far = await ball(0); check('too far across, out of reach', /Miss|Bowled/.test(far), far); await tap('#stance');
-  const outs = Number(await T(lap, '#outs')); r = await ball(118); check('late edge is caught behind or in the slips', /edge/i.test(r) && /Caught/.test(r) && Number(await T(lap, '#outs')) === outs + 1, r);
+  const outs = Number(await T(lap, '#outs')); r = await ball(132); check('late edge is caught behind or in the slips', /edge/i.test(r) && /Caught/.test(r) && Number(await T(lap, '#outs')) === outs + 1, r);
   r = await ball(null); check('no swing, no shot', /No shot/.test(r), r);
 }
 if (part === 'flow') {
