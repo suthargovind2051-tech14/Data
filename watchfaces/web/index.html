@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Watch face atelier</title>
+<meta name="claude:search" content="Interactive configurator for eight original Galaxy Watch faces: four mechanical designs with tourbillons and gears, and four animated original heroes. Pick a face, change dial, bezel, metal, hands and energy colours, and see it run live on a slate-blue watch. Includes install steps.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+@font-face{font-family:saira;src:url(saira.ttf)}@font-face{font-family:marcellus;src:url(marcellus.ttf)}@font-face{font-family:chakra;src:url(chakra.ttf)}
+:root{color-scheme:dark;--strap:#5b6e84;--deep:#1d2733;--line:#ffffff2b;--hot:#ff6a2b;--ink:#fff;--soft:#dbe4ee}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--strap);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Chakra Petch",sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.6vw,46px)}h2{font-size:clamp(24px,3vw,34px)}h3{font-size:19px}
+p{margin:0}button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+:focus-visible{outline:3px solid var(--hot);outline-offset:3px}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);max-width:1240px;margin:auto}
+.stage{position:relative;display:grid;place-items:center;min-height:700px;overflow:hidden}
+.watch{position:relative;width:min(86%,430px);aspect-ratio:1;z-index:1}
+.watch::before,.watch::after{content:"";position:absolute;left:19%;right:19%;height:62%;background:linear-gradient(90deg,#3f5064,#6d8198 22%,#758aa1 50%,#667a91 80%,#3c4c5f)}
+.watch::before{bottom:86%;border-radius:0 0 26px 26px;clip-path:polygon(9% 0,91% 0,100% 100%,0 100%)}
+.watch::after{top:86%;clip-path:polygon(0 0,100% 0,91% 100%,9% 100%)}
+.stage{background:radial-gradient(circle at 42% 34%,#8296ab,#4b5c70 62%,#38475a)}
+.case{position:absolute;inset:-3.5%;border-radius:50%;z-index:1;background:conic-gradient(from 210deg,#53667c,#a9b9ca,#5a6d83,#2f3c4b,#7a8ea4,#c3d0dd,#53667c);box-shadow:0 34px 60px -14px #0f1822a8,0 4px 10px #0f182266}
+.case::before,.case::after{content:"";position:absolute;right:-1.6%;width:4%;height:13%;border-radius:0 7px 7px 0;background:linear-gradient(#8296ab,#3c4c5f)}
+.case::before{top:29%;transform:rotate(-17deg)}.case::after{bottom:29%;transform:rotate(17deg)}
+canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;background:#000;z-index:2;box-shadow:0 0 0 7px #07090c,0 0 0 9px #2b3745;touch-action:none}
+.panel{background:var(--deep);padding:clamp(24px,3.4vw,44px) clamp(16px,3.4vw,44px);display:grid;gap:24px;align-content:start}
+.lede{color:var(--soft);max-width:54ch;margin-top:10px}
+.faces{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 10px}
+.faces button{display:grid;gap:7px;justify-items:center;font:600 14px/1.2 "Chakra Petch",sans-serif;padding:4px;border-radius:14px}
+.faces img{width:100%;max-width:92px;aspect-ratio:1;border-radius:50%;background:#000;box-shadow:0 0 0 2px #ffffff1f}
+.faces [aria-pressed=true] img{box-shadow:0 0 0 3px var(--deep),0 0 0 6px var(--hot)}
+.tools{display:flex;flex-wrap:wrap;gap:10px}
+.tools button{min-height:44px;padding:0 18px;border-radius:999px;background:#ffffff14;font-weight:600}
+.tools button:hover{background:#ffffff26}.tools .go{background:var(--hot);color:#1b0d05}.tools .go:hover{background:#ff8450}.tools [aria-pressed=true]{background:#fff;color:var(--deep)}
+#opts{display:grid;gap:18px}
+fieldset{border:0;margin:0;padding:0}legend{padding:0;font-weight:600;display:flex;gap:8px;margin-bottom:8px}legend span{color:var(--soft);font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row button{width:48px;height:48px;border-radius:50%;padding:0;box-shadow:inset 0 0 0 1px var(--line)}
+.row img{width:48px;height:48px;border-radius:50%;display:block}
+.row [aria-pressed=true]{box-shadow:0 0 0 2px var(--deep),0 0 0 5px #fff}
+.row .word{width:auto;border-radius:999px;padding:0 16px;min-height:44px;height:44px;font-weight:500}.row .word[aria-pressed=true]{box-shadow:none;background:#fff;color:var(--deep)}
+.how{background:#fff;color:#18222e}.how>div{max-width:1240px;margin:auto;padding:clamp(32px,5vw,68px) max(16px,3.4vw);display:grid;gap:30px}
+ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:28px}
+li{border-top:4px solid var(--strap);padding-top:14px;display:grid;gap:6px;align-content:start}
+code{font:500 14px/1.6 ui-monospace,Menlo,monospace;background:#e9eef3;border-radius:6px;padding:2px 6px;overflow-wrap:anywhere}
+.note{color:#465566;max-width:70ch}
+#load{position:absolute;z-index:3;font-weight:600;background:#07090ccc;padding:8px 16px;border-radius:99px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}.stage{min-height:0;height:min(112vw,560px)}.watch{width:min(74%,380px)}}
+</style></head>
+<body>
+<main>
+  <section class="stage" aria-label="Live preview"><div class="watch"><div class="case"></div><canvas id="c" width="900" height="900" role="img" aria-label="Live watch face"></canvas></div><div id="load" role="status">Loading parts</div></section>
+  <section class="panel">
+    <div><h1>Eight faces for your slate‑blue Watch5</h1><p class="lede">This runs the same file that goes on the watch. Mix the parts here, then set the same options on your wrist. Move across the dial to tilt it.</p></div>
+    <div class="faces" id="faces"></div>
+    <div class="tools"><button class="go" id="mix" type="button">Surprise me</button><button id="reset" type="button">Reset to slate</button><button id="aod" type="button" aria-pressed="false">Always‑on view</button></div>
+    <div id="opts"></div>
+  </section>
+</main>
+<section class="how"><div>
+  <h2>Put them on the watch</h2>
+  <ol>
+    <li><h3>Open the door</h3><p>On the watch: Settings, About watch, Software information. Tap Software version seven times. Then in Developer options turn on ADB debugging and Wireless debugging.</p></li>
+    <li><h3>Pair with a computer</h3><p>In Wireless debugging tap Pair new device, then run <code>adb pair IP:PORT CODE</code> and <code>adb connect IP:PORT</code> with the numbers shown on the watch.</p></li>
+    <li><h3>Install</h3><p>Run <code>adb install apex.apk</code> for each face you want. Both devices must share the same Wi‑Fi.</p></li>
+    <li><h3>Choose and customise</h3><p>Touch and hold the current face, find the new one among downloaded faces, then tap Customise and swipe through its settings.</p></li>
+  </ol>
+  <p class="note">Needs Wear OS 4 (One UI 5 Watch) or later. Steps, battery and calendar values above are samples; the watch shows your own. The heroes and mechanical designs are originals and are not affiliated with any brand or studio. Continuous animation uses more battery than a plain face; the always‑on view is kept nearly black to save it.</p>
+</div></section>
+<script src="player.js"></script>
+<script>{
+const $ = id => document.getElementById(id), ctx = $('c').getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const load = u => { const i = new Image(); i.src = u; return i; };
+const day = new Date().toLocaleDateString('en-GB', { weekday: 'short' }), date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const data = { battery: 82, steps: 6480, slots: { STEP_COUNT: ['6,480', 'Steps'], WATCH_BATTERY: ['82%', 'Battery'], DAY_OF_WEEK: [day], DATE: [date] } };
+let faces = [], cur, P, ambient = false, tilt = [0, 0], aim = [0, 0]; const players = {}, frozen = new URLSearchParams(location.search).get('t');
+const key = f => 'atelier-' + f, T = s => cur.strings[s] || s;
+function options() {
+  $('opts').replaceChildren(...P.settings.map(s => {
+    const f = document.createElement('fieldset'), l = document.createElement('legend'), v = document.createElement('span'), r = document.createElement('div'); r.className = 'row'; l.append(T(s.label), v); f.append(l, r);
+    const os = s.bool ? [{ id: 'TRUE', label: 'On' }, { id: 'FALSE', label: 'Off' }] : s.options;
+    v.textContent = T(os.find(o => o.id === P.cfg[s.id]).label);
+    for (const o of os) { const b = document.createElement('button'); b.type = 'button'; b.id = `o-${s.id}-${o.id}`; b.title = T(o.label); b.setAttribute('aria-pressed', P.cfg[s.id] === o.id);
+      if (o.icon) { const i = load(`${cur.dir}/${o.icon}.webp`); i.alt = T(o.label); b.append(i); } else { b.className = 'word'; b.textContent = T(o.label); }
+      b.onclick = () => { set(s.id, o.id); $(b.id).focus(); }; r.append(b); }
+    return f; }));
+}
+function keep() { try { localStorage.setItem(key(cur.id), JSON.stringify(P.cfg)); } catch {} }
+function set(k, v) { P.cfg[k] = v; keep(); options(); }
+function open(id) {
+  cur = faces.find(f => f.id === id) || faces[0]; P = players[cur.id] ??= new Player(cur.xml, cur.dir, load);
+  if (frozen === null) try { const s = JSON.parse(localStorage.getItem(key(cur.id)) || '{}'); for (const c of P.settings) if (c.bool ? /^(TRUE|FALSE)$/.test(s[c.id]) : c.options.some(o => o.id === s[c.id])) P.cfg[c.id] = s[c.id]; } catch {}
+  for (const b of $('faces').children) b.setAttribute('aria-pressed', b.dataset.id === cur.id); options();
+}
+$('mix').onclick = () => { for (const s of P.settings) if (!s.bool && s.id !== 'time') P.cfg[s.id] = s.options[Math.floor(Math.random() * s.options.length)].id; keep(); options(); };
+$('reset').onclick = () => { for (const s of P.settings) P.cfg[s.id] = s.def; keep(); options(); };
+$('aod').onclick = e => { ambient = !ambient; e.currentTarget.setAttribute('aria-pressed', ambient); };
+$('c').onpointermove = e => { const r = e.target.getBoundingClientRect(); aim = [((e.clientX - r.left) / r.width - .5) * 90, ((e.clientY - r.top) / r.height - .5) * 90]; };
+$('c').onpointerleave = () => aim = [0, 0];
+let last = 0;
+function tick(ts) {
+  requestAnimationFrame(tick); if (ts - last < (still ? 1000 : 32) || document.hidden) return; last = ts;
+  tilt = tilt.map((v, i) => v + (aim[i] - v) * .12);
+  const now = frozen !== null ? new Date(2026, 11, 22, 10, 8, 32, +frozen) : new Date(); if (ambient) now.setSeconds(0, 0);
+  ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.clearRect(0, 0, 450, 450); ctx.save(); ctx.beginPath(); ctx.arc(225, 225, 225, 0, 7); ctx.clip();
+  P.draw(ctx, values(now, tilt, data), ambient, data); ctx.restore(); $('load').hidden = !P.busy(); window.ready = !P.busy();
+}
+addEventListener('hashchange', () => open(location.hash.slice(1)));
+Promise.all([fetch('faces.json').then(r => r.json()), ...['saira', 'marcellus', 'chakra'].map(f => document.fonts.load(`20px ${f}`).catch(() => 0))]).then(([f]) => {
+  faces = f; $('faces').replaceChildren(...f.map(x => { const b = document.createElement('button'), i = load(`${x.dir}/preview_${x.id}.webp`); b.type = 'button'; b.dataset.id = x.id; i.alt = ''; b.append(i, x.title); b.onclick = () => { history.replaceState(null, '', '#' + x.id); open(x.id); }; return b; }));
+  open(location.hash.slice(1)); requestAnimationFrame(tick);
+}).catch(() => $('load').textContent = 'The parts could not be loaded. Reload the page.');
+}</script>
+</body></html>
