@@ -67,6 +67,12 @@ def thumb(face, cid, o, res):
     if cid in ('right', 'bottom', 'hands'): ImageDraw.Draw(bg).ellipse([0, 0, 71, 71], fill=(24, 28, 36, 255))
     bg.alpha_composite(sq.resize((72, 72), Image.LANCZOS)); n = f'ic_{cid}_{o}' if cid != 'look' else f'ic_{face}_{o}'; bg.save(f'{res}/{n}.webp', quality=88); return n
 
+def chip(cid, res):
+    """Icon for a setting that has no part of its own to show."""
+    im = Image.new('RGBA', (288, 288)); d = ImageDraw.Draw(im); d.ellipse([4, 4, 283, 283], fill=(24, 28, 36, 255), outline=(91, 110, 132, 255), width=14)
+    d.line([144, 170, 144, 60], fill=(242, 244, 247, 255), width=14); d.line([144, 144, 208, 190], fill=(255, 106, 26, 255), width=14); d.ellipse([128, 128, 160, 160], fill=(242, 244, 247, 255))
+    im.resize((72, 72), Image.LANCZOS).save(f'{res}/ic_{cid}.webp', quality=88); return f'ic_{cid}'
+
 def xml(face):
     title, fn = F.FACES[face]; root = f'{OUT}/{face}'; shutil.rmtree(root, ignore_errors=True); res = f'{root}/res/drawable-nodpi'
     for d in ('drawable-nodpi', 'raw', 'values', 'xml', 'font'): os.makedirs(f'{root}/res/{d}')
@@ -75,11 +81,11 @@ def xml(face):
     strs = {'app_name': title}; cx = ''
     for cid, label, opts in cfg:
         strs['c_' + cid] = label
-        if opts is bool: cx += F.el('BooleanConfiguration', id=cid, displayName='c_' + cid, defaultValue='TRUE'); continue
-        os_ = ''
+        if opts is bool: cx += F.el('BooleanConfiguration', id=cid, displayName='c_' + cid, icon=chip(cid, res), defaultValue='TRUE'); continue
+        os_ = ''; first = None
         for o in opts:
-            strs['o_' + o] = F.nice(o); os_ += F.el('ListOption', id=o, displayName='o_' + o, icon=thumb(face, cid, o, res))
-        cx += F.el('ListConfiguration', os_, id=cid, displayName='c_' + cid, defaultValue=opts[0])
+            strs['o_' + o] = F.nice(o); ic = thumb(face, cid, o, res); first = first or ic; os_ += F.el('ListOption', id=o, displayName='o_' + o, icon=ic)
+        cx += F.el('ListConfiguration', os_, id=cid, displayName='c_' + cid, icon=first or chip(cid, res), defaultValue=opts[0])
     for s in re.findall(r'displayName="([A-Z][^"]+)"', scene): strs['s_' + re.sub(r'\W', '_', s.lower())] = s
     scene = re.sub(r'displayName="([A-Z][^"]+)"', lambda m: 'displayName="s_' + re.sub(r'\W', '_', m[1].lower()) + '"', scene)
     head = '<?xml version="1.0" encoding="utf-8"?>\n'

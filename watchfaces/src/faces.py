@@ -40,7 +40,7 @@ def anim(res, cx, cy, w, h):
               el('AnimatedImage', resource=res, format='WEBP', thumbnail=res + '_still'), x=round(cx - w / 2, 2), y=round(cy - h / 2, 2), width=w, height=h)
 
 def text(expr, x, y, w, h, size, font, color, ambient=None, fmt='%s', name=None):
-    return el('PartText', amb(ambient) if ambient is not None else '', el('Text', el('Font', el('Template', fmt, el('Parameter', expression=expr)), family=font, size=size, color=color), align='CENTER'), x=x, y=y, width=w, height=h, name=name)
+    return el('PartText', amb(ambient) if ambient is not None else '', el('Text', el('Font', el('Template', fmt, el('Parameter', expression=expr)), family=font, size=round(size), color=color), align='CENTER'), x=x, y=y, width=w, height=h, name=name)
 
 def clock(kind, res, cx=225, cy=225, R=225, dx=0, dy=0, ambient=None, alpha=None):
     w, h, px, py = META[res]
@@ -66,7 +66,7 @@ def tilt(n):
 def slot(i, name, x, y, w, h, size, font, color, provider, ptype, r=6, title=False):
     """User-assignable data window (any app's complication)."""
     P = el; bx = dict(x=0, y=0, width=w, height=h)
-    def txt(expr, yy, hh, sz, col): return P('PartText', P('Text', P('Font', P('Template', '%s', P('Parameter', expression=expr)), family=font, size=sz, color=col), align='CENTER', ellipsis='TRUE', maxLines=1), x=0, y=yy, width=w, height=hh)
+    def txt(expr, yy, hh, sz, col): return P('PartText', P('Text', P('Font', P('Template', '%s', P('Parameter', expression=expr)), family=font, size=round(sz), color=col), align='CENTER', ellipsis='TRUE', maxLines=1), x=0, y=yy, width=w, height=hh)
     st = txt('[COMPLICATION.TEXT]', 0, h, size, color)
     if title:
         st = P('Condition', P('Expressions', P('Expression', '<![CDATA[[COMPLICATION.TITLE] != null]]>', name='t')),
