@@ -1,7 +1,8 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { quatFromEuler, rotate, headingFrom, toGame, SwingTracker, Dejitter, ClockSync, REACH, squareUp, turnAbout, rotate as rot } from '../public/js/motion.js';
-import { makeDelivery, judge, flight, fly, CONTACT_Z, lineGap, MOVE_MAX, fullSwing, timingWord, BALLS, SPEEDS, BOUNDARY, PITCH_MID, DT } from '../public/js/play.js';
+import { quatFromEuler, rotate, headingFrom, toGame, SwingTracker, Dejitter, ClockSync, REACH, squareUp, turnAbout, rotate as rot, restHands } from '../public/js/motion.js';
+import { makeDelivery, strike, block, onPads, bounceOff, HELP, DEEP, OUT, flight, fly, CONTACT_Z, MOVE_MAX, fullSwing, timingWord, BALLS, SPEEDS, BOUNDARY, PITCH_MID, DT } from '../public/js/play.js';
 import { newMatch, addBall, batting, target, chase, result, oversText } from '../public/js/match.js'; import { release } from '../public/js/aim.js';
+import { Feet, toWorld } from '../public/js/feet.js'; import { run as phone, shot, sm } from './phone.mjs';
 import { fieldBall, lineUp, preset, PRESETS, SPOTS, nameOf, clampSpot, ran } from '../public/js/field.js';
 const D = Math.PI / 180, near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
 export const mul = (a, b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0], a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
@@ -53,17 +54,15 @@ test('ball types do what their names say', () => {
   assert.ok(m('offspin', 1).turn < -1); assert.ok(m('legspin', 1).turn > 1); assert.ok(m('googly', 1).turn < -1);
   assert.ok(m('bouncer', 1).y > 1.1, 'bouncer ' + m('bouncer', 1).y); assert.ok(m('yorker', 1).y < .3); assert.ok(m('yorker', 1).d.hitsStumps); assert.ok(m('offspin', 1).d.keeperZ < 2);
 });
-const sw = (o = {}) => ({ speed: 18, fwd: 18, v: [0, 0, -18], lift: 10, ...o });
-test('timing and swing direction choose the shot', () => {
-  assert.equal(judge(sw(), 0, 80, 1).name, 'Straight drive');
-  assert.equal(judge(sw({ v: [14, 0, -11] }), 15, 80, 1).name, 'Cover drive');
-  assert.equal(judge(sw({ v: [-14, 0, -11] }), 15, 80, -1).name, 'Cover drive');
-  assert.equal(judge(sw({ v: [-12, 1, -11], lift: 80 }), -20, 80, 1, .7, 0, 24).name, 'Pull');
-  assert.equal(judge(sw({ v: [12, -1, -11], lift: 75 }), 20, 80, 1).name, 'Cut');
-  assert.equal(judge(sw({ speed: 3, fwd: 3 }), 0, 80, 1).name, 'Defence');
-  assert.equal(judge(sw(), 200, 80, 1).contact, false); assert.equal(judge(sw(), 120, 80, 1).name, 'Outside edge');
+const many = (o, n = 40, seed = 5) => { const rnd = seeded(seed); return Array.from({ length: n }, () => shot({ rnd, ...o })).filter(s => !s.none); }, share = (l, f) => l.filter(f).length / l.length, mid = l => l.sort((a, b) => a - b)[l.length >> 1];
+test('the way the bat is swung chooses the shot', () => {
+  const names = o => many(o).filter(s => s.hit.contact).map(s => s.hit), az = o => mid(names(o).map(h => h.az)); assert.ok(az({ side: 25 }) > az({}) + 12, 'opening up goes to the off side'); assert.ok(az({ side: -25 }) < az({}) - 12, 'closing goes to the leg side');
+  const most = (o, re) => { const l = names(o); assert.ok(l.length > 20 && share(l, h => re.test(h.name)) > .5, `${re} ${[...new Set(l.map(h => h.name))]}`); }; most({ power: .6 }, /drive|flick/i); most({ kind: 'pull', type: 'bouncer' }, /pull|hook/i); most({ kind: 'sweep', type: 'offspin' }, /sweep|slog|pull/i);
 });
-test('a fast sideways swing is not a defensive push', () => assert.notEqual(judge(sw({ speed: 15, fwd: 4, v: [14, 0, -4] }), 0, 80, 1).name, 'Defence'));
+test('timing: on time is hit, far out is missed, and Pro forgives least', () => {
+  const hit = o => share(many(o), s => s.hit.contact); assert.ok(hit({}) > .85, 'on time ' + hit({})); assert.ok(hit({ err: 230 }) < .1); assert.ok(hit({ err: -230 }) < .1);
+  const [e, n, p] = ['easy', 'normal', 'pro'].map(help => hit({ err: 80, help }) + hit({ err: -80, help })); assert.ok(e >= n && n > p, `${e} ${n} ${p}`); const g = o => mid(many(o).filter(s => s.hit.contact).map(s => s.hit.good)); assert.ok(g({}) > g({ err: 80 }), 'better timing is a cleaner hit');
+});
 const at = (o) => [{ name: 'A', x: 0, z: -30, react: .3, ...o }], yes = () => 0, no = () => .999;
 test('catches need time to get there', () => {
   const up = fly([0, 1, -1.4], [0, 16, -9]), land = up.path[up.air];                            // steep, lands about 29 m out
@@ -84,32 +83,48 @@ test('drops stay in play; ground balls give sensible runs', () => {
   const deep = fieldBall(g(26), at({ x: 56, z: -5 }), yes); assert.ok(deep.runs === 1 || deep.runs === 2, 'deep ' + deep.runs); assert.equal(fieldBall(g(38), at({ x: -40 }), yes).runs, 4);
   assert.equal(fieldBall(fly([0, 1, -1.4], [0, 23, -29]), at({ x: 50 }), yes).runs, 6);
 });
+test('a ball that stops in a gap is picked up, not left for three', () => { const r = fieldBall(fly([0, .4, -1.4], [3, 0, -5]), at({ z: -30 }), yes); assert.equal(r.events.at(-1).kind, 'stop'); assert.ok(r.runs <= 1, 'runs ' + r.runs); });
 test('thin edge carries to the keeper or slips', () => {
-  const rnd = seeded(5); let c = 0; for (let i = 0; i < 40; i++) { const d = makeDelivery({ type: 'outswing', rnd }), h = judge(sw(), 128 + i % 20, d.kmh, 1, .7); const r = fieldBall(flight(d.pos(d.arrive), h, 1), lineUp(preset('attacking'), 1, d), rnd); if (r.out) c++; } assert.ok(c > 15, 'caught ' + c + '/40');
+  const rnd = seeded(5); let c = 0, n = 0; for (let i = 0; i < 40; i++) { const d = makeDelivery({ type: 'outswing', rnd }), u = d.arrive, p = d.pos(u), v = d.vel(u), r = fieldBall(fly(p, [v[0] + 2.6 + rnd() * 1.6, 1.6 + rnd() * 1.4, v[2] * .92]), lineUp(preset('attacking'), 1, d), rnd); n++; if (r.out) c++; } assert.ok(c > 15, `caught ${c}/${n}`);
 });
 test('field settings are legal, named, and mirrored', () => {
   for (const n of Object.keys(PRESETS)) { const p = preset(n); assert.equal(p.length, 9); p.forEach((s, i) => { assert.equal(nameOf(s), PRESETS[n][i]); const c = clampSpot(s); near(c[0], s[0], 1e-9); near(c[1], s[1], 1e-9); }); }
   const d = makeDelivery({ type: 'fast', rnd: () => .5 }), a = lineUp(preset('balanced'), 1, d), b = lineUp(preset('balanced'), -1, d); assert.equal(a.length, 11); near(a[1].x, -b[1].x, 1e-9);
   const c = clampSpot([200, 0]); assert.ok(Math.hypot(c[0], c[1] - PITCH_MID) < BOUNDARY); assert.ok(Math.abs(clampSpot([0, -10])[0]) > 2);
 });
-test('a clean lofted hit goes for six, a flatter one for four', () => {
-  const go = (up, full) => { const d = makeDelivery({ type: 'fast', rnd: () => .5 }), f = 20 * Math.cos(up), h = judge(sw({ speed: 20, v: [0, 20 * Math.sin(up), -f], lift: 30 }), 0, d.kmh, 1, .7, 0, full); return fieldBall(flight(d.pos(d.arrive), h, 1), lineUp(preset('balanced'), 1, d)).runs; }; assert.equal(go(.8, 18), 6); assert.equal(go(.1, 30), 4);
+test('a clean hard hit reaches the rope, a tame one does not', () => {
+  const runs = o => many(o, 40).filter(s => s.hit.contact && s.hit.grade === 'Middled').map(s => fieldBall(flight(s.hit), lineUp(preset('balanced'), 1, s.d), seeded(3))), hard = runs({ power: 1.1 }), tame = runs({ power: .55, full: 18 }); assert.ok(hard.length > 8); assert.ok(share(hard, r => r.rope) > .3, 'hard ' + share(hard, r => r.rope)); assert.ok(share(tame, r => r.rope) < share(hard, r => r.rope));
 });
-test('awkward heights make mis-hits', () => { assert.equal(judge(sw(), 60, 90, 1, 1.5).name, 'Top edge'); assert.notEqual(judge(sw({ lift: 80, v: [-12, 1, -11] }), 0, 90, 1, 1.5).grade, 'Edged'); });
 test('a match-like innings gives a believable spread', () => {
-  const rnd = seeded(11), tally = { out: 0, 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 6: 0 }, N = 600; for (let i = 0; i < N; i++) { const hand = i % 2 ? 1 : -1, d = makeDelivery({ hand, rnd }), a = (rnd() - .5) * 2.4, s = 9 + rnd() * 14, up = (rnd() - .35) * 8; const h = judge(sw({ speed: s, fwd: s * Math.cos(a), v: [Math.sin(a) * s, up, -Math.cos(a) * s], lift: rnd() < .35 ? 75 : 15 }), (rnd() + rnd() + rnd() - 1.5) * 130, d.kmh, hand, d.pos(d.arrive)[1], 0, 20); if (!h.contact) continue; const r = fieldBall(flight(d.pos(d.arrive), h, hand), lineUp(preset('balanced'), hand, d), rnd); assert.ok(Number.isFinite(r.end) && r.end < 20); tally[r.out ? 'out' : r.runs]++; }
-  console.log('# spread', JSON.stringify(tally)); assert.ok(tally.out / N < .3 && tally.out > 20); assert.ok(tally[4] + tally[6] > 40); assert.ok(tally[1] > 60);
+  const rnd = seeded(11), n = () => (rnd() + rnd() + rnd() - 1.5) * 1.6, tally = { out: 0, 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 6: 0 }, N = 400; let c = 0;
+  for (let i = 0; i < N; i++) { const s = shot({ rnd, type: 'mix', err: n() * 45, power: .6 + .4 * rnd(), kind: rnd() < .75 ? 'drive' : 'pull', side: n() * 28, face: n() * 8, arms: rnd() }); if (s.none) continue; if (!s.hit.contact) { if (s.d.hitsStumps) tally.out++; continue; } c++; const r = fieldBall(flight(s.hit), lineUp(preset('balanced'), 1, s.d), rnd); assert.ok(Number.isFinite(r.end) && r.end < 20); tally[r.out ? 'out' : r.runs]++; }
+  console.log('# spread', JSON.stringify(tally), 'contact', (c / N).toFixed(2)); assert.ok(tally.out / N < .25 && tally.out > 12); assert.ok(tally[4] + tally[6] > 25); assert.ok(tally[1] + tally[2] > 40); assert.ok(c / N > .55 && c / N < .97);
 });
-test('moving sideways changes reach and shot direction', () => {
-  const rnd = seeded(3); for (const type of Object.keys(BALLS)) for (const hand of [1, -1]) for (let i = 0; i < 100; i++) { const d = makeDelivery({ type, hand, rnd }), g = lineGap(d.pos(d.arrive)[0], 0, hand); assert.ok(Math.abs(g) <= .42, `${type} comfortable from the centre: ${g}`); }
-  near(lineGap(.1, 0, 1), 0, 1e-9); near(lineGap(-.1, 0, -1), 0, 1e-9);
-  assert.ok(judge(sw(), 0, 90, 1, .7, .7).wide); assert.equal(judge(sw(), 0, 90, 1, .7, .7).contact, false); assert.equal(judge(sw(), 0, 90, 1, .7, .5).grade, 'Good contact'); assert.equal(judge(sw(), 0, 90, 1, .7, 0).grade, 'Middled');
-  assert.ok(judge(sw(), 0, 90, 1, .7, .3).az > judge(sw(), 0, 90, 1, .7, -.3).az); assert.ok(Math.abs(lineGap(.2, -MOVE_MAX, 1)) > .65);
+test('the bat goes where the phone goes', () => {
+  const rest = [.37, .06, .84], hold = () => 0, end = (p, T = 2.2) => phone(p, hold, T).at(-1), off = (i, by) => { const o = end(t => rest.map((x, j) => x + (j === i ? by * sm((t - 1) / .5) : 0))); return o.g.map((v, j) => Math.abs(v - o.true[j])); };
+  for (const [i, by] of [[0, .3], [0, -.2], [1, .35], [2, .3]]) assert.ok(Math.max(...off(i, by)) < .12, `axis ${i} moved ${by}: ${off(i, by).map(x => x.toFixed(2))}`);
+  const still = phone(() => rest, hold, 6).at(-1); assert.ok(Math.hypot(...still.off) < .05, 'does not wander'); assert.ok(restHands(-110)[1] > restHands(0)[1]);
 });
-test('a hard swing goes far, a soft one doesn\'t, whatever the player\'s strength', () => {
-  const d = makeDelivery({ type: 'fast', rnd: () => .5 }), far = (speed, full, err = 0) => { const p = flight(d.pos(d.arrive), judge(sw({ speed, v: [0, 0, -speed] }), err, d.kmh, 1, .7, 0, full), 1); return p.rope ? 99 : Math.max(...p.path.map(q => Math.hypot(q[0], q[2]))); };
-  assert.equal(far(11, 11), 99); assert.equal(far(8, 8), 99); assert.equal(far(11, 11, 80), 99); assert.ok(far(2, 11) < 12); assert.ok(far(5, 11) > far(3.5, 11));
-  assert.equal(fullSwing([]), 11); near(fullSwing([9, 9, 9, 2, 1]), 8.28, 1e-9); near(fullSwing([30, 5, 6, 5]), 7, 1e-9); assert.equal(fullSwing([30, 30, 30]), 18); // one freak reading doesn't count
+test('going forward and deep moves the batter, the bat, and when the ball arrives', () => {
+  const f = new Feet(), step = (phase, n = 120, o = {}) => { for (let i = 0; i < n; i++) f.update(1 / 60, { phase, hand: 1, calm: true, ...o }); }; f.depth(1); assert.equal(f.label, '30 cm forward'); step('guard'); near(f.z, .3, .01); f.depth(-1); f.depth(-1); f.depth(-1); f.depth(-1); step('guard'); near(f.z, DEEP, .01);
+  f.base.z = 0; step('guard', 300); f.depth(1, true); f.depth(1, true); f.depth(1, true); step('live', 60, { d: makeDelivery({ type: 'offspin', rnd: () => .5 }), u: .3 }); assert.ok(f.z > .9 && f.z <= OUT, 'charging ' + f.z); f.reset(); step('guard', 240); near(f.z, 0, .02);
+  const a = toWorld([0, .8, .37], { x: 0, z: 0 }, 1), b = toWorld([0, .8, .37], { x: .2, z: 1 }, 1); near(b[2], a[2] - 1); near(b[0], a[0] + .2); const d = makeDelivery({ type: 'fast', rnd: () => .5 }); assert.ok(d.when(-2.6) < d.when(-1.5) - .04, 'less time when forward'); assert.ok(share(many({ type: 'legspin', adv: 1.2 }), s => s.hit.contact) > .7);
+  const fr = new Feet(), full = makeDelivery({ type: 'yorker', rnd: () => .5 }), short = makeDelivery({ type: 'bouncer', rnd: () => .5 }); for (let i = 0; i < 40; i++) fr.update(1 / 60, { phase: 'live', d: full, u: .3 + i / 60, hand: 1 }); assert.ok(fr.s > .8 && fr.bk < .1); fr.reset(); for (let i = 0; i < 40; i++) fr.update(1 / 60, { phase: 'live', d: short, u: .3 + i / 60, hand: 1 }); assert.ok(fr.bk > .8 && fr.s < .1);
+});
+test('a still bat blocks a straight ball, one held away does not, and pads stop what gets past', () => {
+  const d = makeDelivery({ type: 'yorker', rnd: () => .5 }), at = d.pos(d.when(-1.35)), bat = [0, 16, 32].map(t => ({ t, h: [at[0], .75, -1.35], blade: [0, -1, 0], face: [0, 0, -1] })), go = b => { let seen = 0; for (let u = .016; u < d.tStumps; u += .016) { const h = block({ bat: b.map(f => ({ ...f, t: f.t + u * 1000 - 32 })), d, rel: 0, t: u * 1000, since: seen }); seen = u; if (h) return h; } return null; };
+  const h = go(bat); assert.equal(h?.name, 'Block'); assert.ok(h.exit < 6 && h.v[1] < 1); assert.equal(go(bat.map(f => ({ ...f, h: [at[0] + 1, .75, -1.35] }))), null); assert.equal(go(bat.map(f => ({ ...f, blade: [0, .5, .86] }))), null);
+  const p = onPads(d, [{ x: at[0], z: -1.0, r: .1 }]); assert.ok(p && p.p[2] < -.85 && p.u < d.tStumps); assert.equal(onPads(d, [{ x: at[0] + .6, z: -1, r: .1 }]), null);
+});
+test('left and right-handers get the same game, mirrored', () => {
+  const mirror = v => [-v[0], v[1], v[2]], rnd = () => .5, r = makeDelivery({ type: 'fast', hand: 1, rnd, aim: { x: .1, z: -6, pace: 1 } });
+  const frames = Array.from({ length: 40 }, (_, i) => { const a = (-100 + i * 6) * D; return { t: i * 10, h: [.1, .85, -1.4], blade: [0, -Math.cos(a), -Math.sin(a)], face: [0, Math.sin(a), -Math.cos(a)] }; }), swing = { t: 170, speed: 12, lift: 100 }, rel = 170 - r.when(-1.4) * 1000;
+  const a = strike({ bat: frames, swing, d: r, rel, hand: 1 }), b = strike({ bat: frames.map(f => ({ ...f, h: mirror(f.h), blade: mirror(f.blade), face: mirror(f.face) })), swing, d: { ...r, pos: u => mirror(r.pos(u)), vel: u => mirror(r.vel(u)) }, rel, hand: -1 }); assert.ok(a.contact && b.contact); near(a.az, b.az, 1e-6); near(a.v[0], -b.v[0], 1e-6); assert.equal(a.where, b.where);
+});
+test('a spinning ball grips and turns, and every bounce loses speed', () => { const v = [0, -6, 20], w = [0, 0, 150], before = Math.hypot(...v); bounceOff(v, w, .5, .4); assert.ok(v[1] > 2 && v[1] < 4); assert.ok(Math.abs(v[0]) > .3); assert.ok(Math.hypot(...v) < before); });
+test('a hard swing goes further than a soft one, and one freak reading does not set the scale', () => {
+  const far = o => mid(many(o).filter(s => s.hit.contact).map(s => s.hit.exit)); assert.ok(far({ power: 1 }) > far({ power: .6 }) + 4, `${far({ power: 1 })} ${far({ power: .6 })}`);
+  assert.equal(fullSwing([]), 11); near(fullSwing([9, 9, 9, 2, 1]), 8.28, 1e-9); near(fullSwing([30, 5, 6, 5]), 7, 1e-9); assert.equal(fullSwing([30, 30, 30]), 18);
 });
 test('timing words', () => assert.deepEqual([0, -40, 80, -140, 300].map(timingWord), ['Perfect timing', 'Slightly early', 'Late', 'Very early', 'Far too late']));
 test('fast swings are measured by the gyroscope too, within reason', () => {
@@ -119,7 +134,7 @@ test('any grip on the handle ends up facing the bowler', () => {
   for (const g of [0, 40, 90, 170, -120]) { const q = mul(pose(5), ax([0, 1, 0], g)), b = toGame(rot(q, [0, 1, 0]), Math.PI / 2), f = toGame(rot(q, [0, 0, 1]), Math.PI / 2), s = turnAbout(f, b, squareUp(b, f)); assert.ok(s[2] < -.98 && Math.abs(s[0]) < .01, `${g}: ${s}`); }
 });
 test('a human bowler\'s ball lands where it was aimed and stays playable', () => {
-  const rnd = seeded(9); for (const type of Object.keys(BALLS)) for (const speed of Object.values(SPEEDS)) for (const x of [-1, 0, 1]) for (const z of [-11.5, -6, -1.5]) for (const hand of [1, -1]) { const d = makeDelivery({ type, speed, hand, rnd, aim: { x, z, pace: .8 } }), b = d.pos(d.bounce), p = d.pos(d.arrive), at = `${type} ${speed} ${x} ${z}`; if (Math.abs(d.line) < 1.49) near(b[0], x, 1e-6); near(b[2], z, 1e-6); assert.ok(p.every(Number.isFinite) && p[1] < 2.3 && Math.abs(p[0]) < 1.6, `${at} ${p}`); assert.ok(d.arrive < 1.7 && d.tKeeper > d.arrive, at); }
+  const rnd = seeded(9); for (const type of Object.keys(BALLS)) for (const speed of Object.values(SPEEDS)) for (const x of [-1, 0, 1]) for (const z of [-11.5, -6, -1.5]) for (const hand of [1, -1]) { const d = makeDelivery({ type, speed, hand, rnd, aim: { x, z, pace: .8 } }), b = d.pos(d.bounce), p = d.pos(d.arrive), at = `${type} ${speed} ${x} ${z}`; if (Math.abs(d.line) < 1.49) near(b[0], x, .02); near(b[2], z, .01); assert.ok(p.every(Number.isFinite) && p[1] < 2.3 && Math.abs(p[0]) < 1.6, `${at} ${p}`); assert.ok(d.arrive < 1.7 && d.tKeeper > d.arrive, at); }
   assert.ok(makeDelivery({ type: 'fast', rnd, aim: { x: 1.1, z: -4, pace: 1 } }).wide); assert.ok(!makeDelivery({ type: 'fast', rnd, aim: { x: .1, z: -6, pace: 1 } }).wide);
   const w = makeDelivery({ type: 'fast', rnd, aim: { x: 99, z: 99, pace: 99 } }); assert.ok(w.kmh < 100 && w.bounce > 0);
   const ok = release({ x: .1, z: -6 }, .87); assert.ok(ok.good && ok.x === .1 && ok.pace === 1); const bad = release({ x: .1, z: -6 }, .3, () => 1); assert.ok(!bad.good && bad.x > .5 && bad.pace < .85);

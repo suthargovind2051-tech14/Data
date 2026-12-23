@@ -1,9 +1,9 @@
 import { Phone } from './link.js';
-import { quatFromEuler, headingFrom, Dejitter } from './motion.js';
+import { quatFromEuler, headingFrom, rotate, Dejitter } from './motion.js';
 const $ = id => document.getElementById(id);
 const show = id => ['start', 'join', 'aim', 'play'].forEach(s => { $(s).hidden = s !== id; });
 let room = (location.hash.slice(1).match(/^[A-HJ-NP-Z2-9]{6}$/i) || [''])[0].toUpperCase();
-let link = null, q = null, gyro = 0, acc = 0, grav = 1, lastSend = 0, seen = 0, aimed = false, running = false, listening = false;
+let link = null, q = null, gyro = 0, acc = 0, grav = 1, push = null, sign = 0, lastSend = 0, seen = 0, aimed = false, running = false, listening = false;
 const clock = new Dejitter();
 $('codeBox').hidden = !!room;
 
@@ -11,15 +11,20 @@ function stamp(e) { const n = performance.now(), t = e.timeStamp; return t > n -
 function onOrient(e) {
   if (e.alpha === null || e.beta === null || e.gamma === null) return;
   seen++; q = quatFromEuler(e.alpha, e.beta, e.gamma);
-  if (link?.open) { lastSend = performance.now(); link.sample(clock.push(stamp(e)), q, gyro, acc, grav); }
+  if (link?.open) { lastSend = performance.now(); link.sample(clock.push(stamp(e)), q, gyro, acc, grav, push); }
 }
 function onMotion(e) {
   const r = e.rotationRate, a = e.acceleration, g = e.accelerationIncludingGravity;
   if (r && r.alpha !== null) gyro = Math.hypot(r.alpha, r.beta, r.gamma);
-  if (a && a.x !== null) acc = Math.hypot(a.x, a.y, a.z);
+  if (a && a.x !== null) {
+    acc = Math.hypot(a.x, a.y, a.z);
+    // iPhones report pushes the opposite way round to Android. Gravity tells which this is: a phone at rest should read +1 g upwards
+    if (g && g.x !== null && q) { const up = rotate(q, [g.x - a.x, g.y - a.y, g.z - a.z])[2]; if (Math.abs(up) > 6) sign = Math.max(-20, Math.min(20, sign + Math.sign(up))); }
+    const s = sign < 0 ? -1 : 1; push = [a.x * s, a.y * s, a.z * s];
+  }
   if (g && g.x !== null) grav = Math.hypot(g.x, g.y, g.z) / 9.81;
   // browsers stop sending orientation while the phone is still, so keep the laptop fed
-  if (q && link?.open && performance.now() - lastSend > 45) { lastSend = performance.now(); link.sample(clock.push(stamp(e)), q, gyro, acc, grav); }
+  if (q && link?.open && performance.now() - lastSend > 45) { lastSend = performance.now(); link.sample(clock.push(stamp(e)), q, gyro, acc, grav, push); }
 }
 const buzz = p => { try { navigator.vibrate?.(p); } catch { /* not supported */ } };
 let lock; const awake = async () => { try { lock = await navigator.wakeLock?.request('screen'); } catch { /* fine without */ } };
@@ -75,9 +80,9 @@ function hold(btn, f) {
 }
 hold($('recentre'), () => { aimed = false; show('aim'); link?.tell({ type: 'bowl', on: false }); buzz(30); });
 hold($('bowl'), () => { link?.tell({ type: 'bowl', on: !running }); buzz(30); });
-document.querySelectorAll('[data-move]').forEach(b => { // acts on touch; keep holding to keep moving
-  let t; const go = () => link?.tell({ type: 'move', dir: Number(b.dataset.move) }), off = () => clearInterval(t);
-  b.addEventListener('pointerdown', () => { off(); go(); buzz(12); t = setInterval(go, 220); }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => b.addEventListener(n, off)); b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') go(); });
+document.querySelectorAll('.pad button').forEach(b => { // acts on touch; keep holding to keep moving
+  let t; const go = () => link?.tell(b.dataset.depth ? { type: 'depth', dir: Number(b.dataset.depth) } : { type: 'move', dir: Number(b.dataset.move) }), off = () => clearInterval(t);
+  b.addEventListener('pointerdown', () => { off(); go(); buzz(12); t = setInterval(go, 260); }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => b.addEventListener(n, off)); b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') go(); });
 });
 addEventListener('contextmenu', e => e.preventDefault());
 
@@ -92,7 +97,7 @@ function onMsg(m) {
   if (m.type === 'next') say(String(m.name), '', 'Hold the bat still and the bowler comes in.');
   if (m.type === 'run') say('Bowler running in', '', '');
   if (m.type === 'ball') say('Watch the ball', '', '');
-  if (m.type === 'contact') buzz(m.grade === 'Middled' ? 45 : m.grade === 'Edged' ? [15, 25, 15, 25, 15] : 80);
+  if (m.type === 'contact') buzz(m.grade === 'Middled' ? 25 + Math.round((m.power || 50) * .4) : m.grade === 'Edged' ? [15, 25, 15, 25, 15] : m.grade === 'Mistimed' ? [60, 30, 60] : 80);
   if (m.type === 'result') { say(String(m.big), m.speed ? m.speed + ' km/h bat speed' : '', String(m.sub)); if (m.out) buzz([200, 80, 200]); }
   if (m.type === 'swing') say('Swing', m.speed + ' km/h bat speed', 'Free movement. Hold Start bowling when you\'re ready.');
 }

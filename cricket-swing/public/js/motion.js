@@ -46,10 +46,49 @@ export class Dejitter {
   }
 }
 
+/* ---------- where the hands are ----------
+   A phone knows its angle very well but not its place. It does feel every push, though, so moving it can be worked out by
+   adding those pushes up (twice). Small errors grow fast that way, so three things keep it honest: when the phone is still its
+   speed must be zero, the hands stay within an arm's reach, and they drift slowly back to where a batter holds a bat at
+   that angle. Local directions: [towards the bowler, up, towards the off side], metres from the batter's middle and the ground. */
+const ARC = [[-200, [-.16, 1.22, .20]], [-130, [-.20, 1.14, .27]], [-80, [-.14, 1.02, .31]], [-35, [-.04, .90, .35]], [0, [.06, .84, .37]], [50, [.24, .92, .40]], [100, [.34, 1.14, .38]], [150, [.30, 1.36, .28]], [200, [.18, 1.44, .18]]];
+const soft = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+export function restHands(a, off = 0) { // a: how far round the bat is, 0 toe down, minus = backlift, plus = through towards the bowler
+  let i = 0; while (i < ARC.length - 2 && a > ARC[i + 1][0]) i++; const [p, u] = ARC[i], [q, w] = ARC[i + 1], k = soft((a - p) / (q - p)), g = u.map((x, j) => x + (w[j] - x) * k); g[2] += .10 * off; return g;
+}
+export const local = (v, side) => [-v[2], v[1], v[0] * side];        // world direction -> batter's own directions
+export class BatAngle { // the bat's angle round the batter, kept on its own side when it goes past straight up
+  constructor() { this.a = 0; }
+  push(b) { if (Math.hypot(b[0], b[1]) < .35) return this.a; let a = Math.atan2(b[0], -b[1]) / D; if (Math.abs(a) > 60) { const alt = a > 0 ? a - 360 : a + 360; if (Math.abs(alt - this.a) < Math.abs(a - this.a) && Math.abs(alt) < 215) a = alt; } return this.a = a; }
+}
+const GRIP = .055; // the sensor sits a little up the phone from the hands
+export class Hands {
+  constructor() { this.angle = new BatAngle(); this.reset(); }
+  reset() { this.p = null; this.v = [0, 0, 0]; this.quiet = 0; this.felt = 1; this.off = [0, 0, 0]; }
+  // blade, acc: batter's directions. acc in m/s2 without gravity, or null if this phone doesn't give it
+  push(dt, blade, acc, gyro) {
+    const rest = restHands(this.angle.push(blade), blade[2]); if (!this.p || !(dt > 0) || dt > .12) { if (!this.p || dt > .12) { this.p = rest.slice(); this.v = [0, 0, 0]; } this.off = this.p.map((x, i) => x - rest[i]); return this.p; }
+    const size = acc ? Math.hypot(...acc) : 0; if (gyro > 220 && size < .15) this.felt = Math.max(0, this.felt - dt * 3); else if (size > .6) this.felt = Math.min(1, this.felt + dt * 6); // some phones have no usable push reading
+    this.quiet = gyro < 36 && size < .5 ? this.quiet + dt : 0; const arm = blade.map(x => x * GRIP), was = this.arm || arm; this.arm = arm; const still = this.quiet > .13;
+    if (acc) for (let i = 0; i < 3; i++) this.v[i] += acc[i] * dt;
+    // come to rest: whatever speed is left was a slip that built up evenly along the way, so take its share back out of the place too
+    if (still) { if (this.busy) { for (let i = 0; i < 3; i++) this.p[i] -= Math.max(-.12, Math.min(.12, this.v[i] * Math.min(1, this.busy) * .5)); this.busy = 0; } this.v = [0, 0, 0]; } else this.busy = (this.busy || 0) + dt;
+    const slow = Math.exp(-dt / 6), back = 1 - Math.exp(-dt / (this.felt < .5 ? .05 : still ? 9 : 4));
+    for (let i = 0; i < 3; i++) { this.v[i] *= slow; this.p[i] += this.v[i] * dt - (arm[i] - was[i]); this.p[i] += (rest[i] - this.p[i]) * back; }
+    // an arm's reach
+    const o = this.p.map((x, i) => x - rest[i]), m = [o[0] > 0 ? .62 : .42, o[1] > 0 ? .5 : .42, o[2] > 0 ? .55 : .42], r = Math.hypot(o[0] / m[0], o[1] / m[1], o[2] / m[2]);
+    if (r > 1) for (let i = 0; i < 3; i++) { o[i] /= r; this.p[i] = rest[i] + o[i]; if (this.v[i] * o[i] > 0) this.v[i] *= .6; }
+    this.off = o; return this.p;
+  }
+  // the batter's feet took up some of the movement, or the batter is back on guard
+  give(x, z) { if (this.p) { this.p[0] -= x; this.p[2] -= z; } }
+  settle(k) { if (this.p) for (let i = 0; i < 3; i++) this.p[i] -= this.off[i] * k; }
+}
+
 // Turns a stream of poses into bat angles, bat speed and swing events.
 export class SwingTracker {
-  constructor() { this.heading = null; this.reset(); }
-  reset() { this.h = []; this.cand = null; this.lastSwing = -1e9; }
+  constructor() { this.heading = null; this.side = 1; this.hands = new Hands(); this.reset(); }
+  reset() { this.hands.reset(); this.h = []; this.cand = null; this.lastSwing = -1e9; }
   setHeading(h) { this.heading = h; this.reset(); }
 
   // s: {t(ms, laptop clock), q, gyro(deg/s), acc(m/s2)} -> {frame, swing|null}
@@ -73,6 +112,8 @@ export class SwingTracker {
         f.fwd = f.lift < 105 ? -f.v[2] : 0;                    // toe above the hands = still in the backlift
       } else this.cand = null;
     }
+    const a = s.a ? toGame(rotate(s.q, s.a), this.heading) : null;
+    f.g = this.hands.push(p ? (s.t - p.t) / 1000 : 0, local(blade, this.side), a && local(a, this.side), s.gyro || 0).slice();
     this.h.push(f);
     while (this.h.length && s.t - this.h[0].t > 1600) this.h.shift();
     return { frame: f, swing: this.detect(f) };
@@ -129,7 +170,7 @@ export class ClockSync {
 export function ahead(prev, cur, ms) {
   const dt = cur.t - prev.t, k = dt > 4 && dt < 60 ? Math.min(35, Math.max(0, ms)) / dt : 0;
   const turn = (a, b) => { const d = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])), an = Math.acos(d); if (an < .01 || an > 1) return b; const o = [0, 1, 2].map(i => (b[i] * d - a[i]) / Math.sin(an)), w = an * k; return b.map((x, i) => x * Math.cos(w) + o[i] * Math.sin(w)); };
-  return { blade: turn(prev.blade, cur.blade), face: turn(prev.face, cur.face) };
+  return { blade: turn(prev.blade, cur.blade), face: turn(prev.face, cur.face), g: cur.g && prev.g ? cur.g.map((x, i) => x + Math.max(-.2, Math.min(.2, (x - prev.g[i]) * k))) : cur.g };
 }
 
 // The phone is the bat's handle, and people grip it with the screen facing any way. This is how far to turn the bat

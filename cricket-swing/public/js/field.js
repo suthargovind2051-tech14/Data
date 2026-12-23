@@ -63,9 +63,10 @@ function tryStop(f, path, from) {
 
 // Plays the ball out. Returns the full ball path, every fielding attempt, and the result.
 export function fieldBall(shot, fielders, rnd = Math.random) {
-  let { path, air, rope } = shot, from = 0; const fs = fielders.map(f => ({ ...f })), events = [], done = new Set();
+  const rest = (p, over) => over ? p : p.concat(Array(Math.round(7 / DT)).fill(p.at(-1))); // a ball that stops lies there until someone gets to it
+  let { path, air, rope } = shot, from = 0; path = rest(path, rope); const fs = fielders.map(f => ({ ...f })), events = [], done = new Set();
   const log = (n, a, kind) => { const p = path[a.i], f = fs[n]; events.push({ who: n, name: f.name, kind, mode: a.mode, t: a.t, p, start: [f.x, f.z], react: f.react, d: a.d }); };
-  const cont = (i, v) => { const more = fly(path[i], v, true); path = path.slice(0, i + 1).concat(more.path.slice(1)); rope = more.rope; air = Math.min(air, i); from = i + 1; };
+  const cont = (i, v) => { const more = fly(path[i], v, true); rope = more.rope; path = rest(path.slice(0, i + 1).concat(more.path.slice(1)), rope); air = Math.min(air, i); from = i + 1; };
   for (let guard = 0; guard < 11; guard++) { // catches, in the order the ball reaches people
     let best = null; fs.forEach((f, n) => { if (done.has(n)) return; const a = tryCatch(f, path, air, from); if (a && (!best || a.i < best.a.i)) best = { n, a }; });
     if (!best) break; const { n, a } = best, v = speedAt(path, a.i); done.add(n);
@@ -80,7 +81,7 @@ export function fieldBall(shot, fielders, rnd = Math.random) {
     if (!best) break; const { n, a } = best, v = speedAt(path, a.i);
     if (rnd() > clamp((a.mode === 'pick' ? 1.02 : 0.95) - 0.018 * Math.max(0, v - 12), 0.2, 1)) { log(n, a, 'misfield'); done.add(n); const q = path[a.i], w = path[Math.max(0, a.i - 1)], k = 0.55 / DT; cont(a.i, [(q[0] - w[0]) * k, 0.8, (q[2] - w[2]) * k]); continue; }
     log(n, a, 'stop'); const p = path[a.i], end = Math.hypot(p[0], p[2]) < Math.hypot(p[0], p[2] + 20.12) ? 0 : -20.12, dist = Math.hypot(p[0], p[2] - end);
-    const tThrow = a.t + (a.mode === 'pick' ? 0.55 : 1.15), tBack = dist < 4 ? a.t + 0.4 : tThrow + dist / 27 + 0.1, runs = tBack < 3.4 ? 0 : Math.min(3, 1 + Math.floor((tBack - 3.4) / 3));
+    const tThrow = a.t + (a.mode === 'pick' ? 0.55 : 1.15), tBack = dist < 4 ? a.t + 0.4 : tThrow + dist / 27 + 0.1, runs = [3.2, 6.6, 10.6].filter(x => tBack >= x).length;
     return { path: path.slice(0, a.i + 1), events, out: false, runs, rope: false, throwAt: dist < 4 ? null : tThrow, back: tBack, to: [0, 0.8, end], end: tBack + 0.5, by: fs[n].name, mode: a.mode };
   }
   const t = (path.length - 1) * DT, bounced = air < path.length - 1; // over the rope

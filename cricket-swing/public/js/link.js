@@ -71,10 +71,10 @@ export class Laptop extends Base {
   onMotion(d) {
     const now = performance.now();
     if (typeof d === 'string') { let m; try { m = JSON.parse(d); } catch { return; } if (Number.isFinite(m.p) && Number.isFinite(m.b)) this.clock.add(m.p, m.b, now); return; }
-    if (d.byteLength !== 48) return;
+    if (d.byteLength !== 56) return;
     const v = new DataView(d), f = i => v.getFloat32(12 + i * 4, true), seq = v.getUint32(8, true);
-    const s = { tp: v.getFloat64(0, true), q: [f(0), f(1), f(2), f(3)], gyro: f(4), acc: f(5), g: f(6) };
-    if (!Number.isFinite(s.tp) || s.q.some(x => !Number.isFinite(x))) return;
+    const s = { tp: v.getFloat64(0, true), q: [f(0), f(1), f(2), f(3)], gyro: f(4), acc: f(5), g: f(6), a: [f(7), f(8), f(9)] };
+    if (!Number.isFinite(s.tp) || s.q.some(x => !Number.isFinite(x))) return; if (s.a.some(x => !Number.isFinite(x) || Math.abs(x) > 400)) s.a = null;
     if (this.seq !== null) { if (seq <= this.seq) return; this.lost += seq - this.seq - 1; }
     this.seq = seq; this.got++;
     if (!this.clock.best) return;
@@ -86,7 +86,7 @@ export class Laptop extends Base {
 }
 
 export class Phone extends Base {
-  constructor(room) { super(); this.room = room; this.seq = 0; this.buf = new ArrayBuffer(48); }
+  constructor(room) { super(); this.room = room; this.seq = 0; this.buf = new ArrayBuffer(56); }
   async connect() {
     const id = rnd(12, 'abcdefghijklmnopqrstuvwxyz0123456789'), pc = new RTCPeerConnection({ iceServers: ICE }); this.setup(pc);
     try {
@@ -105,9 +105,9 @@ export class Phone extends Base {
     } catch (e) { if (this.pc === pc) { this.pc = null; pc.close(); } throw e; }
   }
   onMotion(d) { if (typeof d !== 'string') return; let m; try { m = JSON.parse(d); } catch { return; } if (this.motion.readyState === 'open') this.motion.send(JSON.stringify({ p: m.p, b: performance.now() })); }
-  sample(t, q, gyro, acc, g) {
+  sample(t, q, gyro, acc, g, a) {
     if (this.motion?.readyState !== 'open' || this.motion.bufferedAmount > 2000) return;
     const v = new DataView(this.buf); v.setFloat64(0, t, true); v.setUint32(8, this.seq++, true);
-    [...q, gyro, acc, g, 0, 0].forEach((x, i) => v.setFloat32(12 + i * 4, x, true)); this.motion.send(this.buf);
+    [...q, gyro, acc, g, ...(a || [NaN, NaN, NaN]), 0].forEach((x, i) => v.setFloat32(12 + i * 4, x, true)); this.motion.send(this.buf);
   }
 }

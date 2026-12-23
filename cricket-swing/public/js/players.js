@@ -37,12 +37,12 @@ export function simplify(g, cell) { // far-away version: snap corners to a coars
   const o = new T.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(out); o.boundingSphere = g.boundingSphere; return o;
 }
 // One small mesh for a player far away: all parts merged, plain colours painted on, about a tenth of the triangles.
-const PAINT = { skin: (x, y, z, t) => t, hands: (x, y, z, t) => t, gloves: () => [.62, .30, .05], pads: () => [.8, .8, .775], straps: () => [.8, .8, .775], shoes: (x, y) => y < .023 ? [.035, .05, .1] : [.8, .81, .8], hair: () => [.004, .003, .003], cap: () => [.012, .026, .075], trousers: () => [.014, .03, .085],
+export const PAINT = { helmet: () => [.05, .12, .42], skin: (x, y, z, t) => t, hands: (x, y, z, t) => t, gloves: () => [.62, .30, .05], pads: () => [.8, .8, .775], straps: () => [.8, .8, .775], shoes: (x, y) => y < .023 ? [.035, .05, .1] : [.8, .81, .8], hair: () => [.004, .003, .003], cap: () => [.012, .026, .075], trousers: () => [.014, .03, .085],
   shirt: (x, y, z) => { const a = Math.abs(x); return (a < .235 ? a > .15 + .3 * Math.max(0, Math.abs(z - .02) - .055) : (a - .184) * .662 - (y - 1.496) * .749 > .18) && y < 1.36 ? [.012, .026, .075] : [.80, .145, .022]; } };
-function merge(lo, parts, tone) {
+export function merge(lo, parts, tone, paint = PAINT) {
   const P = [], N = [], C = [], SI = [], SW = [], I = [];
   for (const n of parts) { const g = lo[n], a = g.attributes, map = new Map(), keep = i => !(n === 'shirt' && a.position.getY(i) < 1.046 && Math.abs(a.position.getX(i)) < .23) && !(n === 'hair' && a.position.getY(i) > 1.805);
-    const at = i => { if (map.has(i)) return map.get(i); const k = P.length / 3, x = a.position.getX(i), y = a.position.getY(i), z = a.position.getZ(i), nb = a.normal.data.array; P.push(x, y, z); N.push(nb[i * 4] / 127, nb[i * 4 + 1] / 127, nb[i * 4 + 2] / 127); C.push(...PAINT[n](x, y, z, tone)); for (let j = 0; j < 4; j++) { SI.push(a.skinIndex.array[i * 4 + j]); SW.push(a.skinWeight.array[i * 4 + j]); } map.set(i, k); return k; };
+    const at = i => { if (map.has(i)) return map.get(i); const k = P.length / 3, x = a.position.getX(i), y = a.position.getY(i), z = a.position.getZ(i), nb = a.normal.data.array; P.push(x, y, z); N.push(nb[i * 4] / 127, nb[i * 4 + 1] / 127, nb[i * 4 + 2] / 127); C.push(...paint[n](x, y, z, tone)); for (let j = 0; j < 4; j++) { SI.push(a.skinIndex.array[i * 4 + j]); SW.push(a.skinWeight.array[i * 4 + j]); } map.set(i, k); return k; };
     const q = g.index.array; for (let i = 0; i < q.length; i += 3) if (keep(q[i]) || keep(q[i + 1]) || keep(q[i + 2])) I.push(at(q[i]), at(q[i + 1]), at(q[i + 2])); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setAttribute('skinIndex', new T.BufferAttribute(new Uint8Array(SI), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(SW), 4, true)); g.setIndex(I); g.boundingSphere = lo.skin.boundingSphere; return g;
 }
@@ -55,7 +55,7 @@ export async function loadPlayers(renderer, base = '/players/') {
     g.setAttribute('position', new T.BufferAttribute(new Float32Array(buf, p.pos, p.nv * 3), 3)); g.setAttribute('normal', new T.InterleavedBufferAttribute(nb, 3, 0, true)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(buf, p.uv, p.nv * 2), 2));
     g.setAttribute('skinIndex', new T.BufferAttribute(new Uint8Array(buf, p.si, p.nv * 4), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(buf, p.sw, p.nv * 4), 4, true));
     g.setIndex(new T.BufferAttribute(p.nv > 65535 ? new Uint32Array(buf, p.idx, p.ni) : new Uint16Array(buf, p.idx, p.ni), 1)); g.setAttribute('ao', new T.BufferAttribute(new Uint8Array(buf, p.ao, p.nv * 4), 4, true));
-    g.boundingSphere = ball; hi[p.name] = g; if (['blade', 'handle', 'helmet', 'grille'].includes(p.name)) continue; lo[p.name] = simplify(g, p.name === 'hands' || p.name === 'gloves' ? .02 : .034);
+    g.boundingSphere = ball; hi[p.name] = g; if (['blade', 'handle', 'grille'].includes(p.name)) continue; lo[p.name] = simplify(g, p.name === 'hands' || p.name === 'gloves' ? .02 : .034);
   }
   const s = new Uint16Array(envB), w = 256, h = 128, o = new Uint16Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 3, j = (y * w + x) * 4; o[j] = s[i]; o[j + 1] = s[i + 1]; o[j + 2] = s[i + 2]; o[j + 3] = 15360; }
   const e = new T.DataTexture(o, w, h, T.RGBAFormat, T.HalfFloatType); e.mapping = T.EquirectangularReflectionMapping; e.magFilter = e.minFilter = T.LinearFilter; e.needsUpdate = true;
@@ -65,7 +65,7 @@ export async function loadPlayers(renderer, base = '/players/') {
 
 /* ---------- poses (rig space: facing +z, left = +x) ---------- */
 const EL = [.5, .1, -.9], ER = [-.5, .1, -.9];
-const STAND = { pel: [0, .965, 0], pr: [0, .02, 0], ch: [0, .05, 0], fl: [.13, .02, .15, 0, 0], fr: [-.13, -.02, -.15, 0, 0], al: [.24, -.97, .08, .94, 0], ar: [-.24, -.97, .08, .94, 0], el: EL, er: ER };
+export const STAND = { pel: [0, .965, 0], pr: [0, .02, 0], ch: [0, .05, 0], fl: [.13, .02, .15, 0, 0], fr: [-.13, -.02, -.15, 0, 0], al: [.24, -.97, .08, .94, 0], ar: [-.24, -.97, .08, .94, 0], el: EL, er: ER };
 const READY = { pel: [0, .74, -.14], pr: [0, .35, 0], ch: [0, .80, 0], fl: [.29, .04, .3, .1, 0], fr: [-.29, 0, -.3, .1, 0], al: [.02, -.85, .5, .78, 0], ar: [-.02, -.85, .5, .78, 0], el: [.8, 0, -.5], er: [-.8, 0, -.5] };
 const SQUAT = { pel: [0, .50, -.16], pr: [0, .25, 0], ch: [0, .62, 0], fl: [.30, .06, .4, .25, 0], fr: [-.30, .02, -.4, .25, 0], al: [-.12, -.55, .8, .72, 0], ar: [.12, -.55, .8, .72, 0], el: [.8, -.2, -.3], er: [-.8, -.2, -.3] };
 const REACH = { ...STAND, pel: [0, .93, 0], ch: [0, -.05, 0], fl: [.2, .12, .2, 0, 0], fr: [-.2, -.12, -.2, .2, 0], el: [.8, -.4, 0], er: [-.8, -.4, 0] };
@@ -77,8 +77,9 @@ const CHEER = { ...STAND, ch: [0, -.1, 0], al: [.32, .92, .12, .93, 0], ar: [-.3
 const COCK = { ...STAND, pel: [0, .92, -.06], pr: [-.7, 0, 0], ch: [-1.0, -.12, .05], fl: [.12, .42, -.1, -.1, .03], fr: [-.14, -.22, -1.1, 0, 0], al: [.25, .25, .9, .85, 0], ar: [-.75, .25, -.6, .7, 0], er: [-.6, -.6, -.4] };
 const THROW = { ...STAND, pel: [0, .90, .16], pr: [.35, .15, 0], ch: [.6, .45, -.2], fl: [.12, .42, -.1, 0, 0], fr: [-.14, -.25, -.4, .9, 0], al: [.4, -.7, -.4, .6, 0], ar: [.05, .15, .98, .97, 0], er: [-.8, .2, -.2] };
 const KEYS = ['pel', 'pr', 'ch', 'fl', 'fr', 'al', 'ar', 'el', 'er'];
+export { mix as blend };
 const mix = (a, b, w) => { const o = {}; for (const k of KEYS) o[k] = a[k].map((x, i) => x + (b[k][i] - x) * w); return o; };
-function gait(ph, v) { // running at v m/s; ph advances by pi each step
+export function gait(ph, v) { // running at v m/s; ph advances by pi each step
   const e = clamp(v / 7, 0, 1), a = (.95 + .09 * v) * .3, leg = (off, sx) => { const u = ((ph / (2 * PI) + .15 + off) % 1 + 1) % 1;
     if (u < .3) { const s = u / .3; return [sx, a - 2 * a * s, 0, .75 * e * s ** 2.2, 0]; }
     const s = (u - .3) / .7, m = smooth(s) * .6 + s * .4; return [sx, -a + 2 * a * m, 0, e * (.75 * (1 - smooth(s * 1.25)) + .45 * Math.sin(PI * Math.min(1, s * 1.25)) ** 2 - .22 * smooth((s - .7) / .3)), .42 * e * Math.sin(PI * s ** .75) ** 1.1]; };
@@ -157,7 +158,7 @@ export class Team {
       if (!pose && v < .5) pose = u < .6 ? READY : STAND;
     } else if (m.keeper) {
       const up = c.mode === 'live' ? smooth((c.since - c.d.bounce + .1) / .3) : 0, p = c.d && c.d.pos(c.d.tKeeper), low = c.mode === 'run' || c.mode === 'live'; pose = low ? mix(SQUAT, READY, up) : STAND;
-      if (c.mode === 'live') { const k = smooth((c.since - c.d.tKeeper + .4) / .4); gx = f.x + (p[0] - f.x) * k * .8; tw = k; tgt = c.since > c.d.tKeeper ? p : ball; if (c.since > c.d.tKeeper && !c.d.hitsStumps) this.holder = m; if (c.cheer) { pose = CHEER; tw = 0; y = Math.abs(Math.sin(T0 * 7)) * .12; } gz = f.z + .28; }
+      if (c.mode === 'live') { const k = smooth((c.since - c.d.tKeeper + .4) / .4); gx = f.x + (p[0] - f.x) * k * .8; tw = k; tgt = c.since > c.d.tKeeper ? p : ball; if (c.pad) tw = 0; if (c.since > c.d.tKeeper && !c.d.hitsStumps && !c.pad) this.holder = m; if (c.cheer) { pose = CHEER; tw = 0; y = Math.abs(Math.sin(T0 * 7)) * .12; } gz = f.z + .28; }
       else gz = f.z + .28;
     } else { const near = c.mode === 'run' ? smooth((c.tb - this.dur(c.d) + 1.3) / .7) : c.mode === 'live' ? 1 : 0; pose = mix(STAND, READY, near); if (c.cheer) { pose = CHEER; y = Math.abs(Math.sin(T0 * 7)) * .12; } }
     m.moving = v > .2 || !!c.cheer; if (!pose || (v > .8 && !tw)) { m.ph += v * dt / (.95 + .09 * v) * PI; const g = gait(m.ph, v); pose = pose && v < .8 ? pose : g; rate = Math.max(rate, 26); }
