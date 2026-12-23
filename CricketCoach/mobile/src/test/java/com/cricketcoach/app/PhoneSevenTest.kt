@@ -27,7 +27,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w384dp-h832dp-xhdpi")
 class PhoneSevenTest : PhoneBase() {
-    private fun run(i: Int, sid: String = "s1", ball: String = "", gps: Boolean = true, m: Double = 17.6) = Run().apply { id = "r$i"; sessionId = sid; timeMs = now - 50_000 + i * 1000; durationMs = 4000; steps = 13; distanceM = m; avgKmh = 15.8; topKmh = 19.0 + i; ballId = ball; this.gps = gps; turns = i % 2 }
+    private fun run(i: Int, sid: String = "s1", ball: String = "", gps: Boolean = true, m: Double = 17.6) = Run().apply { id = "r$i"; sessionId = sid; timeMs = now - 50_000 + i * 1000; durationMs = (m / 15.8 * 3600).toLong(); steps = 13; distanceM = m; avgKmh = 15.8; topKmh = 19.0 + i; ballId = ball; this.gps = gps; turns = i % 2 }
     private fun act() = ui.activity
     private fun plainBox() { Backup.box = object : Backup.Box { override fun seal(plain: String) = plain.reversed(); override fun open(sealed: String) = sealed.reversed() } }
 
@@ -43,7 +43,7 @@ class PhoneSevenTest : PhoneBase() {
 
     @Test fun runningFromTheWatchToEveryScreen() = runBlocking<Unit> {
         start("s1"); val b = bat(0); watch("/cc/event", b.toJson()); watch("/cc/event", bat(1).toJson()); watch("/cc/run", run(1, ball = b.id, m = 35.2).toJson()); repeat(3) { watch("/cc/run", run(2, gps = false).toJson()) } // sent again after a lost connection
-        watch("/cc/run", run(3).apply { distanceM = 9000.0 }.toJson()); watch("/cc/run", run(4).apply { topKmh = 90.0 }.toJson()); watch("/cc/run", "rubbish"); settle()
+        watch("/cc/run", run(3).apply { distanceM = 9000.0 }.toJson()); watch("/cc/run", run(4).apply { topKmh = 90.0 }.toJson()); watch("/cc/run", run(5).apply { durationMs = 1500 }.toJson()); watch("/cc/run", "rubbish"); settle()
         assertEquals("each run once, nonsense never", 2, repo.runs(false).first().size)
         scrollTo("Running"); shot("seven-running"); assertTrue(has("total distance") && has("top speed") && has("average speed") && has("Speed from GPS for 1 of 2")); assertTrue(has("2 runs after your shots"))
         tab("Balls"); ui.onAllNodes(hasContentDescription("Ball 1,", substring = true)).onFirst().performClick(); settle(); scrollTo("Then you ran 2"); assertTrue(has("Speed from the watch's GPS")); shot("seven-ranball")

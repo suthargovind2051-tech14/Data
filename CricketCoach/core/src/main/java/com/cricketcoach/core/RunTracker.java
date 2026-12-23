@@ -100,7 +100,7 @@ public final class RunTracker {
         // the first and last steps are slower than the ones between
         est *= Math.max(0.8, 1 - 0.35 / sec);
         Run r = new Run(); r.startNanos = t0 + (long) (from * 1e9); r.endNanos = t0 + (long) (to * 1e9); r.durationMs = Math.round(sec * 1000); r.steps = (int) Math.round(steps); r.turns = turns(b, i0, i1);
-        r.distanceM = est; r.avgKmh = est / sec * 3.6; r.topKmh = top * 3.6;
+        r.distanceM = est; r.avgKmh = est / sec * 3.6; r.topKmh = Math.max(top, est / sec) * 3.6;
         List<Fix> in = new ArrayList<>(); for (Fix f : fixes) if (f.t >= r.startNanos + 300_000_000L && f.t <= r.endNanos + 700_000_000L) in.add(f);
         if (in.size() >= 3 && in.size() >= sec * 0.7) {
             double m = 0, mx = 0; for (Fix f : in) { m += f.speed / in.size(); mx = Math.max(mx, f.speed); }

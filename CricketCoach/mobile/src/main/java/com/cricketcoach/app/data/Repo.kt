@@ -27,6 +27,7 @@ class Repo(private val db: AppDb, private val now: () -> Long = System::currentT
     /** a finished run. Sent again after a lost connection it is the same run */
     suspend fun addRun(r: Run) {
         if (r.sessionId.isEmpty() || !(r.distanceM in 1.0..2000.0) || !(r.topKmh in 1.0..45.0)) return
+        if (r.durationMs < 500 || r.distanceM / r.durationMs * 3600 > r.topKmh + 1) return // nobody averages more than their top speed
         if (dao.session(r.sessionId) == null) dao.upsertSession(SessionRow(r.sessionId, r.timeMs))
         dao.upsertRun(RunRow.of(r)); changed(true)
     }
