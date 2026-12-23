@@ -1,11 +1,11 @@
 # Unskip (was Play Pro): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 24 December 2026, for version 1.0.101.
+Prepared 24 December 2026, for version 1.0.102.
 
 ## 1. What to attach to the new chat
 
-1. `Unskip-1.0.101-source.zip` (the full project, with this file inside)
+1. `Unskip-1.0.102-source.zip` (the full project, with this file inside)
 2. This file, `HANDOFF.md`
 
 First message you can paste:
@@ -22,14 +22,19 @@ Unskip plays YouTube videos without ads, on phones, tablets, rear seat screens t
 |---|---|
 | App name | Unskip, set once in `gradle.properties` (`appName`). It was Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.101, versionCode 101 |
+| This version | 1.0.102, versionCode 102 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
-| Server | None. No API key. Everything is stored on the device |
+| Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
 
 It started inside the Vibe Music project and shares that project's `core` engine. This zip is standalone and no longer needs Vibe Music.
 
 ## 3. What it does today
+
+**New in 1.0.102**
+1. **Updates from inside the app**, on phone, TV and touch screens: a check when the app opens (at most every 6 hours) and in Settings > App update, with what's new, progress, resume and retry. "Later" keeps that version quiet for 3 days. The question never shows over a video. Section 4a has the details.
+2. **A new TV view** for a big screen and a remote. Everything is laid out on 960 x 540 whatever density the box reports, with margins for TVs that cut the edges. Home shows the video under the remote large at the top; rows keep the remote at their left edge; search has its own keyboard with suggestions and results as you type; holding OK on a video opens its menu; the player names its buttons, and holding left or right skips faster; the remote comes back to the same card after a video. Signing in uses Google's page with a pointer moved by the arrows.
+3. **Knowing a TV:** Android's TV mode, TV features (Android TV, Google TV, Fire TV), and plain Android boxes with no touch panel, phone or battery. A real touch panel always means the touch view, so rear seat screens that call themselves TVs keep it. If someone steers the touch view with a remote (or touches the TV view), the app asks once whether to change. Settings > Screen layout: Automatic, Phone and touch screen, TV.
 
 **New in 1.0.101**
 1. **Name and icon:** Unskip, with the TV icon, everywhere people see them. Package and signing key are the same, so it installs over Play Pro and keeps its data.
@@ -94,6 +99,25 @@ ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2 \
 
 These use a stand-in for YouTube (`FakeApp.kt`), so no real account or video is touched. Keep it that way: never test clearing on a real account.
 
+## 4a. Publish a version
+
+The app reads the public Drive folder set as `updatesFolder` in `gradle.properties` ("Unskip updates"). Anyone with the link must be able to view it.
+
+1. Raise `VIDS_BUILD`, build the release APK, and test it.
+2. Make the files:
+   ```bash
+   python3 tools/release.py vids/build/outputs/apk/release/vids-release.apk out \
+     --code 103 --date 2026-12-31 --note "First thing that is new" --note "Second thing"
+   ```
+   It writes `Unskip-1.0.103.apk.part1`, `.part2` and so on (5 MB at most each) and `Unskip-1.0.103.json`.
+3. Upload all the parts to the folder first, and the json last. Keep the file names exactly as they are.
+
+**Drive ids are not needed.** The json lists the parts by file name, and the app finds their ids in the folder's own list. (A part may also carry an `id`, which then wins.) A version whose parts are not all there yet is skipped, so a half finished upload does no harm. Old versions can stay or go.
+
+The app takes only an APK that has the same package, a higher versionCode, the sizes and SHA-256 in the json, and this app's own signing certificate. Then Android's installer asks the person. The first time, Android wants "Install unknown apps" switched on for Unskip; the app explains it and opens that page. Versions 1.0.101 and older have no updater, so 1.0.102 has to be installed by hand once.
+
+Code: `core/.../vids/Updates.kt` (reading the folder, checks), `data/Updater.kt` (download, install), `ui/Update.kt` and `ui/TvSettings.kt` (screens).
+
 ## 5. Signing key
 
 `keystore/keval.jks`; the alias and password are in `vids/build.gradle.kts`.
@@ -121,7 +145,9 @@ vids/src/main/java/com/keval/vids/
   ui/Root.kt            navigation, tabs, mini player, and AppModel (what fills Home, Shorts, Subscriptions)
   ui/Watch.kt           phone watch page and its sheets
   ui/Home, Shorts, Search, Channel, You (also Settings), SignInActivity
-  ui/Tv.kt, TvWatch.kt  the TV app
+  Screen.kt             what kind of device this is (the rule is Screens in core Updates.kt)
+  ui/Tv*.kt             the TV app: Tv (menu, home, lists), TvKit (cards, rows, focus, panels), TvSearch, TvSettings, TvWatch (player, Shorts)
+  ui/Update.kt          the update page and question, and the question about the layout
   ui/Parts.kt, Theme.kt shared pieces, colours and text sizes
 core/src/main/kotlin/com/keval/music/core/
   vids/VideoCatalog.kt  search, watch, channels, playlists, comments (through NewPipeExtractor)
@@ -131,22 +157,22 @@ core/src/main/kotlin/com/keval/music/core/
   everything else       Vibe Music's engine, not used by Unskip except small shared helpers
 ```
 
-## 7. State of 1.0.101
+## 7. State of 1.0.102
 
 | Check | Result |
 |---|---|
-| Release APK | Builds, signed with the same key, versionCode 101 |
-| Engine tests (`core`) | 297 passed (live ones skip themselves unless `LIVE_TESTS=1`) |
-| App tests | 27 passed, with a stand-in for YouTube: account and history, Android Auto lists, search, voice, queue and errors, TV with the remote, phone, and four rear seat sizes including 800 x 480 on Android 8 |
-| Live YouTube | Not tested: the cloud machine that built this can't open YouTube. The signed-in lists, clearing on YouTube and playing were checked only against sample answers |
-| Android Auto in a car | Not tested |
-| A real phone, TV or rear seat screen | Not tested |
+| Release APK | Builds, signed with the same key, versionCode 102 |
+| Engine tests (`core`) | 303 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
+| App tests | 56 passed, with stand-ins for YouTube and Google Drive: account and history, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, and four rear seat sizes |
+| Live Google Drive | Not tested: the build machine can't open Google Drive. The folder page is read the way the owner's MoneyWise app reads it |
+| Live YouTube | Not tested from the build machine, which can't open YouTube |
+| Android's installer, a real TV, TV box, phone, car or rear seat screen | Not tested |
 
 **Android Auto and video (checked 23 December 2026).** Google's list of parked app types for Android Auto has only games open to all apps. Its page on video apps says video is coming to Android Auto in beta, with an early access form for partners. So Unskip declares sound only and shows no picture on the car's front screen, parked or moving. On a rear seat screen that runs Android the app is installed on that screen itself, where Android Auto plays no part.
 
 **Installed from a file, not from Google Play:** Android Auto hides such apps until "Unknown sources" is on in Android Auto's developer settings.
 
-Design and wording choices in this version were left to the builder ("Do whatever you want to do").
+Design and wording choices in these versions were left to the builder ("Do whatever you want to do").
 
 ## 8. Known issues and risks
 

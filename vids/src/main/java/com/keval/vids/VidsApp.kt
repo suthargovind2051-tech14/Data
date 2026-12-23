@@ -8,6 +8,7 @@ import com.keval.vids.data.Feeds
 import com.keval.vids.data.Library
 import com.keval.vids.data.YtAccount
 import com.keval.vids.data.Settings
+import com.keval.vids.data.Updater
 import com.keval.vids.player.VidsPlayer
 import okhttp3.OkHttpClient
 import java.io.File
@@ -32,6 +33,10 @@ open class VidsApp : Application() {
     lateinit var car: CarTree
         private set
 
+    /** New versions of the app, from the updates folder. */
+    lateinit var updater: Updater
+        private set
+
     /** One player for the whole app (the watch page, the mini player, background play, the car). */
     val player: VidsPlayer by lazy { VidsPlayer(this, catalog, library, settings, account) }
 
@@ -48,6 +53,7 @@ open class VidsApp : Application() {
             a.recordHistory = { settings.ytHistory.value }
         }
         feeds = Feeds(catalog, library, account)
+        updater = Updater(this, settings, http)
         car = CarTree(LibrarySource(catalog, library, account, feeds))
     }
 

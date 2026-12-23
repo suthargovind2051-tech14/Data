@@ -1,0 +1,187 @@
+package com.keval.vids.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.keval.vids.VidsApp
+import com.keval.vids.data.UpdatePhase
+import kotlinx.coroutines.delay
+
+private class Choice(val title: String, val sub: String, val options: List<Triple<Int, String, String>>, val selected: Int, val pick: (Int) -> Unit)
+
+private val MODES = listOf(
+    Triple(0, "Auto (recommended)", "Adjusts to your screen and connection"),
+    Triple(1, "Higher picture quality", "Uses more data"),
+    Triple(2, "Data saver", "Lower picture quality"),
+)
+
+@Composable
+fun TvSettings(nav: Nav) {
+    val app = VidsApp.app
+    val s = app.settings
+    val wifi by s.wifiMode.flow.collectAsState()
+    val mobile by s.mobileMode.flow.collectAsState()
+    val autoplay by s.autoplay.flow.collectAsState()
+    val skip by s.skipSec.flow.collectAsState()
+    val layout by s.layout.flow.collectAsState()
+    val ytHistory by s.ytHistory.flow.collectAsState()
+    val data by app.library.data.collectAsState()
+    val st by app.account.state.collectAsState()
+    val update by app.updater.state.collectAsState()
+    val version = remember { app.updater.versionName }
+    val first = remember { FocusRequester() }
+    var choice by remember { mutableStateOf<Choice?>(null) }
+    var signOut by remember { mutableStateOf(false) }
+    val scope = LocalTvScope.current
+    val page = LocalTvPage.current
+    var back by remember { mutableStateOf<FocusRequester?>(null) }
+    TvFocus(first)
+    // Closing a list of choices goes back to the row it came from.
+    fun closed() { choice = null; signOut = false; val b = back; scope { delay(60); runCatching { b?.requestFocus() } } }
+
+    Row(Modifier.fillMaxSize()) {
+        TvPin(200.dp) {
+            LazyColumn(Modifier.width(500.dp).fillMaxHeight(), contentPadding = PaddingValues(start = TV_START, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                item { TvTitle("Settings") }
+                item { TvGroup("Account") }
+                item {
+                    if (st.signedIn) TvSetting("Signed in as ${st.name.ifBlank { "your channel" }}", "Sign out of YouTube here", fr = first) { back = it; signOut = true }
+                    else TvSetting("Sign in to YouTube", "See your own suggestions, history and playlists", fr = first) { app.account.requestSignIn() }
+                }
+                st.error?.let { e -> item { Text(e, color = V.red, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 18.dp)) } }
+                if (st.signedIn) item { TvSetting("Add to YouTube history", "Videos you watch here show in your YouTube history", on = ytHistory) { s.ytHistory.value = !ytHistory } }
+                item { TvGroup("Playing") }
+                item { TvSetting("Autoplay next video", "When a video ends, play the next one", on = autoplay) { s.autoplay.value = !autoplay } }
+                item { TvSetting("Video quality", MODES[wifi.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality", "", MODES, wifi) { m -> s.wifiMode.value = m } } }
+                item { TvSetting("Video quality on mobile networks", MODES[mobile.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality on mobile networks", "", MODES, mobile) { m -> s.mobileMode.value = m } } }
+                item { TvSetting("Skip with left and right", "$skip seconds") { back = it; choice = Choice("Skip with left and right", "", listOf(5, 10, 15, 20, 30, 60).map { n -> Triple(n, "$n seconds", "") }, skip) { n -> s.skipSec.value = n } } }
+                item { TvGroup("App") }
+                item { TvSetting("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { back = it; choice = Choice("Screen layout", "The screen changes right away. You can change it back in Settings.", LAYOUTS, layout) { l -> s.layout.value = l } } }
+                item { TvSetting("App update", updateSetting(update, version), dot = update.phase == UpdatePhase.AVAILABLE || update.phase == UpdatePhase.READY) { nav.push(Page.Update) } }
+                item { TvGroup("History") }
+                item { TvSetting("Watch history", "${data.history.size} videos. See or clear them") { nav.push(Page.Saved("history")) } }
+                item { TvSetting("Clear search history", "${data.searches.size} searches") { app.library.clearSearches() } }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 40.dp, end = TV_END), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            VidsMark(96.dp)
+            Text(APP_NAME, color = TvColors.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+            Text("Version $version", color = TvColors.ink2, fontSize = 15.sp)
+            Text(
+                "Plays videos from YouTube without ads. It isn't made by YouTube or Google. Your sign-in stays on this device and is only sent to YouTube.",
+                color = TvColors.ink2, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 18.dp),
+            )
+        }
+    }
+    choice?.let { c ->
+        val on = remember(c) { FocusRequester() }
+        FocusOnce(on, key = c)
+        TvPanelBox(onBack = ::closed) {
+            item { TvPanelTitle(c.title, c.sub) }
+            c.options.forEachIndexed { i, (value, label, sub) ->
+                item { TvPanelRow(label, sub, selected = value == c.selected, fr = if (value == c.selected || i == 0 && c.options.none { it.first == c.selected }) on else null) { c.pick(value); closed() } }
+            }
+        }
+    }
+    if (signOut) TvAsk("Sign out of YouTube?", "Your likes and subscriptions stay in $APP_NAME.", listOf("Cancel" to ::closed, "Sign out" to { app.account.signOut(); closed() }), onBack = ::closed)
+}
+
+@Composable
+private fun TvGroup(title: String) {
+    Text(title, color = TvColors.ink2, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 18.dp, top = 14.dp, bottom = 4.dp))
+}
+
+/** One setting. [on] draws a switch. The click hands over the row, so the remote can come back to it. */
+@Composable
+private fun TvSetting(title: String, value: String, on: Boolean? = null, dot: Boolean = false, fr: FocusRequester? = null, onClick: (FocusRequester) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val self = remember { FocusRequester() }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (focused) Color.White else Color(0xFF1B1B1B))
+            .focusRequester(self).then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+            .tvSpot("setting/$title").onFocusChanged { focused = it.isFocused }.tvClick({ onClick(self) })
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (focused) Color.Black else TvColors.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, color = if (focused) Color(0xFF4A4A4A) else TvColors.ink2, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (dot) Box(Modifier.padding(start = 12.dp).width(10.dp).height(10.dp).clip(CircleShape).background(V.red))
+        if (on != null) Row(
+            Modifier.padding(start = 16.dp).width(46.dp).height(26.dp).clip(CircleShape).background(if (on) Color(0xFF3EA6FF) else Color(0xFF6B6B6B)).padding(3.dp),
+            horizontalArrangement = if (on) Arrangement.End else Arrangement.Start,
+        ) { Box(Modifier.width(20.dp).height(20.dp).clip(CircleShape).background(Color.White)) }
+    }
+}
+
+/** Settings > App update, with the remote. */
+@Composable
+fun TvUpdate() {
+    val updater = VidsApp.app.updater
+    val s by updater.state.collectAsState()
+    val may = rememberMayInstall()
+    val from = LocalContext.current.activity()
+    val w = updateWords(s, updater.versionName, may)
+    val button = remember { FocusRequester() }
+    LaunchedEffect(Unit) { updater.seen(); if (s.phase == UpdatePhase.IDLE) updater.check(byHand = true) }
+    FocusOnce(button, key = s.phase to may, enabled = w.button != null || w.second != null)
+    Row(Modifier.fillMaxSize().padding(start = TV_START + 24.dp, end = TV_END + 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("App update", color = TvColors.ink2, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Text(w.title, color = TvColors.ink, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            Text(w.line, color = TvColors.ink2, fontSize = 18.sp, lineHeight = 26.sp, modifier = Modifier.padding(top = 12.dp))
+            if (s.phase == UpdatePhase.DOWNLOADING || s.phase == UpdatePhase.FAILED && s.doneBytes > 0) {
+                Row(Modifier.padding(top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(TvColors.card)) { Box(Modifier.fillMaxWidth(s.progress).fillMaxHeight().clip(CircleShape).background(Color(0xFF3EA6FF))) }
+                    Text("${(s.progress * 100).toInt()}%", color = TvColors.ink, fontSize = 17.sp, textAlign = TextAlign.End, modifier = Modifier.width(62.dp))
+                }
+            }
+            Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                w.button?.let { b -> TvButton(b, fr = button) { updateAct(updater, s, may, from) } }
+                w.second?.let { b -> TvButton(b, fr = if (w.button == null) button else null) { updater.cancel() } }
+            }
+        }
+        val notes = s.update?.notes.orEmpty()
+        Column(Modifier.padding(start = 56.dp).width(320.dp), horizontalAlignment = if (notes.isEmpty()) Alignment.CenterHorizontally else Alignment.Start) {
+            VidsMark(if (notes.isEmpty()) 150.dp else 72.dp)
+            if (notes.isNotEmpty()) {
+                Text(if (s.phase == UpdatePhase.LATEST) "In this version" else "What's new", color = TvColors.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp))
+                TvNotes(notes.take(6))
+            }
+        }
+    }
+}

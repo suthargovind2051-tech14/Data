@@ -30,6 +30,8 @@ android {
         val appName = providers.gradleProperty("appName").get()
         resValue("string", "app_name", appName)
         buildConfigField("String", "APP_NAME", "\"$appName\"")
+        // The public Google Drive folder new versions are read from (HANDOFF.md, "Publish a version").
+        buildConfigField("String", "UPDATES_FOLDER", "\"${providers.gradleProperty("updatesFolder").get()}\"")
     }
 
     signingConfigs {

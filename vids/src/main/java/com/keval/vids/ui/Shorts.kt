@@ -142,7 +142,7 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
                 exo.stop()
                 exo.clearMediaItems()
                 val w = cache[v.id] ?: withContext(Dispatchers.IO) { runCatching { app.catalog.watch(v.id) }.getOrNull() }?.also { cache[v.id] = it }
-                if (w != null && state.currentPage == page) {
+                if (w != null && state.currentPage == page) withContext(Dispatchers.Main) {
                     val picture = Quality.pick(w.sources, 1080, upright = true, rank = Codecs::rank) { Codecs.canPlay(it, upright = true) }
                     exo.setMediaSource(Sources.build(app.player.dataSources, w, picture, null))
                     exo.prepare()

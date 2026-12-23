@@ -234,6 +234,13 @@ class Settings(context: Context) {
     val ytHistory = BoolPref("ytHistory", true)
     /** The biggest size this device plays smoothly in Auto (found while playing); 0 when nothing stutters. */
     val smoothStep = IntPref("smoothStep", 0)
+    /** Which layout to use: [com.keval.music.core.vids.Screens] AUTO, TOUCH or TV. */
+    val layout = IntPref("layout", 0)
+    /** Already asked once whether to change layout (a remote on the touch one, a finger on the TV one). */
+    val layoutAsked = BoolPref("layoutAsked", false)
+    /** The update you put off, and when. */
+    val laterVersion = IntPref("laterVersion", 0)
+    val laterDay = IntPref("laterDay", 0)
     /** 0 follows the phone, 1 white, 2 dark. */
     val theme = IntPref("theme", 0)
 }

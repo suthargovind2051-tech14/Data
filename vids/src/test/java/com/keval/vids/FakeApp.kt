@@ -19,7 +19,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody.Companion.asResponseBody
+import coil3.asImage
 import okio.Buffer
+import okio.buffer
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.Key
@@ -44,20 +47,21 @@ import javax.crypto.spec.SecretKeySpec
 class FakeApp : VidsApp() {
     val youTube = FakeYouTube()
     val videos = FakeCatalog()
+    val drive = FakeDrive()
 
     override fun onCreate() {
         FakeKeys.install()
         super.onCreate()
     }
 
-    override fun client(): OkHttpClient = OkHttpClient.Builder().addInterceptor(youTube).build()
+    override fun client(): OkHttpClient = OkHttpClient.Builder().addInterceptor(drive).addInterceptor(youTube).build()
     override fun catalog(http: OkHttpClient, country: String): VideoCatalog = videos.also { it.http = http }
 
     fun signIn() = account.onWebSignIn("SID=abc; SAPISID=sap; __Secure-3PSID=x")
 }
 
 fun video(id: String, title: String = "Video $id", channel: String = "Channel", sec: Long = 600) =
-    Video(id.padEnd(11, '_'), title, channel, "https://www.youtube.com/channel/UC$channel", durationSec = sec, views = 1_200_000, uploaded = "3 days ago")
+    Video(id.padEnd(11, '_'), Samples.title(id, title), Samples.channel(id, channel), "https://www.youtube.com/channel/UC$channel", durationSec = sec, views = 1_200_000, uploaded = "3 days ago")
 
 class FakeCatalog : VideoCatalog(OkHttpClient()) {
     var http: OkHttpClient? = null
@@ -75,7 +79,7 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
     override fun watch(id: String): Watch {
         net()
         opened += id
-        val v = Video(id, "Full title of $id", "Full channel", "https://www.youtube.com/channel/UCfull", durationSec = 300)
+        val v = Video(id, Samples.title(id, "Full title of $id"), Samples.channel(id, "Full channel"), "https://www.youtube.com/channel/UCfull", durationSec = 300)
         val source = VideoSource(720, 30, "https://r1.googlevideo.com/v?id=$id", "video/mp4", "avc1.4d401f", false, Long.MAX_VALUE)
         return Watch(v, "About it", 1200, 5000, emptyList(), (1..6).map { video("rel$it", "Everyone's next $it") }, listOf(source), "https://r1.googlevideo.com/a?id=$id", "audio/mp4", 128, "", emptyList(), 0)
     }
@@ -86,13 +90,28 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
     override fun latest(channel: Channel): List<Video> = (1..3).map { video("new$it", channel = channel.name) }
 }
 
+/** Made-up titles, so pictures of the screens look like the real thing. */
+object Samples {
+    @Volatile var on = false
+    private val titles = listOf(
+        "Monsoon drive through the Western Ghats", "One pot dal that tastes like home", "Building a wooden boat from scratch", "Last over thriller: every ball",
+        "Night train to the mountains", "How bridges stay up", "Acoustic evening by the lake", "Street food after midnight", "A quiet morning in Udaipur",
+        "Learning the tabla in 30 days", "The deepest lake on Earth", "Restoring a 1970s radio", "Ten minute stretch for long drives", "Kite makers of the old city",
+        "Why the desert blooms", "Cycling across Ladakh", "The perfect masala chai", "Inside a paper mill", "Stars over the salt flats", "Small garden, big harvest",
+    )
+    private val channels = listOf("Open Road Diaries", "Mira's Kitchen", "Workshop Hours", "Boundary Line", "Slow Trains", "Curious Atlas")
+    private fun at(id: String) = Math.floorMod(id.hashCode() * 31, 997)
+    fun title(id: String, plain: String) = if (on) titles[at(id) % titles.size] else plain
+    fun channel(id: String, plain: String) = if (on) channels[at(id) % channels.size] else plain
+}
+
 class FakeYouTube : Interceptor {
     /** The account's history, newest first. */
     val history = CopyOnWriteArrayList((1..120).map { "hist$it".padEnd(11, '_') })
     val asked = CopyOnWriteArrayList<String>()
     @Volatile var ended = false
 
-    private fun item(id: String, title: String, extra: String = "") = """{"videoRenderer":{"videoId":"$id","title":{"simpleText":"$title"},"ownerText":{"runs":[{"text":"Coke Studio","navigationEndpoint":{"browseEndpoint":{"browseId":"UCcoke"}}}]},
+    private fun item(id: String, title: String, extra: String = "") = """{"videoRenderer":{"videoId":"$id","title":{"simpleText":"${Samples.title(id, title)}"},"ownerText":{"runs":[{"text":"${Samples.channel(id, "Coke Studio")}","navigationEndpoint":{"browseEndpoint":{"browseId":"UCcoke"}}}]},
         "lengthText":{"simpleText":"4:05"},"shortViewCountText":{"simpleText":"1.2M views"},"publishedTimeText":{"simpleText":"2 days ago"}$extra}}"""
     private fun next(token: String) = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
     private fun menu(id: String) = ""","menu":{"menuRenderer":{"items":[{"menuServiceItemRenderer":{"text":{"simpleText":"Remove from watch history"},"serviceEndpoint":{"feedbackEndpoint":{"feedbackToken":"RM:$id"}}}}]}}"""
@@ -183,5 +202,83 @@ object FakeKeys : Provider("AndroidKeyStore", 1.0, "test") {
         override fun engineGetCertificateAlias(c: Certificate?): String? = null
         override fun engineStore(s: OutputStream?, p: CharArray?) = Unit
         override fun engineLoad(s: InputStream?, p: CharArray?) = Unit
+    }
+}
+
+/** The updates folder: files by name, with ids made from their names. Can cut the line, answer with a page, or be private. */
+class FakeDrive : Interceptor {
+    val files = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+    val asked = CopyOnWriteArrayList<String>()
+    @Volatile var shared = true
+    @Volatile var offline = false
+    /** Files (by name) that stop after this many bytes, once. */
+    val cut = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    fun id(name: String) = "id_" + name.replace(Regex("[^A-Za-z0-9]"), "_")
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val req = chain.request()
+        val host = req.url.host
+        if (!host.endsWith("google.com") || "drive" !in host) return chain.proceed(req)
+        if (offline) throw java.net.UnknownHostException(host)
+        val range = req.header("Range")
+        asked += (req.url.queryParameter("id").orEmpty()) + (range?.let { " $it" }.orEmpty())
+        fun answer(code: Int, type: String, body: okhttp3.ResponseBody, vararg h: Pair<String, String>) =
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("x").header("Content-Type", type).apply { h.forEach { header(it.first, it.second) } }.body(body).build()
+        if (host == "drive.google.com") {
+            val list = if (!shared) "<html><title>Sign in</title></html>" else """<div class="flip-entries">""" + files.keys.joinToString("") { """<div class="flip-entry" id="entry-${id(it)}"><div class="flip-entry-title">$it</div></div>""" } + "</div>"
+            return answer(200, "text/html", list.toResponseBody("text/html".toMediaType()))
+        }
+        val name = files.keys.firstOrNull { id(it) == req.url.queryParameter("id") } ?: return answer(404, "text/html", "no".toResponseBody(null))
+        val all = files[name]!!
+        val from = range?.removePrefix("bytes=")?.substringBefore('-')?.toInt() ?: 0
+        val part = all.copyOfRange(from, all.size)
+        val stop = cut.remove(name)
+        val source = if (stop == null) Buffer().write(part) else object : okio.Source {
+            private var left = stop.toLong(); private val b = Buffer().write(part)
+            override fun read(sink: Buffer, byteCount: Long): Long { if (left <= 0) throw java.io.IOException("cut"); val n = b.read(sink, minOf(left, byteCount)); left -= n; return n }
+            override fun timeout() = okio.Timeout.NONE
+            override fun close() {}
+        }.buffer()
+        val body = source.asResponseBody("application/octet-stream".toMediaType(), part.size.toLong())
+        return if (from > 0) answer(206, "application/octet-stream", body, "Content-Range" to "bytes $from-${all.size - 1}/${all.size}") else answer(200, "application/octet-stream", body)
+    }
+}
+
+/** Painted landscapes stand in for thumbnails. */
+object Pictures {
+    fun install(context: android.content.Context) {
+        coil3.SingletonImageLoader.setUnsafe(coil3.ImageLoader.Builder(context).components {
+            add(object : coil3.intercept.Interceptor {
+                override suspend fun intercept(chain: coil3.intercept.Interceptor.Chain): coil3.request.ImageResult =
+                    coil3.request.SuccessResult(paint(chain.request.data.toString()).asImage(), chain.request)
+            })
+        }.build())
+    }
+
+    private val skies = listOf(0xFF1B2A6B to 0xFFFF8A5C, 0xFF0B3D4F to 0xFF8FE3CF, 0xFF3A1C5A to 0xFFF6A6C1, 0xFF12406B to 0xFFBFE3FF, 0xFF5A2A12 to 0xFFFFD08A, 0xFF0A1A2F to 0xFF4C7BD9)
+    private fun paint(what: String): android.graphics.Bitmap {
+        // The same video has the same picture, large or small.
+        val key = Regex("/vi/([^/]+)/").find(what)?.groupValues?.get(1) ?: what
+        val r = java.util.Random(key.hashCode().toLong())
+        val w = 640; val h = 360
+        val (top, low) = skies[r.nextInt(skies.size)]
+        val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.shader = android.graphics.LinearGradient(0f, 0f, 0f, h.toFloat(), top.toInt(), low.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p); p.shader = null
+        p.color = 0xCCFFF3D6.toInt(); c.drawCircle(120f + r.nextInt(400), 90f + r.nextInt(90), 26f + r.nextInt(26), p)
+        for (layer in 0..2) {
+            val path = android.graphics.Path(); val base = 200f + layer * 55
+            path.moveTo(0f, h.toFloat()); path.lineTo(0f, base)
+            var x = 0f
+            while (x < w) { val step = 60f + r.nextInt(90); path.quadTo(x + step / 2, base - 30 - r.nextInt(70), x + step, base + r.nextInt(24)); x += step }
+            path.lineTo(w.toFloat(), h.toFloat()); path.close()
+            val f = 0.55f - layer * 0.17f
+            p.color = android.graphics.Color.rgb((android.graphics.Color.red(top.toInt()) * f).toInt(), (android.graphics.Color.green(top.toInt()) * f + 12).toInt(), (android.graphics.Color.blue(top.toInt()) * f + 10).toInt())
+            c.drawPath(path, p)
+        }
+        return b
     }
 }

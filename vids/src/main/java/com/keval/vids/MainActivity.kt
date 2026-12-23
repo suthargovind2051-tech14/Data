@@ -4,12 +4,14 @@ import com.keval.vids.player.voice
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import android.widget.Toast
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.Surface
 import android.provider.MediaStore
 import android.app.SearchManager
 import android.Manifest
 import android.app.PictureInPictureParams
-import android.app.UiModeManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -23,6 +25,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,9 +38,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.keval.music.core.YouTubeLinks
 import com.keval.music.core.vids.PlaylistItem
+import com.keval.music.core.vids.Screens
 import com.keval.music.core.vids.Video
 import com.keval.vids.ui.AppModel
 import com.keval.vids.ui.Host
+import com.keval.vids.ui.LayoutQuestion
 import com.keval.vids.ui.Nav
 import com.keval.vids.ui.Page
 import com.keval.vids.ui.Root
@@ -54,12 +59,13 @@ class MainActivity : ComponentActivity(), Host {
     private val app get() = VidsApp.app
     private var onVoice: ((String) -> Unit)? = null
 
-    /** Android TV / Google TV: the remote-driven TV layout. */
-    private val isTv: Boolean by lazy {
-        // Some rear seat screens and tablets say they have TV parts; with a touchscreen they get the touch layout.
-        (getSystemService(UI_MODE_SERVICE) as? UiModeManager)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
-            (packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) && !packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN))
-    }
+    /** The TV layout or the touch one: your choice in Settings, or what this device looks like. */
+    private val facts by lazy { screenFacts(this) }
+    private val isTv: Boolean get() = Screens.isTv(app.settings.layout.value, facts)
+
+    /** Asks once whether to change layout: a remote on the touch one, a finger on the TV one. */
+    private val askLayout = mutableStateOf(false)
+    private var touched = false
 
     private val voice = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val said = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -75,8 +81,21 @@ class MainActivity : ComponentActivity(), Host {
         handle(intent)
         setContent {
             val theme by app.settings.theme.flow.collectAsState()
-            val dark = isTv || when (theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
-            VidsTheme(dark) { if (isTv) TvRoot(nav, model, this) else Root(nav, model, this, inPip.value) }
+            val layout by app.settings.layout.flow.collectAsState()
+            val tv = Screens.isTv(layout, facts)
+            LaunchedEffect(tv) {
+                // The TV layout is always wide, also on a tablet or phone that shows it by choice.
+                requestedOrientation = if (tv) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                hideBars(tv)
+            }
+            val dark = tv || when (theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+            VidsTheme(dark) {
+                if (tv) TvRoot(nav, model, this) else Root(nav, model, this, inPip.value)
+                if (askLayout.value && !nav.watchOpen) LayoutQuestion(tv, onAnswer = { change ->
+                    askLayout.value = false
+                    if (change) app.settings.layout.value = if (tv) Screens.TOUCH else Screens.TV
+                })
+            }
         }
         // Sign in on Google's page inside the app when a screen asks; YouTube sync while the app is open.
         lifecycleScope.launch {
@@ -92,6 +111,8 @@ class MainActivity : ComponentActivity(), Host {
                 }
             }
         }
+        // New versions of the app: looked for when it opens, never while it's in the background.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { delay(2_500); app.updater.check() } }
         // A video picked in the car or by voice shows its picture here too, when the app is open.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -144,6 +165,29 @@ class MainActivity : ComponentActivity(), Host {
             if (q != null) app.player.pick(q.videos[q.index], queue = q.videos.takeIf { it.size > 1 }, from = q.from)
             else Toast.makeText(this@MainActivity, "Couldn't find that. Try other words.", Toast.LENGTH_LONG).show()
         }
+    }
+
+    // ---- Remote or finger ----
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val arrow = event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER
+        // Many TV boxes say they're tablets. Someone steering the touch layout with a remote most likely wants the TV one.
+        if (arrow && event.action == KeyEvent.ACTION_DOWN && !isTv && !touched && !nav.watchOpen && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) offerLayout()
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) && ev.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
+            touched = true
+            if (isTv && !nav.watchOpen && ev.actionMasked == MotionEvent.ACTION_UP) offerLayout()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun offerLayout() {
+        if (app.settings.layout.value != Screens.AUTO || app.settings.layoutAsked.value) return
+        app.settings.layoutAsked.value = true
+        askLayout.value = true
     }
 
     // ---- Picture in picture ----
@@ -212,6 +256,7 @@ class MainActivity : ComponentActivity(), Host {
     // ---- Host ----
 
     override fun setFullscreen(on: Boolean) {
+        if (isTv) return
         // A screen that is wide by nature (a rear seat screen, a tablet in a dock) never turns.
         if (!wideByNature()) requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         hideBars(on)

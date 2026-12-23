@@ -281,6 +281,13 @@ private val QUALITY_MODES = listOf(
     Triple(2, "Data saver", "Lower picture quality"),
 )
 
+/** The layouts to choose from, in Settings on every screen. */
+val LAYOUTS = listOf(
+    Triple(0, "Automatic", "Picks the TV view on a TV, the touch view everywhere else"),
+    Triple(1, "Phone and touch screen", "For phones, tablets and rear seat screens"),
+    Triple(2, "TV", "For a big screen and a remote"),
+)
+
 @Composable
 fun SettingsScreen(nav: Nav) {
     val app = VidsApp.app
@@ -293,6 +300,8 @@ fun SettingsScreen(nav: Nav) {
     val skip by s.skipSec.flow.collectAsState()
     val theme by s.theme.flow.collectAsState()
     val ytHistory by s.ytHistory.flow.collectAsState()
+    val layout by s.layout.flow.collectAsState()
+    val update by app.updater.state.collectAsState()
     val data by app.library.data.collectAsState()
     var pick by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
@@ -326,6 +335,7 @@ fun SettingsScreen(nav: Nav) {
             st.error?.let { e -> item { Text(e, style = Type.meta, color = V.red, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) } }
             item { Group("General") }
             item { ValueRow("Appearance", listOf("Use device theme", "Light theme", "Dark theme")[theme.coerceIn(0, 2)]) { pick = "theme" } }
+            item { ValueRow("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { pick = "layout" } }
             item { ValueRow("Double-tap to seek", "$skip seconds") { pick = "skip" } }
             item { SwitchRow("Picture-in-picture", "Keep watching in a small window when you leave the app", pip) { s.pip.value = it } }
             item { Group("Autoplay") }
@@ -339,7 +349,7 @@ fun SettingsScreen(nav: Nav) {
             item { ValueRow("Clear watch history", "${data.history.size} videos") { pick = "clearHistory" } }
             item { ValueRow("Clear search history", "${data.searches.size} searches") { app.library.clearSearches() } }
             item { Group("About") }
-            item { ValueRow("App version", version) {} }
+            item { ValueRow("App update", updateSetting(update, version)) { nav.push(Page.Update) } }
             item {
                 Text(
                     "$APP_NAME plays videos from YouTube without ads. It isn't made by YouTube or Google. If you sign in, your sign-in stays on this device and is only sent to YouTube.",
@@ -354,6 +364,7 @@ fun SettingsScreen(nav: Nav) {
         "wifi" -> Picker("Video quality on Wi-Fi", QUALITY_MODES, wifi, onDismiss = { pick = null }) { s.wifiMode.value = it }
         "mobile" -> Picker("Video quality on mobile networks", QUALITY_MODES, mobile, onDismiss = { pick = null }) { s.mobileMode.value = it }
         "skip" -> Picker("Double-tap to seek", listOf(5, 10, 15, 20, 30, 60).map { Triple(it, "$it seconds", "") }, skip, onDismiss = { pick = null }) { s.skipSec.value = it }
+        "layout" -> Picker("Screen layout", LAYOUTS, layout, onDismiss = { pick = null }) { s.layout.value = it }
         "theme" -> Picker("Appearance", listOf(Triple(0, "Use device theme", ""), Triple(1, "Light theme", ""), Triple(2, "Dark theme", "")), theme, onDismiss = { pick = null }) { s.theme.value = it }
         "clearHistory" -> ClearHistorySheet(onDismiss = { pick = null })
     }

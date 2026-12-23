@@ -5,6 +5,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -21,6 +22,8 @@ import com.keval.vids.ui.VidsTheme
 import kotlinx.coroutines.MainScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -85,139 +88,261 @@ class TvScreensTest {
         }
     }
 
-    @Test
-    fun homeMenuAndPlayerWorkWithTheRemote() {
+    private val app get() = rule.activity.application as FakeApp
+    private val nav = Nav()
+    private lateinit var model: AppModel
+
+    @Before fun ready() {
         // The test machine can't connect to the background-play service (the notification); a
         // phone or TV can. Mark it unavailable here so the player carries on without it.
-        val app = rule.activity.application
         org.robolectric.Shadows.shadowOf(app).declareComponentUnbindable(android.content.ComponentName(app, com.keval.vids.player.PlaybackService::class.java))
-        val nav = Nav()
-        val model = AppModel(MainScope())
-        rule.setContent { VidsTheme(dark = true) { TvRoot(nav, model, NoHost) } }
+        Pictures.install(app)
+        Samples.on = true
+    }
 
-        // Home: the first card of Recommended has the remote's focus.
+    @After fun stop() { Samples.on = false; rule.runOnUiThread { app.player.close() } }
+
+    private fun start(signedIn: Boolean = true) {
+        if (signedIn) {
+            rule.runOnUiThread { app.signIn() }
+            waitFor("sync") { app.account.state.value.lastSync > 0 }
+        }
+        model = rule.runOnUiThread { AppModel(MainScope()) }
+        rule.setContent { VidsTheme(dark = true) { TvRoot(nav, model, NoHost) } }
         waitFor("Recommended") { model.home("All").items.isNotEmpty() }
-        settle()
-        val first = model.home("All").items[0]
-        println("TV: focused on open: ${focusedText().take(80)}")
-        assertTrue("first card focused", focusedText().contains(first.title.take(12)))
+        settle(900)
+    }
+
+    private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle() }
+    private fun key() = focused().fetchSemanticsNode().let { it.id to focusedText() }
+    private fun find(text: String, with: Key, most: Int = 14) {
+        var n = 0
+        while (!focusedText().startsWith(text) && n++ < most) { press(with); settle(200) }
+        assertTrue("looked for '$text', at '${focusedText()}'", focusedText().startsWith(text))
+    }
+
+    @Test
+    fun homeMenuAndPlayerWorkWithTheRemote() {
+        start(signedIn = false)
+        val list = model.home("All").items
+        assertTrue("first card focused: ${focusedText()}", focusedText().contains(list[0].title))
         shot("1-home")
 
-        // Right moves along the row.
         press(Key.DirectionRight)
         settle()
-        println("TV: after right: ${focusedText().take(80)}")
-        assertTrue("second card focused", focusedText().contains(model.home("All").items[1].title.take(12)))
+        assertTrue("second card focused", focusedText().contains(list[1].title))
 
-        // Left twice: into the menu, which opens with its labels.
+        // Down and up again comes back to the same card.
+        waitFor("the next row") { model.shorts.items.isNotEmpty() }
+        settle()
+        val before = key()
+        press(Key.DirectionDown)
+        settle(900)
+        assertTrue("down moved focus", key() != before)
+        shot("3-next-row")
+        press(Key.DirectionUp)
+        settle(900)
+        assertEquals("back on the same card", before.second, focusedText())
+
+        // Left twice: into the menu, on the page you're on.
         press(Key.DirectionLeft, 2)
         settle()
-        println("TV: in menu: ${focusedText()}")
-        assertTrue("menu item focused", listOf("Search", "Home", "Shorts", "Subscriptions", "You", "Settings").any { focusedText().startsWith(it) })
+        assertTrue("on Home in the menu: ${focusedText()}", focusedText().startsWith("Home"))
         shot("2-menu-open")
-
-        // Right goes back to the rows; down moves to the next row.
         press(Key.DirectionRight)
         settle()
-        val before = focused().fetchSemanticsNode().let { it.id to focusedText() }
-        // Down needs a second row to go to, and rows arrive one by one.
-        waitFor("the next row") { model.shorts.items.isNotEmpty() || model.home("Music").items.isNotEmpty() }
+        press(Key.DirectionRight)
         settle()
-        press(Key.DirectionDown)
-        settle()
-        val after = focused().fetchSemanticsNode().let { it.id to focusedText() }
-        println("TV: down from '$before' to '$after'")
-        assertTrue("down moved focus", before != after)
-        shot("3-next-row")
+        val card = focusedText()
 
-        // Up again, then OK opens the video in the player.
-        press(Key.DirectionUp)
-        settle()
         press(Key.DirectionCenter)
         settle()
         waitFor("player") { nav.watchOpen }
-        waitFor("video details", 60_000) { VidsApp.app.player.watch.value != null || VidsApp.app.player.error.value != null }
+        waitFor("video details", 60_000) { app.player.watch.value != null }
         settle(800)
-        println("TV: player focus: ${focusedText()} error=${VidsApp.app.player.error.value}")
         shot("4-player")
-
-        if (VidsApp.app.player.error.value == null) {
-            assertTrue("play button focused", focusedText().let { it == "Pause" || it == "Play" })
-            press(Key.DirectionRight)
-            settle()
-            assertEquals("Play from the start", focusedText())
-            // Along the buttons to Settings.
-            var steps = 0
-            while (focusedText() != "Settings" && steps < 12) { press(Key.DirectionRight); settle(200); steps++ }
-            assertEquals("Settings", focusedText())
-            press(Key.DirectionCenter)
-            settle()
-            println("TV: settings panel focus: ${focusedText()}")
-            assertTrue("Quality row focused", focusedText().startsWith("Quality"))
-            shot("5-settings-panel")
-            press(Key.DirectionCenter)
-            settle()
-            println("TV: quality panel focus: ${focusedText()}")
-            assertTrue("Auto focused", focusedText().startsWith("Auto (recommended)"))
-            shot("6-quality-panel")
-            press(Key.DirectionDown, 3)
-            settle()
-            assertTrue("Advanced focused", focusedText().startsWith("Advanced"))
-            press(Key.DirectionCenter)
-            settle()
-            shot("7-advanced")
-            rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-            settle()
-        }
-        // Back leaves the player for the rows.
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        assertTrue("play button focused: ${focusedText()}", focusedText().let { it.startsWith("Pause") || it.startsWith("Play") })
+        press(Key.DirectionRight)
         settle()
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        assertTrue(focusedText(), focusedText().startsWith("Previous"))
+        find("Settings", Key.DirectionRight)
+        press(Key.DirectionCenter)
         settle()
+        assertTrue("Quality row focused", focusedText().startsWith("Quality"))
+        shot("5-settings-panel")
+        press(Key.DirectionLeft)
+        settle()
+        assertTrue("the remote stays in the panel", focusedText().startsWith("Quality"))
+        press(Key.DirectionCenter)
+        settle()
+        assertTrue("Auto focused", focusedText().startsWith("Auto (recommended)"))
+        shot("6-quality-panel")
+        press(Key.DirectionDown, 3)
+        settle()
+        assertTrue("Advanced focused", focusedText().startsWith("Advanced"))
+        press(Key.DirectionCenter)
+        settle()
+        shot("7-advanced")
+        back()
+        assertTrue("back one step: ${focusedText()}", focusedText().startsWith("Auto"))
+        back()
+        // Down opens Up next.
+        find("Pause".takeIf { app.player.playing.value } ?: "Play", Key.DirectionLeft)
+        press(Key.DirectionDown)
+        settle(900)
+        shot("7b-up-next")
+        assertTrue("on a video of Up next: ${focusedText()}", focusedText().contains(app.player.watch.value!!.related[0].title))
+        back()
+        back()
         waitFor("back to browse", 10_000) { !nav.watchOpen }
+        settle(900)
+        assertEquals("the remote is where it left off", card, focusedText())
+
+        // On Home, Back goes to the menu.
+        back()
+        assertTrue(focusedText(), focusedText().startsWith("Home"))
     }
 
     @Test
-    fun otherTvScreensDraw() {
-        val nav = Nav()
-        val model = AppModel(MainScope())
-        rule.setContent { VidsTheme(dark = true) { TvRoot(nav, model, NoHost) } }
+    fun everyScreenOfSomeoneSignedIn() {
+        start()
+        shot("12-signed-in-home")
+        rule.runOnIdle { nav.goTab(2) }
+        waitFor("Subscriptions") { model.subs.items.isNotEmpty() }
+        settle(900)
+        shot("15-subscriptions")
         rule.runOnIdle { nav.goTab(3) }
-        settle()
-        println("TV: You focus: ${focusedText()}")
-        assertEquals("History", focusedText())
+        settle(900)
+        assertTrue(focusedText(), focusedText().startsWith("History"))
         shot("8-you")
+        rule.runOnIdle { nav.push(Page.PlaylistOf(app.library.data.value.ytPlaylists[0])) }
+        waitFor("playlist") { settle(200); rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() && focusedText().startsWith("Play all") }
+        settle()
+        shot("16-playlist")
+        rule.runOnIdle { nav.openChannel("https://www.youtube.com/channel/UCfull", "Channel") }
+        waitFor("channel") { settle(200); rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() && focusedText().startsWith("Subscribe") }
+        settle()
+        shot("17-channel")
+        rule.runOnIdle { nav.goTab(1) }
+        waitFor("Shorts") { model.shorts.items.isNotEmpty() }
+        settle(1_500)
+        shot("11-shorts")
+        press(Key.DirectionRight)
+        settle()
+        assertTrue("Like can be reached: ${focusedText()}", focusedText().startsWith("Like"))
+    }
+
+    @Test
+    fun searchWithTheRemote() {
+        start(signedIn = false)
         rule.runOnIdle { nav.push(Page.Search) }
+        settle(900)
+        assertTrue("on the keyboard: ${focusedText()}", focusedText().contains("a"))
+        press(Key.DirectionRight, 2)
+        press(Key.DirectionCenter) // c
+        press(Key.DirectionLeft, 2)
+        press(Key.DirectionCenter) // a
+        settle(400)
+        waitFor("suggestions") { rule.onAllNodes(hasText("ca one")).fetchSemanticsNodes().isNotEmpty() }
+        settle(1_200)
+        waitFor("results by themselves") { settle(100); rule.onAllNodes(hasText("Videos")).fetchSemanticsNodes().isNotEmpty() }
         settle()
         shot("9-search")
-        rule.runOnIdle { nav.goTab(0); nav.push(Page.Settings) }
-        settle()
-        println("TV: Settings focus: ${focusedText()}")
-        shot("10-settings")
-        rule.runOnIdle { nav.goTab(1) }
-        waitFor("Shorts", 120_000) { model.shorts.items.isNotEmpty() || model.shorts.error != null }
-        settle(1_000)
-        shot("11-shorts")
+        val results = rule.onAllNodes(isFocused())
+        press(Key.DirectionDown, 6)
+        settle(900)
+        shot("9b-results")
+        val at = focusedText()
+        press(Key.DirectionCenter)
+        waitFor("player") { nav.watchOpen }
+        settle(600)
+        back(); back()
+        waitFor("search again") { !nav.watchOpen }
+        settle(900)
+        assertEquals("the search is still there", at, focusedText())
+        assertTrue("remembered", "ca" in app.library.data.value.searches)
+        assertTrue(results.fetchSemanticsNodes().isNotEmpty())
     }
 
-    /** Signed in: YouTube's own Home, then clearing history only here, all with the remote. */
+    @Test
+    fun settingsAndLayout() {
+        start()
+        rule.runOnIdle { nav.push(Page.Settings) }
+        settle(900)
+        assertTrue(focusedText(), focusedText().startsWith("Signed in as"))
+        shot("10-settings")
+        find("Screen layout", Key.DirectionDown)
+        press(Key.DirectionCenter)
+        settle()
+        assertTrue("on the current choice: ${focusedText()}", focusedText().startsWith("Automatic"))
+        shot("10b-layout")
+        press(Key.DirectionDown)
+        settle()
+        press(Key.DirectionCenter)
+        settle()
+        assertEquals("the touch layout is one press away", 1, app.settings.layout.value)
+        assertTrue("back on the row: ${focusedText()}", focusedText().startsWith("Screen layout"))
+        rule.runOnIdle { app.settings.layout.value = 0 }
+    }
+
+    @Test
+    fun holdingOkOpensTheMenu() {
+        start()
+        val card = focusedText()
+        rule.onRoot().performKeyInput { keyDown(Key.DirectionCenter); advanceEventTime(900); keyUp(Key.DirectionCenter) }
+        settle(700)
+        assertTrue("the menu, not the video: ${focusedText()}", !nav.watchOpen && focusedText().startsWith("Play"))
+        shot("18-video-menu")
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        settle(700)
+        assertEquals("saved", model.home("All").items[0].id, app.library.data.value.later[0].id)
+        assertEquals("back on the card", card, focusedText())
+    }
+
+    @Test
+    fun updateWithTheRemote() {
+        org.robolectric.Shadows.shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
+        app.drive.publish(990, ByteArray(900_000) { it.toByte() }, notes = listOf("Update the app from inside the app", "A new TV view for the remote", "Search with a keyboard made for TVs"))
+        app.updater.read = { com.keval.vids.data.ApkFacts("com.keval.vids", 990, setOf("k")) }
+        app.updater.own = { com.keval.vids.data.ApkFacts("com.keval.vids", 102, setOf("k")) }
+        start()
+        rule.runOnUiThread { app.updater.check() }
+        waitFor("the offer") { app.updater.offer.value }
+        settle(700)
+        assertEquals("Update", focusedText())
+        shot("19-update-offer")
+        press(Key.DirectionLeft)
+        settle()
+        assertEquals("the remote stays on the question", "Update", focusedText())
+        press(Key.DirectionCenter)
+        waitFor("downloaded") { app.updater.state.value.phase == com.keval.vids.data.UpdatePhase.READY }
+        settle(700)
+        assertEquals("Open settings", focusedText())
+        shot("20-update-permission")
+        rule.runOnUiThread { org.robolectric.Shadows.shadowOf(app.packageManager).setCanRequestPackageInstalls(true); nav.pop() }
+        settle()
+        rule.runOnIdle { nav.push(Page.Update) }
+        settle(900)
+        assertEquals("Install", focusedText())
+        shot("21-update-install")
+    }
+
+    /** Boxes run the same picture at a phone's or a tablet's density; the layout stays the same. */
+    @Test @Config(qualifiers = "w1920dp-h1080dp-land-television-mdpi")
+    fun sameOnABoxWithTheWrongDensity() { start(); shot("22-home-mdpi-box") }
+
+    @Test @Config(qualifiers = "w640dp-h360dp-land-television-xhdpi", sdk = [26])
+    fun sameOnAnOldStick() { start(); shot("23-home-720p-android8") }
+
+    /** Signed in: clearing history only here, all with the remote. */
     @Test
     fun signedInHomeAndClearHistory() {
-        val app = rule.activity.application as FakeApp
-        rule.runOnUiThread { app.signIn() }
-        waitFor("sync") { app.account.state.value.lastSync > 0 }
-        val nav = Nav()
-        val model = AppModel(MainScope())
-        rule.setContent { VidsTheme(dark = true) { TvRoot(nav, model, NoHost) } }
-        waitFor("Home") { model.home("All").items.isNotEmpty() }
-        settle()
-        assertEquals("Suggested 1", model.home("All").items[0].title)
-        shot("12-signed-in-home")
+        start()
         rule.runOnIdle { nav.goTab(3); nav.push(Page.Saved("history")) }
-        settle()
-        var steps = 0
-        while (focusedText() != "Clear all watch history" && steps < 6) { press(Key.DirectionUp); settle(200); steps++ }
-        assertEquals("Clear all watch history", focusedText())
+        settle(900)
+        shot("13a-history")
+        find("Clear all watch history", Key.DirectionUp)
         press(Key.DirectionCenter)
         settle()
         assertEquals("the safe choice first", "Cancel", focusedText())
@@ -228,7 +353,8 @@ class TvScreensTest {
         press(Key.DirectionCenter)
         waitFor("cleared") { app.library.data.value.history.isEmpty() }
         assertTrue("YouTube's own stays", app.youTube.history.isNotEmpty())
-        settle()
+        settle(900)
+        waitFor("a way on") { settle(200); rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
         assertEquals("the remote has somewhere to go", "Go to Home", focusedText())
         shot("14-history-cleared")
     }

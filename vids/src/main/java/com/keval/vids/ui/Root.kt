@@ -103,6 +103,7 @@ sealed interface Page {
     data class Saved(val kind: String) : Page
     data object Settings : Page
     data object Notifications : Page
+    data object Update : Page
 }
 
 class Nav {
@@ -259,6 +260,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                         is Page.PlaylistOf -> PlaylistScreen(t.item, nav)
                         is Page.Saved -> SavedScreen(t.kind, nav)
                         Page.Settings -> SettingsScreen(nav)
+                        Page.Update -> UpdateScreen(nav)
                         Page.Notifications -> NotificationsScreen(model, nav)
                         1 -> ShortsScreen(model, nav)
                         2 -> SubsScreen(model, nav)
@@ -281,6 +283,10 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
             WatchScreen(nav, host)
         }
     }
+    // Never over a video, and not on top of the update page itself.
+    val offer by VidsApp.app.updater.offer.collectAsState()
+    val playing by player.playing.collectAsState()
+    if (offer && !playing && !nav.watchOpen && !onShorts && nav.stack.lastOrNull() != Page.Update) UpdateSheet(nav)
 }
 
 private class Tab(val label: String, val icon: ImageVector, val on: ImageVector)

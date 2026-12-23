@@ -3,7 +3,13 @@ package com.keval.vids.ui
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -36,7 +42,13 @@ import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.Comment
+import androidx.compose.material.icons.automirrored.outlined.Comment
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Subscriptions
+import androidx.compose.material.icons.outlined.WatchLater
+import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material.icons.filled.WatchLater
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -104,8 +116,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun isOk(k: Key) = k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter
-
 private fun tvTime(ms: Long): String = VidsText.duration(ms / 1000).ifBlank { "0:00" }
 
 /**
@@ -138,6 +148,8 @@ fun TvWatch(nav: Nav) {
     var seekTotal by remember { mutableIntStateOf(0) }
     var seekKey by remember { mutableIntStateOf(0) }
     val root = remember { FocusRequester() }
+    var started by remember(v.id) { mutableStateOf(false) }
+    LaunchedEffect(v.id, playing, watch) { if (playing && watch?.video?.id == v.id) { delay(150); started = true } }
     val playBtn = remember { FocusRequester() }
     val retryBtn = remember { FocusRequester() }
 
@@ -163,9 +175,12 @@ fun TvWatch(nav: Nav) {
     LaunchedEffect(controls, playing, poke, panel) { if (controls && playing && panel == null) { delay(5_000); controls = false } }
     LaunchedEffect(seekKey) { if (seekSide != 0) { delay(900); seekSide = 0; seekTotal = 0 } }
 
-    fun seek(side: Int) {
-        player.seekBy(side * skipSec * 1000L)
-        seekTotal = if (seekSide == side) seekTotal + skipSec else skipSec
+    /** Holding left or right goes on, in bigger steps the longer it's held. */
+    fun seek(side: Int, held: Int = 0) {
+        if (held % 4 != 0) return
+        val step = skipSec * if (held > 60) 6 else if (held > 20) 3 else 1
+        player.seekBy(side * step * 1000L)
+        seekTotal = if (seekSide == side) seekTotal + step else step
         seekSide = side
         seekKey++
     }
@@ -188,16 +203,16 @@ fun TvWatch(nav: Nav) {
                     Key.MediaPlayPause -> { player.toggle(); controls = true; return@onPreviewKeyEvent true }
                     Key.MediaPlay -> { player.exo.play(); return@onPreviewKeyEvent true }
                     Key.MediaPause -> { player.exo.pause(); controls = true; return@onPreviewKeyEvent true }
-                    Key.MediaFastForward -> { seek(1); return@onPreviewKeyEvent true }
-                    Key.MediaRewind -> { seek(-1); return@onPreviewKeyEvent true }
+                    Key.MediaFastForward -> { seek(1, e.nativeKeyEvent.repeatCount); return@onPreviewKeyEvent true }
+                    Key.MediaRewind -> { seek(-1, e.nativeKeyEvent.repeatCount); return@onPreviewKeyEvent true }
                     Key.MediaNext -> { player.next(); return@onPreviewKeyEvent true }
                     Key.MediaPrevious -> { player.previous(); return@onPreviewKeyEvent true }
                 }
                 if (controls || panel != null || (error != null && error != "retry")) return@onPreviewKeyEvent false
                 when {
-                    isOk(e.key) -> { player.toggle(); controls = true; true }
-                    e.key == Key.DirectionLeft -> { seek(-1); true }
-                    e.key == Key.DirectionRight -> { seek(1); true }
+                    isOk(e.key) -> { if (e.nativeKeyEvent.repeatCount == 0) { player.toggle(); controls = true }; true }
+                    e.key == Key.DirectionLeft -> { seek(-1, e.nativeKeyEvent.repeatCount); true }
+                    e.key == Key.DirectionRight -> { seek(1, e.nativeKeyEvent.repeatCount); true }
                     e.key == Key.DirectionUp || e.key == Key.DirectionDown -> { controls = true; true }
                     else -> false
                 }
@@ -205,11 +220,13 @@ fun TvWatch(nav: Nav) {
             .focusRequester(root).focusable(),
     ) {
         if (watch != null && error == null) PlayerSurface(exo, Modifier.fillMaxSize())
-        if (watch == null || (loading && source == null && watch?.hls.isNullOrBlank())) {
+        // The video's picture until the first moments of it play, instead of a black screen.
+        if (!started && error == null) {
             AsyncImage(v.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Color(0x59000000)))
         }
         if ((loading || buffering) && error == null) {
-            CircularProgressIndicator(color = Color.White, strokeWidth = 4.dp, modifier = Modifier.align(Alignment.Center).size(56.dp))
+            CircularProgressIndicator(color = Color.White, strokeWidth = 4.dp, modifier = Modifier.align(Alignment.Center).offset(y = if (controls) (-90).dp else 0.dp).size(56.dp))
         }
         if (seekSide != 0) {
             Row(
@@ -218,14 +235,14 @@ fun TvWatch(nav: Nav) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(if (seekSide < 0) Icons.Rounded.FastRewind else Icons.Rounded.FastForward, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                Text("  $seekTotal seconds", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                Text("  " + if (seekTotal >= 120) VidsText.duration(seekTotal.toLong()) else "$seekTotal seconds", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium)
             }
         }
         if (error != null && error != "retry") {
             Column(Modifier.align(Alignment.Center).padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(error ?: "", color = Color.White, fontSize = 18.sp)
+                Text(error ?: "", color = Color.White, fontSize = 20.sp)
                 Spacer(Modifier.height(18.dp))
-                TvButton("Retry", fr = retryBtn) { player.retry() }
+                TvButton("Try again", fr = retryBtn) { player.retry() }
             }
         }
         AnimatedVisibility(controls && error == null, enter = fadeIn(tween(150)), exit = fadeOut(tween(250)), modifier = Modifier.fillMaxSize()) {
@@ -266,56 +283,66 @@ private fun TvControls(
     val dislikedSet by app.account.disliked.collectAsState()
     val disliked = v.id in dislikedSet
     val subscribed = data.subs.any { it.url.trimEnd('/') == v.channelUrl.trimEnd('/') }
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x99000000), 0.25f to Color.Transparent, 0.45f to Color.Transparent, 1f to Color(0xF2000000)))) {
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 48.dp, end = 48.dp, bottom = 22.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(v.channelAvatar, v.channel, 44.dp)
-                Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                    Text(v.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(VidsText.meta(v), color = Color(0xFFCCCCCC), fontSize = 14.sp, maxLines = 1)
+    val later = data.later.any { it.id == v.id }
+    val related = w?.related.orEmpty()
+    // Up next peeks in from below and opens up when the remote goes down to it.
+    var inNext by remember { mutableStateOf(false) }
+    val nextHeight by animateDpAsState(if (inNext) 212.dp else 46.dp, label = "next")
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xB3000000), 0.22f to Color(0x33000000), 0.45f to Color(0x59000000), 1f to Color(0xF5000000)))) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 56.dp)) {
+                Text(v.title, color = Color.White, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.padding(top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(v.channelAvatar, v.channel, 32.dp)
+                    Text(VidsText.meta(v), color = Color(0xFFDADADA), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                }
+                TvSeekBar(pos, dur, buffered, live = w?.hls?.isNotBlank() == true, onSeek = onSeek, onToggle = { player.toggle() })
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    TvRound(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", fr = playBtn) { player.toggle(); poke() }
+                    // Goes to the start first, then to the video before, like a music player.
+                    TvRound(Icons.Rounded.SkipPrevious, "Previous") { player.previous(); poke() }
+                    TvRound(Icons.Rounded.SkipNext, "Next") { player.next() }
+                    Spacer(Modifier.weight(1f))
+                    TvRound(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { lib.toggleLiked(v); poke() }
+                    TvRound(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, if (disliked) "Disliked" else "Dislike") { app.account.dislike(v, !disliked); poke() }
+                    TvRound(if (later) Icons.Filled.WatchLater else Icons.Outlined.WatchLater, if (later) "Saved" else "Watch later") { lib.toggleLater(v); poke() }
+                    TvRound(if (caption != null) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaption, "Captions") { onPanel("captions") }
+                    TvRound(Icons.AutoMirrored.Outlined.Comment, "Comments") { onPanel("comments") }
+                    if (v.channelUrl.isNotBlank()) {
+                        TvRound(if (subscribed) Icons.Filled.Subscriptions else Icons.Outlined.Subscriptions, if (subscribed) "Subscribed" else "Subscribe") {
+                            lib.toggleSub(Channel(v.channelUrl, v.channel, v.channelAvatar, w?.subscribers ?: -1, v.verified)); poke()
+                        }
+                        TvRound(Icons.Outlined.AccountCircle, "Channel") { onChannel() }
+                    }
+                    TvRound(Icons.Outlined.Settings, "Settings") { onPanel("settings") }
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            TvSeekBar(pos, dur, buffered, live = w?.hls?.isNotBlank() == true, onSeek = onSeek, onToggle = { player.toggle() })
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvRound(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", fr = playBtn) { player.toggle(); poke() }
-                TvRound(Icons.Rounded.SkipPrevious, "Play from the start") { player.exo.seekTo(0); poke() }
-                TvRound(Icons.Rounded.SkipNext, "Next") { player.next() }
-                Spacer(Modifier.weight(1f))
-                TvRound(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, "Like") { lib.toggleLiked(v); poke() }
-                TvRound(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, "Dislike") { app.account.dislike(v, !disliked); poke() }
-                TvRound(if (caption != null) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaption, "Captions") { onPanel("captions") }
-                TvRound(Icons.Outlined.Comment, "Comments") { onPanel("comments") }
-                TvRound(Icons.Outlined.Settings, "Settings") { onPanel("settings") }
-                if (v.channelUrl.isNotBlank()) TvButton(if (subscribed) "Subscribed" else "Subscribe", on = subscribed) {
-                    lib.toggleSub(Channel(v.channelUrl, v.channel, v.channelAvatar, w?.subscribers ?: -1, v.verified)); poke()
-                }
-                TvButton("Channel") { onChannel() }
-            }
-            val related = w?.related.orEmpty()
             if (related.isNotEmpty()) {
-                Text("Up next", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
-                LazyRow(contentPadding = PaddingValues(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    items(related, key = { it.id }) { r -> TvVideoCard(r, onClick = { onOpen(r) }, width = 200.dp, onFocus = poke) }
-                    item(key = "more") { LaunchedEffect(related.size) { player.loadMoreRelated() } }
+                Text("Up next", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 56.dp, top = 2.dp))
+                Box(Modifier.fillMaxWidth().height(nextHeight).clipToBounds().onFocusChanged { inNext = it.hasFocus }) {
+                    Box(Modifier.padding(start = 56.dp - TV_START).wrapContentHeight(Alignment.Top, unbounded = true)) {
+                        TvRow(related, { it.id }, more = { player.loadMoreRelated() }) { _, r -> TvVideoCard(r, onClick = { onOpen(r) }, lines = 1, onFocus = poke) }
+                    }
                 }
-            }
+            } else Spacer(Modifier.height(TV_TOP))
         }
     }
 }
 
-/** A round player button: white with a dark icon when the remote is on it. */
+/** A round player button: white with a dark icon and its name below when the remote is on it. */
 @Composable
 private fun TvRound(icon: ImageVector, label: String, fr: FocusRequester? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Box(
-        Modifier.size(52.dp).clip(CircleShape).background(if (focused) Color.White else Color(0x33FFFFFF))
-            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
-            .onFocusChanged { focused = it.isFocused }
-            .tvClick(onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(28.dp)) }
+    Box(Modifier.width(52.dp).height(78.dp)) {
+        Box(
+            Modifier.size(52.dp).clip(CircleShape).background(if (focused) Color.White else Color(0x33FFFFFF))
+                .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+                .onFocusChanged { focused = it.isFocused }
+                .tvClick(onClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, label, tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(28.dp)) }
+        if (focused) Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.align(Alignment.BottomCenter).wrapContentWidth(unbounded = true))
+    }
 }
 
 /** The progress bar: with the remote on it, left and right seek and OK pauses. */
@@ -331,8 +358,13 @@ private fun TvSeekBar(pos: Long, dur: Long, buffered: Long, live: Boolean, onSee
                 .onKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown || live || dur <= 0) return@onKeyEvent false
                     when {
-                        e.key == Key.DirectionLeft -> { onSeek((pos - skip).coerceAtLeast(0)); true }
-                        e.key == Key.DirectionRight -> { onSeek((pos + skip).coerceAtMost(dur)); true }
+                        e.key == Key.DirectionLeft || e.key == Key.DirectionRight -> {
+                            val held = e.nativeKeyEvent.repeatCount
+                            // Further with every step while it's held: about a minute of a long film at a time.
+                            val step = if (held > 20) maxOf(skip * 3, dur / 100) else skip
+                            if (held % 3 == 0) onSeek((pos + if (e.key == Key.DirectionLeft) -step else step).coerceIn(0, dur))
+                            true
+                        }
                         isOk(e.key) -> { onToggle(); true }
                         else -> false
                     }
@@ -351,9 +383,9 @@ private fun TvSeekBar(pos: Long, dur: Long, buffered: Long, live: Boolean, onSee
             }
         }
         Row {
-            Text(if (live) "LIVE" else tvTime(pos), color = if (live) red else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(if (live) "LIVE" else tvTime(pos), color = if (live) red else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.weight(1f))
-            if (!live) Text(tvTime(dur), color = Color(0xFFCCCCCC), fontSize = 14.sp)
+            if (!live) Text(tvTime(dur), color = Color(0xFFDADADA), fontSize = 16.sp)
         }
     }
 }
@@ -377,16 +409,11 @@ private fun TvPanel(kind: String, onPanel: (String?) -> Unit) {
     val comments = remember(videoId, kind) { if (kind == "comments") Pager(scope, { it.author + it.text.take(40) + it.time }) { VidsApp.app.catalog.comments(videoId) }.also { it.load() } else null }
     LaunchedEffect(kind) { delay(60); runCatching { first.requestFocus() } }
     val w = watch
-    Box(Modifier.fillMaxSize().background(Color(0x66000000))) {
-        LazyColumn(
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(400.dp).background(Color(0xF2212121)),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+    TvPanelBox(onBack = { onPanel(if (kind == "advanced") "quality" else null) }) {
             val playing = player.label(source)
             when (kind) {
                 "settings" -> {
-                    item { PanelTitle("Settings") }
+                    item { TvPanelTitle("Settings") }
                     item {
                         val q = when (mode) {
                             QualityMode.AUTO -> "Auto" + if (playing.isNotBlank()) " ($playing)" else ""
@@ -394,94 +421,63 @@ private fun TvPanel(kind: String, onPanel: (String?) -> Unit) {
                             QualityMode.SAVER -> "Data saver"
                             QualityMode.ADVANCED -> playing
                         }
-                        PanelRow("Quality", q, fr = first, more = true) { onPanel("quality") }
+                        TvPanelRow("Quality", q, fr = first, more = true) { onPanel("quality") }
                     }
-                    item { PanelRow("Playback speed", if (speed == 1f) "Normal" else "${speed}x", more = true) { onPanel("speed") } }
-                    item { PanelRow("Captions", caption?.language ?: "Off", more = true) { onPanel("captions") } }
-                    item { PanelRow("Loop video", if (loop) "On" else "Off") { player.setLoop(!loop) } }
+                    item { TvPanelRow("Playback speed", if (speed == 1f) "Normal" else "${speed}x", more = true) { onPanel("speed") } }
+                    item { TvPanelRow("Captions", caption?.language ?: "Off", more = true) { onPanel("captions") } }
+                    item { TvPanelRow("Loop video", if (loop) "On" else "Off") { player.setLoop(!loop) } }
                 }
                 "quality" -> {
-                    item { PanelTitle("Quality for current video", if (playing.isNotBlank()) "Playing $playing" else "") }
+                    item { TvPanelTitle("Quality for current video", if (playing.isNotBlank()) "Playing $playing" else "") }
                     if (w != null && w.hls.isNotBlank()) item { Text("Live streams choose their quality on their own.", color = TvColors.ink2, fontSize = 15.sp) }
                     else {
-                        item { PanelRow("Auto (recommended)", "Adjusts to your screen and connection", selected = mode == QualityMode.AUTO, fr = first) { player.setMode(QualityMode.AUTO); onPanel(null) } }
-                        item { PanelRow("Higher picture quality", "Uses more data", selected = mode == QualityMode.HIGHER) { player.setMode(QualityMode.HIGHER); onPanel(null) } }
-                        item { PanelRow("Data saver", "Lower picture quality", selected = mode == QualityMode.SAVER) { player.setMode(QualityMode.SAVER); onPanel(null) } }
-                        item { PanelRow("Advanced", "Pick a specific resolution", selected = mode == QualityMode.ADVANCED, more = true) { onPanel("advanced") } }
+                        item { TvPanelRow("Auto (recommended)", "Adjusts to your screen and connection", selected = mode == QualityMode.AUTO, fr = first) { player.setMode(QualityMode.AUTO); onPanel(null) } }
+                        item { TvPanelRow("Higher picture quality", "Uses more data", selected = mode == QualityMode.HIGHER) { player.setMode(QualityMode.HIGHER); onPanel(null) } }
+                        item { TvPanelRow("Data saver", "Lower picture quality", selected = mode == QualityMode.SAVER) { player.setMode(QualityMode.SAVER); onPanel(null) } }
+                        item { TvPanelRow("Advanced", "Pick a specific resolution", selected = mode == QualityMode.ADVANCED, more = true) { onPanel("advanced") } }
                     }
                 }
                 "advanced" -> {
-                    item { PanelTitle("Quality for current video", "Pick a specific resolution") }
+                    item { TvPanelTitle("Quality for current video", "Pick a specific resolution") }
                     if (w != null) {
                         val up = player.upright(w)
                         itemsIndexed(player.sizes(w)) { i, s ->
                             val step = Quality.step(s.height, up)
                             val hdr = Quality.isHdr(s.codec)
-                            PanelRow(Quality.full(s.height, s.fps, up, hdr), selected = mode == QualityMode.ADVANCED && manual == step && manualHdr == hdr, fr = if (i == 0) first else null) {
+                            TvPanelRow(Quality.full(s.height, s.fps, up, hdr), selected = mode == QualityMode.ADVANCED && manual == step && manualHdr == hdr, fr = if (i == 0) first else null) {
                                 player.setMode(QualityMode.ADVANCED, step, hdr); onPanel(null)
                             }
                         }
                     }
                 }
                 "speed" -> {
-                    item { PanelTitle("Playback speed") }
+                    item { TvPanelTitle("Playback speed") }
                     val speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
                     val focusOn = if (speed in speeds) speed else 1f
                     items(speeds) { s ->
-                        PanelRow(if (s == 1f) "Normal" else "${s}x", selected = speed == s, fr = if (s == focusOn) first else null) { player.setSpeed(s); onPanel(null) }
+                        TvPanelRow(if (s == 1f) "Normal" else "${s}x", selected = speed == s, fr = if (s == focusOn) first else null) { player.setSpeed(s); onPanel(null) }
                     }
                 }
                 "comments" -> {
-                    item { PanelTitle("Comments", if ((comments?.total ?: -1) > 0) VidsText.count(comments!!.total.toLong()) else "") }
+                    item { TvPanelTitle("Comments", if ((comments?.total ?: -1) > 0) VidsText.count(comments!!.total.toLong()) else "") }
                     val list = comments?.items.orEmpty()
                     if (comments?.loading == true) item { CircularProgressIndicator(color = Color.White, modifier = Modifier.padding(16.dp)) }
-                    else if (list.isEmpty()) item { Text(if (comments?.error != null) "Comments are turned off." else "No comments yet.", color = TvColors.ink2, fontSize = 15.sp, modifier = Modifier.padding(8.dp)) }
+                    else if (list.isEmpty()) item { Text(if (comments?.error != null) "Comments are turned off." else "No comments yet.", color = TvColors.ink2, fontSize = 17.sp, modifier = Modifier.padding(12.dp)) }
                     itemsIndexed(list) { i, c ->
                         if (i >= list.size - 4) LaunchedEffect(list.size) { comments?.more() }
-                        PanelRow(c.text, "${c.author} · ${c.time}" + if (c.likes > 0) " · ${VidsText.count(c.likes.toLong())} likes" else "", fr = if (i == 0) first else null) {}
+                        TvPanelRow(c.text, "${c.author} · ${c.time}" + if (c.likes > 0) " · ${VidsText.count(c.likes.toLong())} likes" else "", fr = if (i == 0) first else null) {}
                     }
                 }
                 "captions" -> {
-                    item { PanelTitle("Captions") }
-                    item { PanelRow("Off", selected = caption == null, fr = first) { player.setCaption(null); onPanel(null) } }
+                    item { TvPanelTitle("Captions") }
+                    item { TvPanelRow("Off", selected = caption == null, fr = first) { player.setCaption(null); onPanel(null) } }
                     val list = w?.captions.orEmpty().filter { it.mime.contains("vtt") }.distinctBy { it.tag + it.auto }
-                    if (list.isEmpty()) item { Text("This video doesn't have captions.", color = TvColors.ink2, fontSize = 15.sp, modifier = Modifier.padding(8.dp)) }
+                    if (list.isEmpty()) item { Text("This video doesn't have captions.", color = TvColors.ink2, fontSize = 17.sp, modifier = Modifier.padding(12.dp)) }
                     items(list, key = { it.url }) { c ->
-                        PanelRow(c.language.ifBlank { c.tag } + if (c.auto) " (auto-generated)" else "", selected = caption?.url == c.url) { player.setCaption(c); onPanel(null) }
+                        TvPanelRow(c.language.ifBlank { c.tag } + if (c.auto) " (auto-generated)" else "", selected = caption?.url == c.url) { player.setCaption(c); onPanel(null) }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PanelTitle(title: String, sub: String = "") {
-    Column(Modifier.padding(start = 8.dp, bottom = 12.dp)) {
-        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        if (sub.isNotBlank()) Text(sub, color = TvColors.ink2, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
-    }
-}
-
-@Composable
-private fun PanelRow(title: String, sub: String = "", selected: Boolean = false, more: Boolean = false, fr: FocusRequester? = null, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (focused) Color.White else Color.Transparent)
-            .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
-            .onFocusChanged { focused = it.isFocused }
-            .tvClick(onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            if (selected) Icon(Icons.Rounded.Check, null, tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(22.dp))
-        }
-        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(title, color = if (focused) Color.Black else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            if (sub.isNotBlank()) Text(sub, color = if (focused) Color(0xFF505050) else TvColors.ink2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (more) Icon(Icons.Rounded.KeyboardArrowRight, null, tint = if (focused) Color.Black else TvColors.ink2)
     }
 }
 
@@ -542,52 +538,62 @@ fun TvShorts(model: AppModel, nav: Nav) {
         }
     }
 
+    val step: (Int) -> Unit = { by -> index = (index + by).coerceIn(0, (pager.items.size - 1).coerceAtLeast(0)) }
     Box(
         Modifier.fillMaxSize().background(Color.Black)
-            .focusRequester(focus)
-            .onKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
-                when {
-                    e.key == Key.DirectionDown -> { if (index < pager.items.size - 1) index++; true }
-                    e.key == Key.DirectionUp -> { if (index > 0) index--; true }
-                    isOk(e.key) -> { if (exo.isPlaying) exo.pause() else exo.play(); true }
+            // Up and down change the Short from anywhere on the page.
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.DirectionDown -> { if (e.nativeKeyEvent.repeatCount == 0) step(1); true }
+                    Key.DirectionUp -> { if (e.nativeKeyEvent.repeatCount == 0) step(-1); true }
+                    Key.MediaPlayPause -> { if (exo.isPlaying) exo.pause() else exo.play(); true }
                     else -> false
                 }
-            }
-            .focusable(),
+            },
     ) {
         val v = pager.items.getOrNull(index)?.let { it.filled(cache[it.id]) }
         if (v == null) {
-            if (pager.error != null) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(pager.error ?: "", color = TvColors.ink2, fontSize = 16.sp)
-                Spacer(Modifier.height(12.dp))
-                TvButton("Retry") { pager.load() }
-            } else CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center))
+            if (pager.error != null || pager.loaded) Column(Modifier.padding(start = TV_START, top = 200.dp)) { TvEmpty(pager.error ?: "No Shorts right now.", "Try again") { pager.load() } }
+            else CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center))
             return@Box
         }
-        Row(Modifier.fillMaxSize().padding(vertical = 24.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.fillMaxHeight().aspectRatio(9f / 16f).clip(RoundedCornerShape(16.dp)).background(TvColors.card)) {
+        // The picture fills the sides, dimmed, so the upright video doesn't sit in a black hall.
+        AsyncImage(v.image, null, contentScale = ContentScale.Crop, alpha = 0.22f, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to TvColors.bg, 0.3f to Color(0x66000000), 1f to Color(0xB3000000))))
+        var focused by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxSize().padding(vertical = 22.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.fillMaxHeight().aspectRatio(9f / 16f).clip(RoundedCornerShape(18.dp)).background(TvColors.card)
+                    .then(if (focused) Modifier.border(2.dp, Color(0xB3FFFFFF), RoundedCornerShape(18.dp)) else Modifier)
+                    .focusRequester(focus).onFocusChanged { focused = it.isFocused }
+                    .tvClick({ if (exo.isPlaying) exo.pause() else exo.play() }),
+            ) {
                 AsyncImage(v.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 PlayerSurface(exo, Modifier.fillMaxSize())
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x4DFFFFFF))) {
-                    Box(Modifier.fillMaxWidth(progress).height(3.dp).background(V.red))
+                if (progress <= 0f) AsyncImage(v.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x4DFFFFFF))) {
+                    Box(Modifier.fillMaxWidth(progress).height(4.dp).background(V.red))
                 }
             }
-            Column(Modifier.padding(start = 28.dp).width(300.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(start = 36.dp).width(330.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(v.channelAvatar, v.channel, 40.dp)
-                    Text(v.channel, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
+                    Avatar(v.channelAvatar, v.channel, 48.dp)
+                    Text(v.channel, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp))
                 }
-                Text(v.title, color = Color.White, fontSize = 18.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(v.title, color = Color.White, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 val likes = cache[v.id]?.likes ?: -1
-                if (likes >= 0) Text(VidsText.count(likes) + " likes", color = TvColors.ink2, fontSize = 14.sp)
+                if (likes >= 0) Text(VidsText.count(likes) + " likes", color = Color(0xFFDADADA), fontSize = 16.sp)
                 val liked = data.liked.any { it.id == v.id }
                 val subscribed = data.subs.any { it.url.trimEnd('/') == v.channelUrl.trimEnd('/') }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 6.dp)) {
                     TvButton(if (liked) "Liked" else "Like", if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, on = liked) { lib.toggleLiked(v) }
                     if (v.channelUrl.isNotBlank()) TvButton(if (subscribed) "Subscribed" else "Subscribe", on = subscribed) { lib.toggleSub(Channel(v.channelUrl, v.channel, v.channelAvatar)) }
                 }
-                Text("Press up or down for another Short", color = TvColors.ink2, fontSize = 13.sp, modifier = Modifier.padding(top = 18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                    Icon(Icons.Rounded.UnfoldMore, null, tint = Color(0xFFDADADA), modifier = Modifier.size(24.dp))
+                    Text("Up and down for more Shorts", color = Color(0xFFDADADA), fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
+                }
             }
         }
     }

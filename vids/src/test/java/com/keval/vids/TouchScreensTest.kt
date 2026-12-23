@@ -207,6 +207,49 @@ class TouchScreensTest {
         shot("phone-3-history")
     }
 
+    private fun update(name: String) {
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
+        app.drive.publish(990, ByteArray(900_000) { it.toByte() }, notes = listOf("Update the app from inside the app", "A new TV view for the remote"))
+        app.updater.read = { com.keval.vids.data.ApkFacts("com.keval.vids", 990, setOf("k")) }
+        app.updater.own = { com.keval.vids.data.ApkFacts("com.keval.vids", 102, setOf("k")) }
+        start()
+        rule.onNodeWithText("Suggested 1").performClick()
+        waitFor("the video") { app.player.watch.value != null }
+        rule.runOnUiThread { app.updater.check() }
+        waitFor("the offer") { app.updater.offer.value }
+        rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        assertFalse("never over a video", seen("Later"))
+        rule.runOnIdle { nav.watchOpen = false }
+        rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle()
+        assertTrue(seen("Later"))
+        shot("$name-9-update")
+        rule.onNodeWithText("Update").performClick()
+        waitFor("downloaded") { app.updater.state.value.phase == com.keval.vids.data.UpdatePhase.READY }
+        rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        shot("$name-10-permission")
+        rule.onNodeWithText("Open settings").assertIsDisplayed()
+        rule.runOnIdle { nav.pop() }
+        rule.waitForIdle()
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        rule.runOnIdle { nav.push(Page.Update) }
+        rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        rule.onNodeWithText("Install").assertIsDisplayed()
+        shot("$name-11-install")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun updateOnAPhone() = update("phone")
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-notnight-mdpi") fun updateOnAHeadrest() = update("headrest-1024x600")
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-notnight-mdpi") fun askingAboutTheRemote() {
+        var answer: Boolean? = null
+        rule.setContent { VidsTheme(dark = true) { com.keval.vids.ui.LayoutQuestion(tv = false) { answer = it } } }
+        rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
+        shot("headrest-layout-question")
+        rule.onNodeWithText("Switch to TV view").performClick()
+        rule.waitForIdle()
+        assertEquals(true, answer)
+    }
+
     @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun signedOutPhone() {
         start(signedIn = false)
         assertTrue(seen("Popular 1"))
