@@ -30,3 +30,11 @@ export function shotMap(cv, balls, bound, mid, men = []) { // seen from above, b
   g.strokeStyle = C.mute; g.lineWidth = 1.5; g.beginPath(); g.arc(w / 2, h / 2, R, 0, 7); g.stroke(); g.strokeStyle = C.line; g.beginPath(); g.arc(w / 2, h / 2, 27.4 * k, 0, 7); g.stroke(); g.fillStyle = C.line; g.fillRect(X(-2), Y(-20), 4 * k, 20 * k);
   g.fillStyle = C.ember; for (const m of men) { g.beginPath(); g.arc(X(m[0]), Y(m[1]), 2.5, 0, 7); g.fill(); } const hits = balls.filter(b => b.end); hits.forEach((b, i) => { const last = i === hits.length - 1; g.strokeStyle = last ? C.volt : C.ice; g.globalAlpha = last ? 1 : .55; g.lineWidth = last ? 3 : 2; g.beginPath(); g.moveTo(X(0), Y(-1.4)); g.lineTo(X(b.end[0]), Y(b.end[2])); g.stroke(); g.globalAlpha = 1; if (last || b.runs >= 4 || b.out) { g.fillStyle = C.ink; g.textAlign = 'center'; g.textBaseline = 'middle'; const q = b.runs >= 4 ? .88 : 1; g.fillText(b.out ? 'W' : b.runs, X(b.end[0] * q) + 8, Y(b.end[2] * q + mid * (1 - q)) + 8); g.textBaseline = 'alphabetic'; } });
 }
+
+export function radar(cv, men, ball, path, stance, bound, mid) { // live field from above: fielders, the ball and where it was hit
+  const [g, w, h] = fit(cv); if (!w) return; const R = Math.min(w, h) / 2 - 3, k = R / (bound + 3), X = x => w / 2 + x * k, Y = z => h / 2 + (z - mid) * k;
+  g.fillStyle = '#1d3d25d9'; g.beginPath(); g.arc(w / 2, h / 2, R, 0, 7); g.fill(); g.strokeStyle = C.ink; g.lineWidth = 1.5; g.beginPath(); g.arc(w / 2, h / 2, bound * k, 0, 7); g.stroke();
+  g.strokeStyle = '#ffffff55'; g.lineWidth = 1; g.beginPath(); g.arc(w / 2, h / 2, 27.4 * k, 0, 7); g.stroke(); g.fillStyle = '#c9ae7c'; g.fillRect(X(-1.7), Y(-20.1), 3.4 * k, 20.1 * k);
+  if (path?.length > 1) { g.strokeStyle = C.volt; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < path.length; i += 6) i ? g.lineTo(X(path[i][0]), Y(path[i][2])) : g.moveTo(X(path[i][0]), Y(path[i][2])); g.lineTo(X(path.at(-1)[0]), Y(path.at(-1)[2])); g.stroke(); }
+  const dot = (x, z, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); }; for (const m of men) dot(m[0], m[1], 3, C.ember); dot(stance * 3, -1, 3.2, C.ice); if (ball) dot(ball[0], ball[1], 2.6, '#fff');
+}

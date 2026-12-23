@@ -3,7 +3,7 @@ import { BOUNDARY, PITCH_MID } from './play.js';
 const T = window.THREE;
 const mat = (c, r = 0.8, x = {}) => new T.MeshStandardMaterial({ color: c, roughness: r, ...x });
 const flat = (c, x = {}) => new T.MeshLambertMaterial({ color: c, ...x }); // cheap lighting for everything that fills the screen
-const V = (x, y, z) => new T.Vector3(x, y, z);
+const smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, V = (x, y, z) => new T.Vector3(x, y, z);
 
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 6; return t; }
 
@@ -16,9 +16,9 @@ class Ribbon { // a line with real width that always faces the camera
   set(pts, col, w = .0042) { this.pts = pts || []; this.col = col; this.w = w; if (!pts) this.g.setDrawRange(0, 0); }
   face(cam) {
     const P = this.pts, n = Math.min(P.length, this.n); if (n < 2) { this.g.setDrawRange(0, 0); return; } const a = this.g.attributes.position.array, c = this.g.attributes.color.array;
-    for (let i = 0; i < n; i++) {
+    const dash = this.dash; for (let i = 0; i < n; i++) {
       const p = P[i], q = P[Math.max(0, i - 1)], r = P[Math.min(n - 1, i + 1)], tx = r[0] - q[0], ty = r[1] - q[1], tz = r[2] - q[2], ex = cam.x - p[0], ey = cam.y - p[1], ez = cam.z - p[2];
-      let sx = ty * ez - tz * ey, sy = tz * ex - tx * ez, sz = tx * ey - ty * ex; const l = Math.hypot(sx, sy, sz) || 1, w = Math.max(.018, Math.hypot(ex, ey, ez) * this.w) / l; sx *= w; sy *= w; sz *= w;
+      let sx = ty * ez - tz * ey, sy = tz * ex - tx * ez, sz = tx * ey - ty * ex; const l = Math.hypot(sx, sy, sz) || 1, w = Math.max(.018, Math.hypot(ex, ey, ez) * this.w) / l * (dash && i % 4 > 1 ? 0 : 1); sx *= w; sy *= w; sz *= w;
       a.set([p[0] + sx, Math.max(.02, p[1] + sy), p[2] + sz, p[0] - sx, Math.max(.02, p[1] - sy), p[2] - sz], i * 6); const k = this.col(i); c.set([...k, ...k], i * 6);
     }
     this.g.attributes.position.needsUpdate = this.g.attributes.color.needsUpdate = true; this.g.setDrawRange(0, (n - 1) * 6);
@@ -90,18 +90,20 @@ export class Ground {
     bat.visible = false;
     this.ball = this.add(new T.SphereGeometry(.052, 24, 18), mat(0xffffff, .35, { emissive: 0x888888 }), 0, -5, 0);
     const strip = (n, c, o) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 6), 3)); const idx = []; for (let i = 0; i < n - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx); g.setDrawRange(0, 0); const o2 = new T.Mesh(g, new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, side: T.DoubleSide, depthWrite: false })); o2.frustumCulled = false; s.add(o2); return o2; };
-    this.swingTrail = strip(60, 0xd4ff3a, .3); this.ballTrail = new Ribbon(s, 240, .8); this.path = new Ribbon(s, 90, .85);
+    this.swingTrail = strip(60, 0xd4ff3a, .3); this.ballTrail = new Ribbon(s, 240, .8); this.path = new Ribbon(s, 130, .85); this.path.dash = true;
     this.ghost = this.add(new T.SphereGeometry(.05, 20, 14), new T.MeshBasicMaterial({ color: 0xffffff }), 0, -5, 0, s, false);
     this.mark = this.add(new T.RingGeometry(.07, .1, 32), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .8 }), 0, -5, 0, s, false); this.mark.rotation.x = -Math.PI / 2;
   }
-  setHand(h) { this.hand = h; }
-  hands(blade) { // plausible hand position for a given bat direction: arms swing with the bat
+  hands(blade) { // first-person view only: plausible hand position for a given bat direction: arms swing with the bat
     const d = V(blade[0] * .7 + .32 * this.hand, blade[1] * .7 - .4, blade[2] * .7 - .3).normalize();
     return V(-.42 * this.hand + this.shift, 1.32, -1.0).addScaledVector(d, .6);
   }
   pose(blade, face) {
     const y = V(-blade[0], -blade[1], -blade[2]).normalize(), z = V(...face).multiplyScalar(this.face); z.addScaledVector(y, -z.dot(y)).normalize();
     this.bat.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(y, z), y, z)); this.bat.position.copy(this.hands(blade)); this.batOn = true;
+  }
+  setTrail(list) { // the same ribbon from the batter's real bat: [time, mid-blade, toe]
+    const p = this.swingTrail.geometry.attributes.position, n = Math.min(60, list.length), o = list.length - n; for (let i = 0; i < n; i++) { p.setXYZ(i * 2, ...list[o + i][1]); p.setXYZ(i * 2 + 1, ...list[o + i][2]); } p.needsUpdate = true; this.swingTrail.geometry.setDrawRange(0, Math.max(0, (n - 1) * 6));
   }
   setSwing(list) { // ribbon of recent bat positions, from mid-blade to toe
     const p = this.swingTrail.geometry.attributes.position, n = Math.min(60, list.length);
@@ -111,19 +113,20 @@ export class Ground {
   setBallTrail(path, upto) { if (!path) { this.ballTrail.set(null); return; } const k = Math.max(1, Math.ceil(upto / 230)), p = []; for (let i = 0; i <= upto; i += k) p.push(path[i]); if (upto % k) p.push(path[upto]); this.ballTrail.set(p, () => ICE, .0026); }
   showPath(d, until = d?.tKeeper) { // the ball's path from the bowler's hand, up to `until` seconds after release
     if (!d) { this.path.set(null); this.setMark(); this.ghost.position.y = -5; return; }
-    const p = [], n = 80; let hit = 0; for (let i = 0; i <= n; i++) { const t = until * i / n; if (t <= d.bounce) hit = i; p.push(d.pos(t)); }
+    const p = [], n = 120; let hit = 0; for (let i = 0; i <= n; i++) { const t = until * i / n; if (t <= d.bounce) hit = i; p.push(d.pos(t)); }
     this.path.set(p, i => i <= hit ? ICE : VOLT, .0034); this.path.m.material.opacity = .85; const m = d.pos(d.bounce); until > d.bounce ? this.setMark(m[0], m[2]) : this.setMark();
   }
   setGhost(p) { p ? this.ghost.position.set(...p) : this.ghost.position.set(0, -5, 0); }
   setBall(p) { p ? this.ball.position.set(...p) : this.ball.position.set(0, -5, 0); this.ball.scale.setScalar(p ? 1 + this.camPos.distanceTo(this.ball.position) * (this.mode === 'follow' ? .06 : .012) : 1); } // grows with distance so it stays visible
   setMark(x, z) { this.mark.position.set(x ?? 0, x === undefined ? -5 : .025, z ?? 0); }
-  // behind (batter's eyes) | track (batter's view, a little higher, for the ball's path) | follow (the ball in the field) | field (setting the field)
-  shot(mode, o = {}) { const cut = mode !== this.mode && (o.behind || (mode !== 'follow' && ['follow', 'field'].includes(this.mode)) || mode === 'field'); this.mode = mode; this.so = o; this.age2 = 0; if (cut) { const [p, l] = this.aim(); this.camPos.copy(p); this.look.copy(l); } }
+  // behind (while batting: see `view`) | replay (from the bowler's side, looking back at the batter) | follow (the ball in the field) | field (setting the field)
+  shot(mode, o = {}) { const cut = mode !== this.mode && (o.behind || (mode !== 'follow' && ['follow', 'field', 'replay'].includes(this.mode)) || mode === 'field' || mode === 'replay'); this.mode = mode; this.so = o; this.age2 = 0; if (cut) { const [p, l] = this.aim(); this.camPos.copy(p); this.look.copy(l); } }
   aim() {
     const h = this.hand, x = this.shift, b = this.ball.position, o = this.so || {};
-    if (this.mode === 'track') return [V(.45 * h + x, 2.35, 3), V(.05 * h + x * .5, -.1, -7)];
+    if (this.mode === 'replay') { const k = smooth(o.away || 0); return [V(3.1 * h + x * .5, 1.3, -5.1), V(.05 * h + x * .6, .85, -1.3).lerp(V(b.x, Math.max(.6, b.y), b.z), k)]; }
     if (this.mode === 'field') { const x = this.cam.aspect > 1.1 ? 34 : 0; return [V(x, 82, 36), V(x, 0, -14)]; };
     if (this.mode === 'follow') { const dx = b.x, dz = b.z + 1.4, d = Math.hypot(dx, dz) || 1, k = Math.min(11, d + 4.5), up = 2 + Math.min(4, d * .12); return o.behind ? [V(b.x * .4 + 1.5 * h, 2.3, Math.min(-6, b.z - 14)), V(b.x, Math.max(.5, b.y * .8), b.z)] : [V(b.x - dx / d * k + dz / d * 2.2, up + b.y * .25, b.z - dz / d * k - dx / d * 2.2), V(b.x, Math.max(.7, b.y * .85), b.z)]; }
+    if (this.view === 'behind') return this.fall ? [V(1.1 * h, 1.9, 4.2), V(0, .5, -2.5)] : [V(.62 * h + x * .8, 2.15, 3.5), V(.16 * h + x * .5, .35, -7)];
     if (this.view === 'side') return [V(4.1 * h + x, 1.45, -1.9), V(x, .95, -1.6)];
     if (this.fall) return [V(1.1 * h, 1.7, 3.1), V(0, .5, -2.5)];
     return [V(.2 * h + x, 1.7, 1.6), V(.02 * h + x * .5, -.05, -7)];
@@ -143,6 +146,7 @@ export class Ground {
     this.pace(dt); const to = this.stance - this.shift; this.shift += Math.sign(to) * Math.min(Math.abs(to), dt * 1.8); // sidestep at walking speed
     if (this.fall) { const t = Math.min(1.1, (performance.now() - this.fall) / 1000), w = this.wickets[0]; w.stumps.forEach((s, i) => { s.rotation.x = Math.min(1.35, t * [2.2, 4, 1.6][i]); s.rotation.z = [.3, 0, -.25][i] * Math.min(1, t * 3); }); w.bails.forEach((b, i) => { b.position.set((i ? 1 : -1) * (.05 + t * .7), Math.max(.012, .72 + 2.4 * t - 4.9 * t * t), t * 1.6); b.rotation.x = t * 14; }); }
     this.age2 = (this.age2 || 0) + dt; const [pos, look] = this.aim(), f = this.mode === 'follow'; this.camPos.lerp(pos, 1 - Math.exp(-dt * (f ? Math.min(3.2, .6 + this.age2 * 3) : 5))); this.look.lerp(look, 1 - Math.exp(-dt * (f ? 9 : 5)));
-    this.cam.position.copy(this.camPos); this.cam.lookAt(this.look); this.bat.visible = this.batOn && ['behind', 'track'].includes(this.mode); this.swingTrail.visible = this.bat.visible; this.ballTrail.face(this.camPos); this.path.face(this.camPos); this.r.render(this.s, this.cam);
+    const rep = this.mode === 'replay'; if (rep !== !!this.off || (rep && this.off !== this.canvas.width)) { const W = this.canvas.width, H = this.canvas.height; this.off = rep ? W : 0; rep ? this.cam.setViewOffset(W, H, 0, H * .19, W, H) : this.cam.clearViewOffset(); } // in a replay the numbers sit at the bottom, so lift the action clear of them
+    this.cam.position.copy(this.camPos); this.cam.lookAt(this.look); this.eyes = this.view === 'eyes' && this.mode === 'behind'; this.bat.visible = this.batOn && (this.eyes || !this.batter) && this.mode === 'behind'; if (this.batter) this.batter.visible = this.batOn && !this.eyes && this.mode !== 'field'; this.swingTrail.visible = this.bat.visible || (this.batter?.visible && this.mode !== 'follow'); this.ballTrail.face(this.camPos); this.path.face(this.camPos); this.r.render(this.s, this.cam);
   }
 }

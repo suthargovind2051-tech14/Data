@@ -6,8 +6,8 @@ export const BOWL_X = 0.42, BOWL_Z = -20.12;
 /* ---------- model ---------- */
 const NOISE = 'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}\n';
 const BUMP = 'vec3 bump(vec3 nn, float h, float k){ vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec3 n = nn, r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(det) * n - k * g); }\nfloat crease(vec2 p){ float a = vn(p), b = vn(p * vec2(1.9, 1.7) + 7.3); return pow(1. - abs(2. * a - 1.), 2.2) * .7 + pow(1. - abs(2. * b - 1.), 2.6) * .4; }\n';
-function cloth(key, o, code, normal) {
-  const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, side: T.DoubleSide, envMapIntensity: 0.8, ...o });
+export function cloth(key, o, code, normal) {
+  const { plain, ...q } = o, m = plain ? new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide, ...q }) : new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, side: T.DoubleSide, envMapIntensity: 0.8, ...q });
   m.onBeforeCompile = s => {
     s.vertexShader = 'varying vec3 vRest; varying float vAo; attribute vec4 ao;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vAo = mix(1., ao.y, .92);');
     s.fragmentShader = 'varying vec3 vRest; varying float vAo;\n' + NOISE + s.fragmentShader.replace('void main() {', (normal ? BUMP : '') + 'void main() {').replace('#include <map_fragment>', '#include <map_fragment>\nvec3 r = vRest; float ax = abs(r.x);\n' + code)
@@ -30,7 +30,7 @@ function kit(skinMap, env) {
   for (const x of Object.values(m)) for (const y of [x].flat()) y.envMap = env;
   return m;
 }
-function simplify(g, cell) { // far-away version: snap corners to a coarse grid and drop triangles that vanish
+export function simplify(g, cell) { // far-away version: snap corners to a coarse grid and drop triangles that vanish
   const p = g.attributes.position.array, src = g.index.array, seen = new Map(), rep = new Uint32Array(p.length / 3), out = [];
   for (let i = 0; i < rep.length; i++) { const k = Math.round(p[i * 3] / cell) + ',' + Math.round(p[i * 3 + 1] / cell) + ',' + Math.round(p[i * 3 + 2] / cell); if (!seen.has(k)) seen.set(k, i); rep[i] = seen.get(k); }
   for (let i = 0; i < src.length; i += 3) { const a = rep[src[i]], b = rep[src[i + 1]], c = rep[src[i + 2]]; if (a !== b && b !== c && a !== c) out.push(a, b, c); }
@@ -51,11 +51,11 @@ export async function loadPlayers(renderer, base = '/players/') {
   const [meta, buf, envB, skin] = await Promise.all([get('player.json', 'json'), get('player.bin', 'arrayBuffer'), get('env_dusk.bin', 'arrayBuffer'), new T.TextureLoader().loadAsync(base + 'skin.jpg')]);
   skin.encoding = T.sRGBEncoding; skin.anisotropy = 4; const hi = {}, lo = {}, ball = new T.Sphere(V(0, 1, 0), 2.6);
   for (const p of meta.parts) {
-    if (['blade', 'handle', 'helmet', 'grille'].includes(p.name)) continue; const g = new T.BufferGeometry(), nb = new T.InterleavedBuffer(new Int8Array(buf, p.nor, p.nv * 4), 4);
+    const g = new T.BufferGeometry(), nb = new T.InterleavedBuffer(new Int8Array(buf, p.nor, p.nv * 4), 4);
     g.setAttribute('position', new T.BufferAttribute(new Float32Array(buf, p.pos, p.nv * 3), 3)); g.setAttribute('normal', new T.InterleavedBufferAttribute(nb, 3, 0, true)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(buf, p.uv, p.nv * 2), 2));
     g.setAttribute('skinIndex', new T.BufferAttribute(new Uint8Array(buf, p.si, p.nv * 4), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(buf, p.sw, p.nv * 4), 4, true));
     g.setIndex(new T.BufferAttribute(p.nv > 65535 ? new Uint32Array(buf, p.idx, p.ni) : new Uint16Array(buf, p.idx, p.ni), 1)); g.setAttribute('ao', new T.BufferAttribute(new Uint8Array(buf, p.ao, p.nv * 4), 4, true));
-    g.boundingSphere = ball; hi[p.name] = g; lo[p.name] = simplify(g, p.name === 'hands' || p.name === 'gloves' ? .02 : .034);
+    g.boundingSphere = ball; hi[p.name] = g; if (['blade', 'handle', 'helmet', 'grille'].includes(p.name)) continue; lo[p.name] = simplify(g, p.name === 'hands' || p.name === 'gloves' ? .02 : .034);
   }
   const s = new Uint16Array(envB), w = 256, h = 128, o = new Uint16Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 3, j = (y * w + x) * 4; o[j] = s[i]; o[j + 1] = s[i + 1]; o[j + 2] = s[i + 2]; o[j + 3] = 15360; }
   const e = new T.DataTexture(o, w, h, T.RGBAFormat, T.HalfFloatType); e.mapping = T.EquirectangularReflectionMapping; e.magFilter = e.minFilter = T.LinearFilter; e.needsUpdate = true;
@@ -107,7 +107,7 @@ export class Team {
     if (!this.list) return; this.t += dt; this.frame++; this.holder = null;
     for (const m of this.men) {
       const dist = Math.hypot(cam.x - m.x, cam.z - m.z), fine = dist < (m.fine ? 15 : 13) && !this.slow; if (fine !== m.fine) { m.fine = fine; m.far.visible = !fine; for (const x of Object.values(m.rig.mesh)) x.visible = fine; }
-      m.rig.root.visible = dist > 1.8 || c.mode === 'field'; // never stand inside the camera
+      m.rig.root.visible = (dist > 1.8 || c.mode === 'field') && !(m.keeper && cam.z > m.z - .5 && cam.z < 6 && Math.abs(cam.x) < 2.5 && c.mode !== 'field'); // never stand inside the camera or between it and the batter
       const calm = !m.bowler && !m.keeper && !fine && (c.mode === 'stand' || (c.mode === 'field' && !m.moving && !c.res.events.some(e => e.who === m.i))); if (calm && (this.frame + m.i) % 3) continue; // someone just standing there doesn't need every frame
       const step = calm ? dt * 3 : dt; m.bowler && c.mode !== 'field' && !m.free ? this.bowl(m, c) : this.man(m, c, step);
       m.sh.position.set(m.px, .015, m.pz); m.sh.scale.setScalar(m.lean > .8 ? 1.4 : 1);

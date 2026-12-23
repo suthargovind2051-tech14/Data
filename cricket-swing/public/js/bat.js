@@ -66,7 +66,7 @@ function aim() {
 }
 // full screen while batting, so a stray thumb can't reach the browser bar or a link (iPhones may not allow it)
 async function immerse() { try { await document.querySelector('main').requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('portrait'); } catch { /* plays fine without */ } }
-$('ready').onclick = () => { if (aim()) { immerse(); aimed = true; show('play'); say('Take guard', '', 'Hold the bottom of the phone. The top edge is the toe of the bat, so point it at the floor.'); buzz(60); } };
+$('ready').onclick = () => { if (aim()) { immerse(); aimed = true; show('play'); say('Take guard', '', 'Hold the bottom of the phone like a bat handle. The blade comes out of the top edge, so point it at the floor.'); buzz(60); } };
 function hold(btn, f) {
   let t; const off = () => { clearTimeout(t); btn.classList.remove('on'); };
   btn.addEventListener('pointerdown', () => { btn.classList.add('on'); t = setTimeout(() => { off(); f(); }, 600); });
@@ -85,8 +85,11 @@ const say = (big, spd, sub) => { $('big').textContent = big; $('spd').textConten
 function onMsg(m) {
   if (m.type === 'state') { running = !!m.on; $('bowl').firstElementChild.textContent = running ? 'Pause bowling' : 'Start bowling'; }
   if (m.type === 'stance') $('stance').textContent = String(m.label);
+  if (m.type === 'swap') { aimed = false; show('aim'); $('aimErr').textContent = String(m.text); buzz([80, 60, 80]); return; }
   if (!aimed) return;
-  if (m.type === 'next') say(String(m.name), '', 'Look at the laptop for the ball\'s path, then hold the bat still.');
+  if (m.type === 'count') { say(String(m.n), '', 'Take guard. Point the blade at the floor.'); buzz(20); }
+  if (m.type === 'choosing') say(String(m.name) + ' is choosing', '', 'Take guard and hold the bat still.');
+  if (m.type === 'next') say(String(m.name), '', 'Hold the bat still and the bowler comes in.');
   if (m.type === 'run') say('Bowler running in', '', '');
   if (m.type === 'ball') say('Watch the ball', '', '');
   if (m.type === 'contact') buzz(m.grade === 'Middled' ? 45 : m.grade === 'Edged' ? [15, 25, 15, 25, 15] : 80);

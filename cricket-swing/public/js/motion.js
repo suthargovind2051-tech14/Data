@@ -98,9 +98,11 @@ export class SwingTracker {
     if (den < -1e-6) t += Math.max(-0.5, Math.min(0.5, 0.5 * (a.fwd - d.fwd) / den)) * (d.tm - a.tm) / 2;
     const near = this.h.filter(x => x.t >= b.t - 45 && x.t <= b.t + 22);
     const v = [0, 0, 0]; near.forEach(x => x.v.forEach((n, i) => { v[i] += n / near.length; }));
+    // the gyroscope catches the top of a fast swing that the slower orientation readings smooth away
+    const spin = Math.max(0, ...this.h.filter(x => Math.abs(x.t - b.t) < 50).map(x => x.gyro || 0)) * D * REACH, speed = Math.max(b.speed, Math.min(spin, b.speed * 1.5));
     const before = this.h.filter(x => x.t >= b.t - 900 && x.t <= b.t);
     return {
-      t, speed: b.speed, fwd: b.fwd, v, blade: b.blade, lift: b.lift,
+      t, speed, fwd: b.fwd, v, blade: b.blade, lift: b.lift,
       backlift: Math.max(...before.map(x => x.lift)),
       gyro: Math.max(...before.map(x => x.gyro)),
       path: this.h.filter(x => x.t >= b.t - 450 && x.t <= b.t + 150).map(x => ({ t: x.t - b.t, blade: x.blade }))
@@ -128,4 +130,15 @@ export function ahead(prev, cur, ms) {
   const dt = cur.t - prev.t, k = dt > 4 && dt < 60 ? Math.min(35, Math.max(0, ms)) / dt : 0;
   const turn = (a, b) => { const d = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])), an = Math.acos(d); if (an < .01 || an > 1) return b; const o = [0, 1, 2].map(i => (b[i] * d - a[i]) / Math.sin(an)), w = an * k; return b.map((x, i) => x * Math.cos(w) + o[i] * Math.sin(w)); };
   return { blade: turn(prev.blade, cur.blade), face: turn(prev.face, cur.face) };
+}
+
+// The phone is the bat's handle, and people grip it with the screen facing any way. This is how far to turn the bat
+// around the handle so that its face looks at the bowler (-z) in the stance.
+export function squareUp(blade, face) {
+  const flat = v => { const k = dot(v, blade), o = v.map((x, i) => x - k * blade[i]), l = len(o) || 1; return o.map(x => x / l); }, a = flat(face), b = flat([0, 0, -1]);
+  const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; return Math.atan2(dot(c, blade), dot(a, b));
+}
+export function turnAbout(v, axis, a) {
+  const c = Math.cos(a), s = Math.sin(a), k = dot(axis, v) * (1 - c), x = [axis[1] * v[2] - axis[2] * v[1], axis[2] * v[0] - axis[0] * v[2], axis[0] * v[1] - axis[1] * v[0]];
+  return v.map((n, i) => n * c + x[i] * s + axis[i] * k);
 }

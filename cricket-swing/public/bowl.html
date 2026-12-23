@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#07090B">
+<title>Bowl. Cricket Swing</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/css/base.css">
+<style>
+html,body{height:100%;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+/* the bottom 64px is kept clear for the hosting badge */
+main{min-height:100dvh;padding:max(16px,env(safe-area-inset-top)) 18px calc(72px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
+section{flex:1;display:flex;flex-direction:column;gap:12px}
+h1{font:800 40px/1 var(--head);text-wrap:balance}p{color:var(--mute);font-size:16px}
+label{font-size:14px;color:var(--mute)}
+input{width:100%;height:64px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:700 34px/1 var(--head);letter-spacing:.2em;text-align:center;text-transform:uppercase}
+.big{min-height:60px;width:100%;font-size:18px;border-radius:14px}.push{margin-top:auto}.err{color:var(--ember)}
+#types{display:flex;gap:8px;overflow-x:auto;margin:0 -18px;padding:2px 18px;scrollbar-width:none;flex:none}#types button{flex:none;padding:0 14px}#types [aria-pressed=true]{background:var(--ink);color:var(--on)}
+#top{display:flex;justify-content:space-between;gap:12px;align-items:baseline}#top h1{font-size:30px;white-space:nowrap}#score{font-size:14px;text-align:right}
+#pitch{flex:1 1 230px;height:0;min-height:200px;width:100%;touch-action:none;display:block}
+select{width:100%;font:600 16px Inter,system-ui,sans-serif;color:var(--ink);background:var(--panel2);border:0;border-radius:10px;min-height:46px;padding:0 10px;margin-top:4px}
+#pace{position:relative;height:26px;border-radius:13px;overflow:hidden;background:linear-gradient(90deg,var(--panel2) 0 81%,var(--volt) 81% 93%,#a5431f 93%)}#needle{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:#fff;box-shadow:0 0 0 2px var(--bg);left:0}
+#wait h1{margin:auto 0 0}#wait p{margin-bottom:auto}
+@media (max-height:640px){#pitch{min-height:150px}#hint{display:none}}
+</style>
+</head>
+<body>
+<main>
+<section id="start">
+  <h1>You're bowling</h1><p>Choose each ball in secret, and don't let the batter see this screen.</p>
+  <div id="codeBox" hidden><p>Type the bowler's code shown on the laptop</p><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Bowler's code from the laptop"></div>
+  <p id="err" class="err" role="alert"></p><button id="go" class="go big push">Connect</button>
+</section>
+<section id="wait" hidden><h1 id="wBig">Connecting</h1><p id="wSub">Keep both phones and the laptop on the same Wi-Fi.</p><button id="retry" class="go big" hidden>Try again</button></section>
+<section id="turn" hidden>
+  <div id="top"><h1>Your ball</h1><p id="score"></p></div>
+  <div id="types" role="group" aria-label="Ball type"></div>
+  <p id="hint"></p>
+  <svg id="pitch" role="img" aria-label="Pitch seen from the bowler's end. Drag the target to where the ball should land."></svg>
+  <label>Field<select id="field"><option value="">Keep the field as it is</option><option value="balanced">Balanced</option><option value="attacking">Attacking</option><option value="defensive">Defensive</option><option value="spin">Spin</option></select></label>
+  <div id="pace" aria-hidden="true"><div id="needle"></div></div>
+  <button id="bowl" class="go big">Start run-up</button>
+</section>
+</main>
+<script type="module" src="/js/bowl.js"></script>
+</body>
+</html>
