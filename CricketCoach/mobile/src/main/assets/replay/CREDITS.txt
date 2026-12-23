@@ -1,0 +1,5 @@
+3D replay assets
+- Human body model: MakeHuman / MPFB2 assets (CC0), generated with "anny" by NAVER (Apache License 2.0). Clothing, kit and textures made for this app.
+- Sky and lighting photos: Poly Haven (CC0): "Rooitou Park", "Sunset Fairway".
+- Grass and pitch textures: ambientCG (CC0): Grass004, Ground054.
+- three.js r149 (MIT License).

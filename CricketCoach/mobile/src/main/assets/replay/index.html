@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>3D replay</title>
+<style>
+@font-face{font-family:Num;src:url(archivo_num.ttf)}
+@font-face{font-family:Txt;src:url(archivo_semibold.ttf)}
+:root{--bg:#0F1C16;--tx:#F7F2E4;--mu:#9DB0A5;--mu2:#D3DBD4;--act:#F0DDB0;--on:#1C1608;--early:#55AEFF;--good:#C4EE4A;--late:#FF7A3D;--plain:#F0DDB0;--glass:7,17,13;--sf2:#1D3127;--line:rgba(247,242,228,.13);--shd:0,0,0}
+.light{--bg:#FFFFFF;--tx:#0D1A14;--mu:#4F6258;--mu2:#2A3B32;--act:#17402F;--on:#F7F2E4;--early:#1668B8;--good:#6E9E12;--late:#B23A08;--plain:#17402F;--glass:255,255,255;--sf2:#E0E9E1;--line:rgba(13,26,20,.13);--shd:255,255,255}
+html,body{margin:0;height:100%;background:transparent;color:var(--tx);font-family:Txt,system-ui,Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#app{position:absolute;inset:0;border-radius:24px;overflow:hidden;background:var(--bg);isolation:isolate}
+#stage{position:absolute;inset:0 0 188px 0}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.glass{background:rgba(var(--glass),.74);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.hud{position:absolute;left:12px;right:12px;top:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.left{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0}.src{font-size:13px!important;color:var(--mu2)}.src:empty{display:none}.src i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+.pill{display:inline-block;padding:8px 12px;border-radius:12px;font-size:14px}
+.chips{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.chip{padding:7px 12px 8px;border-radius:12px;text-align:right;white-space:nowrap}
+.chip .l{font-size:12px;color:var(--mu2);display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.chip .l i{width:9px;height:9px;border-radius:50%}
+.chip .v{font:23px/1.05 Num,sans-serif}
+.chip .u{font:12px Txt,sans-serif;color:var(--mu2)}
+.phase{position:absolute;left:16px;right:16px;bottom:200px;pointer-events:none}
+.phase b{display:block;font:400 40px/1 Num,sans-serif;text-shadow:0 2px 18px rgba(var(--shd),.8)}
+.phase span{display:block;font-size:15px;margin-top:4px;text-shadow:0 1px 8px rgba(var(--shd),.95)}
+.badge{display:none;margin-top:8px;padding:7px 13px;border-radius:12px;font-size:15px;width:max-content;animation:pop .35s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes pop{from{opacity:0;transform:scale(.85)}}
+.ctl{position:absolute;left:0;right:0;bottom:0;height:188px;padding:8px 14px 12px;box-sizing:border-box;background:var(--bg);display:flex;flex-direction:column;justify-content:space-between}
+.track{position:relative;height:56px}.track .t{position:absolute;left:0;right:0;bottom:11px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.track .t i{display:block;height:100%;width:0;background:var(--act)}
+#curve{position:absolute;left:0;right:0;top:0;width:100%;height:36px;overflow:visible}
+#cl{position:absolute;left:0;top:0;font-size:12px;color:var(--mu)}
+.mk{position:absolute;bottom:9px;width:9px;height:9px;margin-left:-5px;border-radius:50%;border:2px solid var(--bg);background:var(--mu2)}
+input[type=range]{-webkit-appearance:none;appearance:none;position:absolute;left:0;right:0;bottom:0;height:28px;width:100%;margin:0;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:5px;background:transparent}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--tx)}
+.row{display:flex;gap:8px;align-items:center}
+button{font:inherit;border:0;cursor:pointer;color:var(--tx)}
+.round{width:46px;height:46px;border-radius:14px;background:var(--sf2);display:flex;align-items:center;justify-content:center}
+.play{width:56px;height:46px;border-radius:14px;background:var(--act);color:var(--on);display:flex;align-items:center;justify-content:center}
+.seg{flex:1;display:flex;background:var(--sf2);border-radius:14px;padding:3px}.seg button{flex:1 1 auto;padding:0 4px;white-space:nowrap;height:40px;border-radius:11px;background:transparent;font-size:14px;color:var(--mu2)}
+.seg button[aria-pressed=true]{background:var(--act);color:var(--on)}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="stage"><canvas id="cv" role="img" aria-label="3D replay"></canvas></div>
+<div id="err" role="alert" style="display:none;position:absolute;left:16px;right:16px;top:40%;padding:14px;border-radius:14px;background:rgba(var(--glass),.9);border:1px solid var(--line);font-size:13px;line-height:1.4;z-index:5"></div>
+<div id="load" role="status" style="position:absolute;left:0;right:0;top:0;bottom:188px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--bg);transition:opacity .45s;z-index:3;font-size:15px;color:var(--mu)"><div>Setting up the nets</div><div style="width:150px;height:4px;border-radius:2px;background:var(--line);overflow:hidden"><i id="lbar" style="display:block;height:100%;width:4%;background:var(--act);transition:width .25s"></i></div></div>
+<div id="hint" class="pill glass" style="position:absolute;left:12px;top:108px;white-space:nowrap;opacity:0;transition:opacity .5s;pointer-events:none;z-index:2">Drag to look around, pinch to zoom</div>
+<div class="hud">
+  <div class="left"><div class="pill glass" id="sub"></div><div class="pill glass src" id="src"></div></div>
+  <div class="chips" id="chips"></div>
+</div>
+<div class="phase"><b id="ph">Ready</b><span id="phs"></span><div class="badge" id="badge"></div></div>
+<div class="ctl">
+  <div>
+    <div class="track"><svg id="curve" preserveAspectRatio="none" viewBox="0 0 1000 36" aria-hidden="true"></svg><span id="cl"></span><div class="t"><i id="fill"></i></div><div class="mk" id="m1"></div><div class="mk" id="m2"></div><div class="mk" id="m3" style="background:var(--tx)"></div>
+      <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Replay timeline"></div>
+  </div>
+  <div class="row">
+    <button class="round" id="restart" aria-label="Replay from start"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+    <button class="play" id="play" aria-label="Pause"><svg id="pi" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+    <div class="seg" id="speeds"><button data-v="1">1×</button><button data-v="0.5" aria-pressed="true">0.5×</button><button data-v="0.25">0.25×</button></div>
+  </div>
+  <div class="seg" id="cams" style="flex:none"></div>
+</div>
+</div>
+<script src="three.min.js"></script>
+<script src="grips.js"></script>
+<script src="human.js"></script>
+<script src="nets3d.js"></script>
+<script>
+(function(){
+  function host(k,m){ try{ if(window.CCHost) (m===undefined?CCHost[k]():CCHost[k](m)); }catch(x){} }
+  var failed=false;
+  function fail(msg){ failed=true; host('error','3D replay could not start: '+msg); var e=document.getElementById('err'); e.style.display='block'; e.textContent='3D replay could not start: '+msg; if(window.console) console.error('CC3D '+msg); }
+  window.onerror=function(m,src,line){ fail(m+(line?' (line '+line+')':'')); };
+  window.addEventListener('unhandledrejection',function(e){ fail(String(e.reason&&e.reason.message||e.reason)); });
+  document.getElementById('cv').addEventListener('webglcontextlost',function(ev){ ev.preventDefault(); fail('the phone\'s graphics driver dropped the 3D context. Tap Try again.'); });
+  var glOk=false; try{ var t=document.createElement('canvas'); glOk=!!(t.getContext('webgl2')||t.getContext('webgl')); }catch(x){}
+  if(!glOk){ fail('this phone\'s WebView has WebGL switched off. Update "Android System WebView" from the Play Store and try again.'); }
+  if(!window.THREE||!window.Nets3D){ fail('3D files missing from the app.'); }
+  var ctrl=null, cfg=null, $=function(i){return document.getElementById(i)};
+  var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var CAM={bat:[['behind','Behind'],['side','Side-on'],['front','Front'],['top','Top']],bowl:[['behind','Behind'],['side','Side-on'],['batter',"Batter's eye"],['top','Top']]};
+  function esc(x){ return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]}) }
+  function chips(list){ $('chips').innerHTML=list.map(function(c){return '<div class="chip glass"><div class="l">'+(c.tone&&c.tone!=='plain'?'<i style="background:var(--'+esc(c.tone)+')"></i>':'')+esc(c.l)+'</div><div class="v">'+esc(c.v)+(c.u?' <span class="u">'+esc(c.u)+'</span>':'')+'</div></div>'}).join('') }
+  // the wrist speed the watch measured, in real time, lined up with the hit (or the release)
+  function curve(){
+    var c=cfg&&cfg.curve, g=$('curve'); g.innerHTML=''; $('cl').textContent=''; if(!c||!ctrl) return;
+    var i=ctrl.info(), k=cfg.mode==='bat'?i.key:i.rel, d='', n=0;
+    for(var q=0;q<c.v.length;q++){ var x=(k+(c.from+q*c.step)/1000/i.dur)*1000; if(x<0||x>1000) continue; d+=(n++?'L':'M')+x.toFixed(1)+' '+(34-31*c.v[q]).toFixed(1); }
+    if(n<3) return; g.innerHTML='<path d="'+d+'" fill="none" stroke="var(--act)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+    $('cl').textContent='Your real '+(cfg.mode==='bat'?'swing':'arm')+' speed'; if(k<.45){ $('cl').style.left='auto'; $('cl').style.right=0 } else { $('cl').style.left=0; $('cl').style.right='auto' }
+  }
+  function phase(ph){
+    if(!cfg) return; var b=$('badge'), t, s;
+    var P=cfg.mode==='bat'?{ready:['Ready','Ball machine loaded'],air:['On its way',''],pitch:['Pitched',cfg.pitch||''],hit:cfg.miss?['Missed','']:['Bat on ball',''],shot:[cfg.shotName,cfg.miss?'Played and missed':'']}
+      :{run:['Run-up',cfg.runUp||''],gather:['Gather',''],air:['Release',cfg.air||''],pitch:['Pitched',cfg.lengthName||''],arrive:[cfg.arriveTitle||'Delivered',cfg.outcome||'']};
+    t=P[ph]||['','']; $('ph').textContent=t[0]; $('phs').textContent=t[1];
+    var show=(cfg.mode==='bat'&&(ph==='hit'||ph==='shot')&&cfg.contactText)||(cfg.mode==='bowl'&&ph==='arrive'&&cfg.badge);
+    b.style.display=show?'block':'none'; b.textContent=cfg.mode==='bat'?cfg.contactText:cfg.badge; var tn=cfg.tone||'plain'; b.style.background='var(--'+tn+')'; b.style.color=document.documentElement.classList.contains('light')?'#fff':'#0B140F';
+  }
+  // says whether the bat follows the watch's readings or a typical shot, and which ball the see-through bat is
+  function source(){ var i=ctrl.info().data||{}, h=''; if(cfg.mode==='bat'){ h=i.real?'Your real swing':'A typical '+esc((cfg.shotName||'shot').toLowerCase()); if(i.other) h='<i style="background:var(--act)"></i>This ball<br><i style="background:var(--'+(cfg.other.tone==='plain'?'tx':esc(cfg.other.tone))+')"></i>'+esc(cfg.other.name); } $('src').innerHTML=h; host('swing',(i.real?'real':'typical')+(i.other?' other':'')); }
+  function marks(){ source(); var i=ctrl.info(); $('m1').style.left=(i.rel*100)+'%'; $('m2').style.left=(i.bounce*100)+'%'; $('m3').style.left=(i.key*100)+'%'; curve() }
+  function setPlay(on){ $('play').setAttribute('aria-label',on?'Pause':'Play'); $('pi').innerHTML=on?'<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>':'<path d="M7 4.5v15l13-7.5z"/>' }
+  window.CC={
+    load:function(c){ try{ load(c); }catch(x){ fail(String(x&&x.message||x)); } },
+    theme:function(t){ if(cfg){cfg.theme=t} document.documentElement.classList.toggle('light',t==='light'); if(ctrl) ctrl.setTheme(t) }
+  };
+  var announced=false;
+  var want=null, hinted=false, camKey=null, lastSig='';
+  function sig(c){ var o=Object.assign({},c); delete o.theme; delete o.chips; return JSON.stringify(o) }
+  function start(){ // the models and photos are loaded once, then every ball is instant
+    Nets3D.preload('',function(p){ $('lbar').style.width=Math.max(4,p*100)+'%' }).then(function(){ if(want){ var w=want; want=null; setTimeout(function(){ CC.load(w) },0); } }).catch(function(x){ fail(String(x&&x.message||x)) });
+  }
+  function hint(){ if(hinted||reduce) return; hinted=true; var h=$('hint'); setTimeout(function(){h.style.opacity=1},1200); setTimeout(function(){h.style.opacity=0},4800); $('cv').addEventListener('pointerdown',function(){h.style.opacity=0},{once:true}); }
+  function load(c){
+      if(!glOk||!window.Nets3D) return;
+      if(!Nets3D.ready()){ want=c; document.documentElement.classList.toggle('light',c.theme==='light'); return; }
+      cfg=c; document.documentElement.classList.toggle('light',c.theme==='light');
+      $('sub').textContent=c.sub||'';
+      chips(c.chips||[]);
+      var s=sig(c); if(ctrl&&s===lastSig){ ctrl.setTheme(c.theme); return; } lastSig=s; // same ball, only the colours changed: keep playing
+      if(!CAM[c.mode].some(function(k){return k[0]===camKey})) camKey=c.cam||CAM[c.mode][0][0];
+      $('cams').innerHTML=CAM[c.mode].map(function(k){return '<button data-k="'+k[0]+'" aria-pressed="'+(k[0]===camKey)+'">'+k[1]+'</button>'}).join('');
+      if(!ctrl||ctrl.__mode!==c.mode){ if(ctrl) ctrl.destroy();
+        ctrl=Nets3D.create({canvas:$('cv'),mode:c.mode,item:c.item,data:c,lefty:!!c.lefty,cam:camKey,speed:0.5,theme:c.theme,still:reduce,onPhase:phase,
+          onProgress:function(p){ $('fill').style.width=(p*100)+'%'; if(!dragging) $('scrub').value=Math.round(p*1000) }});
+        ctrl.__mode=c.mode;
+      } else { ctrl.setLefty(!!c.lefty); ctrl.setItem(c.item,c); ctrl.setTheme(c.theme); if(reduce) ctrl.still(); else ctrl.play(); }
+      marks(); setPlay(ctrl.isPlaying()); phase(c.mode==='bat'?'ready':'run');
+      // tell the app once real frames are on screen
+      if(!announced){ requestAnimationFrame(function(){ requestAnimationFrame(function(){ if(!failed){ announced=true; $('load').style.opacity=0; setTimeout(function(){ $('load').style.display='none' },500); hint(); host('drawn'); } }); }); }
+  }
+  var dragging=false;
+  $('scrub').addEventListener('input',function(e){ dragging=true; if(ctrl){ctrl.seek(e.target.value/1000); setPlay(false)} });
+  $('scrub').addEventListener('change',function(){ dragging=false });
+  $('play').onclick=function(){ if(!ctrl) return; ctrl.isPlaying()?ctrl.pause():ctrl.play(); setPlay(ctrl.isPlaying()) };
+  $('restart').onclick=function(){ if(ctrl){ctrl.restart(); setPlay(true)} };
+  $('speeds').onclick=function(e){ var b=e.target.closest('button'); if(!b||!ctrl) return; ctrl.setSpeed(+b.dataset.v); [].forEach.call(this.children,function(x){x.setAttribute('aria-pressed',x===b)}) };
+  $('cams').onclick=function(e){ var b=e.target.closest('button'); if(!b||!ctrl) return; camKey=b.dataset.k; ctrl.setCam(camKey); [].forEach.call(this.children,function(x){x.setAttribute('aria-pressed',x===b)}) };
+  // config can also arrive in the URL (#<json>), so the page works even before the app talks to it
+  function fromHash(){ if(location.hash.length>1){ try{ CC.load(JSON.parse(decodeURIComponent(location.hash.slice(1)))); }catch(x){ fail('bad replay data'); } } }
+  window.addEventListener('hashchange',fromHash); fromHash();
+  if(glOk&&window.THREE&&window.Nets3D) start();
+  if(glOk&&window.THREE&&window.Nets3D) host('ready');
+})();
+</script>
+</body>
+</html>
