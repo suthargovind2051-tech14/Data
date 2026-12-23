@@ -1,0 +1,320 @@
+package com.keval.music.core.vids
+
+import com.keval.music.core.TrackText
+import com.keval.music.core.VideoSource
+import com.keval.music.core.YouTubeLinks
+import com.keval.music.core.YouTubeMusic
+import okhttp3.OkHttpClient
+import org.schabi.newpipe.extractor.Image
+import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.ListExtractor
+import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.channel.ChannelInfo
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
+import org.schabi.newpipe.extractor.comments.CommentsInfo
+import org.schabi.newpipe.extractor.comments.CommentsInfoItem
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.Description
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
+
+data class Chapter(val title: String, val startSec: Int)
+data class Caption(val language: String, val tag: String, val url: String, val mime: String, val auto: Boolean)
+data class Comment(
+    /** YouTube's id for the comment (to reply to it). */
+    val id: String,
+    val author: String,
+    val avatar: String,
+    val text: String,
+    val likes: Int,
+    val time: String,
+    val replies: Int,
+    val pinned: Boolean,
+    val hearted: Boolean,
+)
+
+/** Everything the watch page needs. */
+data class Watch(
+    val video: Video,
+    val description: String,
+    val likes: Long,
+    val subscribers: Long,
+    val chapters: List<Chapter>,
+    val related: List<Video>,
+    /**
+     * Every picture stream: each size in every frame rate and codec YouTube has (H.264, VP9,
+     * AV1, HDR), biggest first; the player picks what the device decodes best. Sound comes
+     * separately unless [VideoSource.muxed].
+     */
+    val sources: List<VideoSource>,
+    val audioUrl: String,
+    val audioMime: String,
+    val audioKbps: Int,
+    /** Live streams play from this (adaptive) instead. */
+    val hls: String,
+    val captions: List<Caption>,
+    val ageLimit: Int,
+)
+
+data class ChannelPage(val channel: Channel, val banner: String, val description: String, val tabs: List<String>) {
+    internal var handlers: Map<String, ListLinkHandler> = emptyMap()
+}
+
+class VidsException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** The tab names a channel can have, in the order they show. */
+object ChannelTab {
+    const val VIDEOS = "Videos"
+    const val SHORTS = "Shorts"
+    const val LIVE = "Live"
+    const val PLAYLISTS = "Playlists"
+    val ORDER = listOf(VIDEOS, SHORTS, LIVE, PLAYLISTS)
+}
+
+enum class SearchFilter(val label: String, internal val filter: String?) {
+    ALL("All", YoutubeSearchQueryHandlerFactory.ALL),
+    VIDEOS("Videos", YoutubeSearchQueryHandlerFactory.VIDEOS),
+    CHANNELS("Channels", YoutubeSearchQueryHandlerFactory.CHANNELS),
+    PLAYLISTS("Playlists", YoutubeSearchQueryHandlerFactory.PLAYLISTS),
+}
+
+/**
+ * YouTube's public catalogue for the Vids app, without an account or API key: trending lists,
+ * search, the watch page with every quality, comments and channels. All calls block; run them
+ * off the main thread.
+ */
+open class VideoCatalog(http: OkHttpClient, country: String = "IN", language: String = "en") {
+    init {
+        YouTubeMusic.init(http, country, language)
+    }
+
+    /** The lists YouTube offers ("live", "trending_music", ...). */
+    fun kiosks(): Set<String> = runCatching { ServiceList.YouTube.kioskList.availableKiosks }.getOrDefault(emptySet())
+
+    /** A trending list by id, or the default one. */
+    open fun kiosk(id: String? = null): Feed<Video> = wrap("Couldn't load this list") {
+        val list = ServiceList.YouTube.kioskList
+        val ex = if (id == null) list.getDefaultKioskExtractor() else list.getExtractorById(id, null)
+        pages(ex) { (it as? StreamInfoItem)?.let(::video) }
+    }
+
+    open fun search(query: String, filter: SearchFilter = SearchFilter.ALL): Feed<Hit> = wrap("Couldn't search") {
+        val ex = ServiceList.YouTube.getSearchExtractor(query, listOfNotNull(filter.filter), "")
+        pages(ex, ::hit)
+    }
+
+    open fun suggestions(query: String): List<String> =
+        if (query.isBlank()) emptyList()
+        else runCatching { ServiceList.YouTube.suggestionExtractor.suggestionList(query) }.getOrDefault(emptyList()).take(10)
+
+    open fun watch(id: String): Watch = wrap("Couldn't open this video") {
+        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+        val live = info.streamType == StreamType.LIVE_STREAM
+        val now = System.currentTimeMillis()
+        val sources = allSources(
+            runCatching { info.videoOnlyStreams }.getOrDefault(emptyList()),
+            runCatching { info.videoStreams }.getOrDefault(emptyList()),
+            now,
+        )
+        val audio = runCatching { YouTubeMusic.pickBest(info.audioStreams) }.getOrNull()
+        val hls = if (live) info.hlsUrl.orEmpty() else ""
+        if (sources.isEmpty() && hls.isBlank()) throw VidsException("This video can't be played here.")
+        val at = runCatching { info.uploadDate?.offsetDateTime()?.toInstant()?.toEpochMilli() }.getOrNull() ?: 0
+        val video = Video(
+            id = id,
+            uploaded = VidsText.uploaded(info.textualUploadDate.orEmpty(), at),
+            title = TrackText.decodeHtml(info.name.orEmpty()),
+            channel = info.uploaderName.orEmpty(),
+            channelUrl = info.uploaderUrl.orEmpty(),
+            channelAvatar = best(info.uploaderAvatars, 88),
+            thumb = best(info.thumbnails, 720),
+            durationSec = info.duration.coerceAtLeast(0),
+            views = info.viewCount,
+            uploadedAt = runCatching { info.uploadDate?.offsetDateTime()?.toInstant()?.toEpochMilli() }.getOrNull() ?: 0,
+            live = live,
+            verified = runCatching { info.isUploaderVerified }.getOrDefault(false),
+        )
+        Watch(
+            video = video,
+            description = text(info.description),
+            likes = info.likeCount,
+            subscribers = info.uploaderSubscriberCount,
+            chapters = info.streamSegments.orEmpty().map { Chapter(it.title.orEmpty(), it.startTimeSeconds) },
+            related = info.relatedItems.orEmpty().filterIsInstance<StreamInfoItem>().mapNotNull(::video).filter { it.id != id }.distinctBy { it.id },
+            sources = sources,
+            audioUrl = audio?.content.orEmpty(),
+            audioMime = audio?.format?.mimeType.orEmpty(),
+            audioKbps = audio?.let { if (it.averageBitrate > 0) it.averageBitrate else it.bitrate / 1000 } ?: 0,
+            hls = hls,
+            captions = info.subtitles.orEmpty().filter { it.isUrl && !it.content.isNullOrBlank() }.map {
+                Caption(it.displayLanguageName.orEmpty(), it.languageTag.orEmpty(), it.content, it.format?.mimeType.orEmpty(), it.isAutoGenerated)
+            },
+            ageLimit = info.ageLimit,
+        )
+    }
+
+    open fun comments(id: String): Feed<Comment> = wrap("Couldn't load comments") {
+        val url = "https://www.youtube.com/watch?v=$id"
+        val info = CommentsInfo.getInfo(ServiceList.YouTube, url)
+        val total = runCatching { info.commentsCount }.getOrDefault(-1)
+        fun page(items: List<CommentsInfoItem>, next: Page?): Feed<Comment> = Feed(
+            items.map(::comment),
+            if (Page.isValid(next)) { { wrap("Couldn't load comments") { CommentsInfo.getMoreItems(ServiceList.YouTube, info, next).let { page(it.items, it.nextPage) } } } } else null,
+            total,
+        )
+        page(info.relatedItems.orEmpty(), info.nextPage)
+    }
+
+    open fun channel(url: String): ChannelPage = wrap("Couldn't open this channel") {
+        val info = ChannelInfo.getInfo(ServiceList.YouTube, url)
+        val handlers = LinkedHashMap<String, ListLinkHandler>()
+        for (tab in info.tabs.orEmpty()) {
+            val name = when (tab.contentFilters.firstOrNull()) {
+                ChannelTabs.VIDEOS -> ChannelTab.VIDEOS
+                ChannelTabs.SHORTS -> ChannelTab.SHORTS
+                ChannelTabs.LIVESTREAMS -> ChannelTab.LIVE
+                ChannelTabs.PLAYLISTS -> ChannelTab.PLAYLISTS
+                else -> null
+            } ?: continue
+            handlers[name] = tab
+        }
+        ChannelPage(
+            channel = Channel(info.url ?: url, info.name.orEmpty(), best(info.avatars, 176), info.subscriberCount, runCatching { info.isVerified }.getOrDefault(false)),
+            banner = best(info.banners, 1080),
+            description = info.description.orEmpty().trim(),
+            tabs = ChannelTab.ORDER.filter { it in handlers },
+        ).also { it.handlers = handlers }
+    }
+
+    open fun channelTab(page: ChannelPage, tab: String): Feed<Hit> = wrap("Couldn't load this tab") {
+        val handler = page.handlers[tab] ?: return@wrap Feed(emptyList())
+        val ex = ServiceList.YouTube.getChannelTabExtractor(handler)
+        pages(ex) { item -> hit(item)?.let { if (it is Hit.V) Hit.V(fillChannel(it.video, page.channel)) else it } }
+    }
+
+    open fun playlist(url: String): Feed<Video> = wrap("Couldn't open this playlist") {
+        val ex = ServiceList.YouTube.getPlaylistExtractor(url)
+        pages(ex) { (it as? StreamInfoItem)?.let(::video) }
+    }
+
+    /** A channel's newest uploads (for Subscriptions). */
+    open fun latest(channel: Channel): List<Video> = runCatching {
+        val page = channel(channel.url)
+        (channelTab(page, ChannelTab.VIDEOS).items.filterIsInstance<Hit.V>().map { it.video })
+    }.getOrDefault(emptyList())
+
+    // ---- mapping --------------------------------------------------------------------------------
+
+    private fun fillChannel(v: Video, c: Channel) = v.copy(
+        channel = v.channel.ifBlank { c.name },
+        channelUrl = v.channelUrl.ifBlank { c.url },
+        channelAvatar = v.channelAvatar.ifBlank { c.avatar },
+    )
+
+    private fun <T> pages(ex: ListExtractor<*>, map: (InfoItem) -> T?): Feed<T> {
+        ex.fetchPage()
+        return page(ex, ex.initialPage, map)
+    }
+
+    private fun <T> page(ex: ListExtractor<*>, p: ListExtractor.InfoItemsPage<*>, map: (InfoItem) -> T?): Feed<T> {
+        val next = p.nextPage
+        val items = p.items.orEmpty().filterIsInstance<InfoItem>().mapNotNull { runCatching { map(it) }.getOrNull() }
+        return Feed(items, if (Page.isValid(next)) { { wrap("Couldn't load more") { page(ex, ex.getPage(next), map) } } } else null)
+    }
+
+    private fun hit(item: InfoItem): Hit? = when (item) {
+        is StreamInfoItem -> video(item)?.let { Hit.V(it) }
+        is ChannelInfoItem -> Hit.C(
+            Channel(item.url, item.name.orEmpty(), best(item.thumbnails, 176), item.subscriberCount, item.isVerified, item.streamCount),
+        )
+        is PlaylistInfoItem -> Hit.P(PlaylistItem(item.url, item.name.orEmpty(), best(item.thumbnails, 480), item.streamCount, item.uploaderName.orEmpty()))
+        else -> null
+    }
+
+    private fun comment(c: CommentsInfoItem) = Comment(
+        id = c.commentId.orEmpty(),
+        author = c.uploaderName.orEmpty().removePrefix("@").let { if (it.isBlank()) "" else "@$it" },
+        avatar = best(c.uploaderAvatars, 88),
+        text = text(c.commentText),
+        likes = c.likeCount.coerceAtLeast(0),
+        time = c.textualUploadDate.orEmpty(),
+        replies = c.replyCount.coerceAtLeast(0),
+        pinned = c.isPinned,
+        hearted = c.isHeartedByUploader,
+    )
+
+    private inline fun <T> wrap(what: String, block: () -> T): T = try {
+        block()
+    } catch (e: VidsException) {
+        throw e
+    } catch (e: ReCaptchaException) {
+        throw VidsException("YouTube is asking for a captcha. Try again in a while.", e)
+    } catch (e: Throwable) {
+        if (e is InterruptedException) throw e
+        throw VidsException("$what. ${VidsText.reason(e)}", e)
+    }
+
+    companion object {
+        fun video(i: StreamInfoItem): Video? {
+            val id = YouTubeLinks.videoId(i.url) ?: ID.find(i.url)?.groupValues?.get(1) ?: return null
+            return Video(
+                id = id,
+                title = TrackText.decodeHtml(i.name.orEmpty()),
+                channel = i.uploaderName.orEmpty(),
+                channelUrl = i.uploaderUrl.orEmpty(),
+                channelAvatar = best(i.uploaderAvatars.orEmpty(), 88),
+                thumb = best(i.thumbnails.orEmpty(), 720),
+                durationSec = i.duration.coerceAtLeast(0),
+                views = i.viewCount,
+                uploaded = i.textualUploadDate.orEmpty(),
+                uploadedAt = runCatching { i.uploadDate?.offsetDateTime()?.toInstant()?.toEpochMilli() }.getOrNull() ?: 0,
+                live = i.streamType == StreamType.LIVE_STREAM,
+                short = i.isShortFormContent || i.url.contains("/shorts/"),
+                verified = i.isUploaderVerified,
+            )
+        }
+
+        private val ID = Regex("(?:v=|/shorts/|youtu\\.be/|/live/)([A-Za-z0-9_-]{11})")
+        private val EXPIRE = Regex("[?&]expire=(\\d+)")
+
+        /**
+         * All playable picture streams. Picture-only streams (every size up to 4K and 8K, at 60
+         * fps where the video has it, in H.264, VP9 and AV1, HDR too) plus the few with sound
+         * built in, for sizes that have nothing else.
+         */
+        fun allSources(videoOnly: List<org.schabi.newpipe.extractor.stream.VideoStream>, muxed: List<org.schabi.newpipe.extractor.stream.VideoStream>, now: Long): List<VideoSource> {
+            fun height(v: org.schabi.newpipe.extractor.stream.VideoStream) = v.height.takeIf { it > 0 } ?: v.resolution.orEmpty().substringBefore('p').toIntOrNull() ?: 0
+            fun fps(v: org.schabi.newpipe.extractor.stream.VideoStream) = v.fps.takeIf { it > 0 } ?: v.resolution.orEmpty().substringAfter('p', "").takeWhile { it.isDigit() }.toIntOrNull() ?: 30
+            fun playable(v: org.schabi.newpipe.extractor.stream.VideoStream) =
+                v.deliveryMethod == org.schabi.newpipe.extractor.stream.DeliveryMethod.PROGRESSIVE_HTTP && v.isUrl && !v.content.isNullOrBlank() && height(v) > 0
+            fun source(v: org.schabi.newpipe.extractor.stream.VideoStream, isMuxed: Boolean) = VideoSource(
+                height = height(v), fps = fps(v), url = v.content, mimeType = v.format?.mimeType.orEmpty(), codec = v.codec.orEmpty(),
+                muxed = isMuxed, expiresAtMs = EXPIRE.find(v.content)?.groupValues?.get(1)?.toLongOrNull()?.times(1000) ?: (now + 5 * 3_600_000L),
+            )
+            val only = videoOnly.filter(::playable).map { source(it, false) }
+            val heights = only.map { it.height }.toSet()
+            val withSound = muxed.filter(::playable).filter { height(it) !in heights }.map { source(it, true) }
+            return (only + withSound).distinctBy { it.url }
+                .sortedWith(compareByDescending<VideoSource> { it.height }.thenByDescending { it.fps })
+        }
+
+        /** The smallest image at least [width] wide, else the biggest there is. */
+        fun best(images: List<Image>, width: Int): String {
+            if (images.isEmpty()) return ""
+            val known = images.filter { it.width > 0 }
+            if (known.isEmpty()) return images.last().url
+            return (known.filter { it.width >= width }.minByOrNull { it.width } ?: known.maxBy { it.width }).url
+        }
+
+        fun text(d: Description?): String {
+            val raw = d?.content.orEmpty()
+            return if (d?.type == Description.HTML) VidsText.htmlToText(raw) else raw.trim()
+        }
+    }
+}

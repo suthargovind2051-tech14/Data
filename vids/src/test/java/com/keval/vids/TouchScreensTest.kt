@@ -1,0 +1,217 @@
+package com.keval.vids
+
+import android.content.ComponentName
+import android.content.pm.ActivityInfo
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import coil3.ColorImage
+import coil3.ImageLoader
+import coil3.annotation.DelicateCoilApi
+import coil3.SingletonImageLoader
+import coil3.intercept.Interceptor as CoilInterceptor
+import coil3.request.ImageResult
+import coil3.request.SuccessResult
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.keval.vids.ui.AppModel
+import com.keval.vids.ui.Host
+import com.keval.vids.ui.Nav
+import com.keval.vids.ui.Page
+import com.keval.vids.ui.Root
+import com.keval.vids.ui.VidsTheme
+import kotlinx.coroutines.MainScope
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private class TestHost : Host {
+    var fullscreen: Boolean? = null
+    override fun setFullscreen(on: Boolean) { fullscreen = on }
+    override fun hideBars(hide: Boolean) {}
+    override fun enterPip() {}
+    override fun voiceSearch(onResult: (String) -> Unit) {}
+    override fun askNotifications() {}
+    override fun lightStatusBar(light: Boolean) {}
+}
+
+/** The touch layout on rear seat screens, a tablet and a phone, signed in; pictures go to build/touch-screens. */
+@OptIn(DelicateCoilApi::class)
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [30], application = FakeApp::class)
+class TouchScreensTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val nav = Nav()
+    private val host = TestHost()
+    private lateinit var model: AppModel
+    private val app get() = rule.activity.application as FakeApp
+
+    @Before fun pictures() {
+        // Coloured blocks stand in for thumbnails.
+        val colors = listOf(0xFF7A4E2D, 0xFF2D5F7A, 0xFF5B2D7A, 0xFF2D7A4A, 0xFF7A2D45).map { it.toInt() }
+        SingletonImageLoader.setUnsafe(ImageLoader.Builder(rule.activity).components {
+            add(object : CoilInterceptor {
+                override suspend fun intercept(chain: CoilInterceptor.Chain): ImageResult =
+                    SuccessResult(ColorImage(colors[Math.floorMod(chain.request.data.hashCode(), colors.size)], 320, 180), chain.request)
+            })
+        }.build())
+        shadowOf(app).declareComponentUnbindable(ComponentName(app, com.keval.vids.player.PlaybackService::class.java))
+    }
+
+    @After fun stop() { rule.runOnUiThread { app.player.close() } }
+
+    private fun waitFor(what: String, check: () -> Boolean) {
+        val end = System.currentTimeMillis() + 30_000
+        while (!check()) {
+            if (System.currentTimeMillis() > end) throw AssertionError("Timed out waiting for $what")
+            Thread.sleep(50)
+            rule.waitForIdle()
+        }
+        rule.waitForIdle()
+    }
+
+    private fun shot(name: String) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle(); rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/touch-screens/$name.png") }
+    private fun seen(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+
+    private fun start(signedIn: Boolean = true) {
+        if (signedIn) {
+            rule.runOnUiThread { app.signIn() }
+            waitFor("sync") { app.account.state.value.lastSync > 0 }
+        }
+        model = rule.runOnUiThread { AppModel(MainScope()) }
+        rule.setContent { VidsTheme(dark = true) { Root(nav, model, host, false) } }
+        waitFor("Home") { model.home("All").items.isNotEmpty() }
+    }
+
+    /** Home, a video full screen and beside its list, then the other tabs. */
+    private fun tour(name: String) {
+        start()
+        rule.onNodeWithText("Suggested 1").assertIsDisplayed()
+        rule.onNodeWithText("Suggested 2").assertIsDisplayed()
+        rule.onNodeWithText("Bollywood").assertIsDisplayed()
+        shot("$name-1-home")
+
+        rule.onNodeWithText("Suggested 1").performClick()
+        waitFor("the video") { app.player.watch.value != null }
+        assertTrue(nav.watchOpen)
+        rule.mainClock.advanceTimeBy(1_000)
+        // Opens filling the screen; the full screen button leaves it for the page with the list beside it.
+        assertFalse("full screen first", seen("Comments"))
+        shot("$name-2-full")
+        rule.onNodeWithContentDescription("Full screen").performClick()
+        waitFor("your suggestions") { app.player.watch.value!!.related[0].title.startsWith("Picked") }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText("Picked for you 1").assertIsDisplayed()
+        assertTrue(seen("Subscribe") || seen("Subscribed"))
+        shot("$name-3-watch")
+        rule.onNodeWithContentDescription("Full screen").performClick()
+        rule.waitForIdle()
+        assertFalse(seen("Picked for you 1"))
+        back()
+        assertTrue("back leaves full screen, not the video", nav.watchOpen && seen("Picked for you 1"))
+        rule.onNodeWithText("Picked for you 2").performClick()
+        waitFor("the next one") { app.player.video.value!!.id.startsWith("mine12") }
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        rule.onNodeWithText("Loop video").performScrollTo().assertIsDisplayed()
+        back(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        back()
+        rule.mainClock.advanceTimeBy(800)
+        assertFalse(nav.watchOpen)
+        shot("$name-4-mini")
+
+        rule.onNodeWithText("Subscriptions").performClick()
+        waitFor("subscriptions") { model.subs.items.isNotEmpty() }
+        rule.onNodeWithText("New upload 1").assertIsDisplayed()
+        shot("$name-5-subs")
+        rule.onNodeWithText("You").performClick()
+        rule.waitForIdle()
+        shot("$name-6-you")
+        rule.runOnIdle { nav.push(Page.Saved("history")) }
+        rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Clear all watch history").performClick()
+        rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        rule.onNodeWithText("Clear here and on YouTube").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Clear only in Unskip").assertIsDisplayed()
+        // Dialogs can't be drawn in a test below Android 9.
+        if (android.os.Build.VERSION.SDK_INT >= 28) shot("$name-7-clear")
+        rule.onNodeWithText("Clear only in Unskip").performClick()
+        waitFor("cleared") { app.library.data.value.history.isEmpty() }
+        assertTrue("YouTube's own stays", app.youTube.history.isNotEmpty())
+        rule.runOnIdle { nav.goTab(0); nav.push(Page.Settings) }
+        rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
+        shot("$name-8-settings")
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-notnight-mdpi") fun headrest1024x600() = tour("headrest-1024x600")
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-notnight-hdpi") fun headrest1920x1080() = tour("headrest-1920x1080")
+    @Test @Config(qualifiers = "w682dp-h400dp-land-notnight-hdpi") fun smallHeadrest1024x600() = tour("small-headrest")
+    @Test @Config(qualifiers = "w800dp-h480dp-land-notnight-mdpi", sdk = [26]) fun oldHeadrest800x480OnAndroid8() = tour("old-headrest-800x480")
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-notnight-mdpi") fun wideShortsAndSearch() {
+        start()
+        // The side tab comes before the shelf of the same name.
+        rule.onAllNodesWithText("Shorts").onFirst().performClick()
+        waitFor("Shorts") { model.shorts.items.isNotEmpty() }
+        waitFor("its details") { seen("Full title of short1_____") }
+        shot("headrest-shorts")
+        rule.runOnIdle { nav.goTab(0); nav.push(Page.Search) }
+        rule.waitForIdle()
+        shot("headrest-search")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun phoneStaysAsItWas() {
+        start()
+        rule.onNodeWithText("Suggested 1").assertIsDisplayed()
+        shot("phone-1-home")
+        rule.onNodeWithText("Suggested 1").performClick()
+        waitFor("your suggestions") { app.player.watch.value?.related?.firstOrNull()?.title?.startsWith("Picked") == true }
+        rule.mainClock.advanceTimeBy(500)
+        assertTrue(seen("Comments"))
+        shot("phone-2-watch")
+        rule.onNodeWithContentDescription("Full screen").performClick()
+        rule.waitForIdle()
+        assertEquals("the phone turns", true, host.fullscreen)
+        back()
+        assertEquals(false, host.fullscreen)
+        assertTrue("still on the video: ${nav.fullscreen}", nav.watchOpen && seen("Comments"))
+        back()
+        assertFalse(nav.watchOpen)
+        rule.runOnIdle { nav.push(Page.Saved("history")) }
+        rule.waitForIdle()
+        shot("phone-3-history")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun signedOutPhone() {
+        start(signedIn = false)
+        assertTrue(seen("Popular 1"))
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Cricket"))
+        rule.onNodeWithText("Cricket").assertIsDisplayed()
+        shot("phone-4-signed-out")
+    }
+}

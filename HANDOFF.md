@@ -1,0 +1,171 @@
+# Unskip (was Play Pro): handoff
+
+Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
+Prepared 24 December 2026, for version 1.0.101.
+
+## 1. What to attach to the new chat
+
+1. `Unskip-1.0.101-source.zip` (the full project, with this file inside)
+2. This file, `HANDOFF.md`
+
+First message you can paste:
+
+> This is my Android app Unskip. Unzip the source, read HANDOFF.md first, set up the Android SDK, and confirm you can build it before changing anything. Then wait for my instructions.
+
+**Keep the zip private.** It holds the app's signing key and its password (section 5).
+
+## 2. What the app is
+
+Unskip plays YouTube videos without ads, on phones, tablets, rear seat screens that run Android, and Android TV / Google TV. It also shows in Android Auto, sound only. One APK covers all of them; it picks the layout by itself.
+
+| | |
+|---|---|
+| App name | Unskip, set once in `gradle.properties` (`appName`). It was Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
+| Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
+| This version | 1.0.101, versionCode 101 |
+| Android | 8.0 and up (minSdk 26, targetSdk 35) |
+| Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
+| Server | None. No API key. Everything is stored on the device |
+
+It started inside the Vibe Music project and shares that project's `core` engine. This zip is standalone and no longer needs Vibe Music.
+
+## 3. What it does today
+
+**New in 1.0.101**
+1. **Name and icon:** Unskip, with the TV icon, everywhere people see them. Package and signing key are the same, so it installs over Play Pro and keeps its data.
+2. **Cleared history stays cleared.** When signed in, clearing asks: only in Unskip, or here and on YouTube. Removing one video asks the same. Cleared videos are remembered (`hidden` in library.json), so a sync can't bring them back; watching one again shows it again. If YouTube can't be cleared, nothing is cleared here and the app says so.
+3. **YouTube's own lists when signed in:** Home and its topics, Shorts, Subscriptions, History, Liked, Watch later, playlists and Up next come from the account and load more as you scroll. Signed out, or if YouTube doesn't answer, the older lists are used.
+4. **Android Auto (sound only):** Home, Subscriptions, Library and Search with pictures; search and voice; queue, next and previous; carry on where you stopped; messages when signed out or offline.
+5. **Rear seat screens:** a wide touch layout with side tabs, cards side by side, and the video beside its list. The screen stays on while a video plays. Nothing looks at whether the car is parked. No Google Play services needed. If a weak chip drops many frames, the app goes one size lower on Auto; picking a quality yourself resets that.
+6. **Phone and car together:** a video picked from the car's lists opens with its picture on the phone when the app is open there, and the phone and the car's buttons control the same player.
+
+**Phone**
+- Tabs: Home, Shorts, Subscriptions, You. Search with suggestions, past searches, filters and voice. Channel and playlist pages. A mini player above the tabs.
+- Home topics: All, Music, Gaming, Live, Movies, Podcasts, Cricket, Cooking, Comedy, Tech, News, Travel.
+- Player: quality (Auto, Higher picture quality, Data saver, or an exact size, with HDR on HDR screens), speed, captions, chapters, loop, double-tap to seek, autoplay, fullscreen, live streams, comments and replies.
+- Background play with a media notification, and picture-in-picture.
+- Remembers where you stopped. Liked, Watch later and History lists.
+- Opens YouTube links from other apps and from Share.
+- Light, dark or device theme.
+
+**TV**
+- Its own screens for a remote: left menu, rows of cards, player controls, Shorts, Search, You, Settings. Leaving the app stops the video.
+
+**YouTube account (optional)**
+- Sign-in happens on Google's own page inside the app. The session cookies are encrypted with an Android Keystore key, stay on the device and go only to YouTube.
+- While the app is open it syncs every 5 minutes: history, subscriptions, Liked, Watch later, playlists.
+- Like, dislike, subscribe, save, new playlist and comments go to YouTube at once.
+- Watched videos can be added to YouTube history (on by default, switch in Settings).
+- More detail: `docs/youtube-sign-in.md`. It also covers Vibe Music; ignore those parts.
+
+**Not in the app:** video downloads, casting, an in-app updater, sponsor skipping.
+
+## 4. Build it
+
+Needs JDK 17 or newer (built here with 21) and the Android SDK (platform 35, build-tools 35.0.0; Gradle also fetches build-tools 34.0.0 itself).
+
+```bash
+# Android SDK on a fresh Linux machine
+mkdir -p /opt/android-sdk/cmdline-tools && cd /opt/android-sdk/cmdline-tools
+curl -O https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+unzip -q commandlinetools-linux-*.zip && mv cmdline-tools latest
+yes | latest/bin/sdkmanager --licenses
+latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+# From the project folder
+export ANDROID_HOME=/opt/android-sdk
+VIDS_BUILD=101 ./gradlew :vids:assembleRelease
+# APK: vids/build/outputs/apk/release/vids-release.apk
+```
+
+**Version:** `VIDS_BUILD` sets both versionCode and versionName (`1.0.<n>`). Raise it for every release. Without it the build is 1.0.1, which will not install over a newer one.
+1.0.100 was picked because the number of the last APK given to users could not be found. If a phone refuses this APK as a downgrade, look at You > Settings > App version and build with a higher number.
+
+**Name:** change `appName` in `gradle.properties` and `APP_NAME` follows; the word in the TV banner and the logo is a picture in `res/`.
+
+**Tests**
+
+```bash
+./gradlew -p core test                      # engine
+LIVE_TESTS=1 ./gradlew -p core test --tests '*VidsLiveTest*'   # against the real YouTube
+ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2 \
+  ./gradlew :vids:testDebugUnitTest         # screens, account and Android Auto; pictures in vids/build/tv-screens and touch-screens
+```
+
+These use a stand-in for YouTube (`FakeApp.kt`), so no real account or video is touched. Keep it that way: never test clearing on a real account.
+
+## 5. Signing key
+
+`keystore/keval.jks`; the alias and password are in `vids/build.gradle.kts`.
+
+- Every update must be signed with this same key, or Android refuses to install it over the old app. If the key is lost, users have to uninstall first.
+- Vibe Music uses the same key. Anyone who has it can make a fake update for both apps, so never publish this zip or put it in a public repository.
+
+Certificate SHA-256: `BC:AA:DC:86:3B:A7:81:69:73:1A:F7:2D:D9:22:24:A7:15:34:3A:62:40:06:09:A9:66:7D:3B:51:EA:92:7D:1F`
+
+## 6. Where things are
+
+```
+vids/src/main/java/com/keval/vids/
+  VidsApp.kt            creates the catalog, library, settings, account and the one player
+  MainActivity.kt       phone or TV choice, incoming links, picture-in-picture, voice search
+  player/VidsPlayer.kt  opening videos, picking quality, expired links, decoder fallback, next video
+  player/Codecs.kt      what the device can decode
+  player/PlaybackService.kt   background play, notification, and the Android Auto service (lists, search, voice)
+  player/SessionPlayer.kt     what the car and the notification see of the player (queue, next, previous)
+  car/LibrarySource, CarItems the car's lists; ArtProvider hands pictures to the car; Callers checks who may connect
+  data/Store.kt         library.json (history, likes, later, subscriptions, searches) and Settings
+  data/Account.kt       YouTube account: sync, actions, its own lists, clearing history
+  data/Feeds.kt         what fills Home, Shorts, Subscriptions and search, signed in or out
+  data/WebSession.kt    encrypted cookies; the hidden page that records history
+  ui/Root.kt            navigation, tabs, mini player, and AppModel (what fills Home, Shorts, Subscriptions)
+  ui/Watch.kt           phone watch page and its sheets
+  ui/Home, Shorts, Search, Channel, You (also Settings), SignInActivity
+  ui/Tv.kt, TvWatch.kt  the TV app
+  ui/Parts.kt, Theme.kt shared pieces, colours and text sizes
+core/src/main/kotlin/com/keval/music/core/
+  vids/VideoCatalog.kt  search, watch, channels, playlists, comments (through NewPipeExtractor)
+  vids/WatchHistory.kt  merging and clearing history; UpNext, CarTree, CarVoice: queue, car lists, voice words
+  vids/YtAccount.kt     channel and playlist id helpers, plus an older Google API client that is not used
+  yt/YtWeb.kt           signed-in YouTube calls
+  everything else       Vibe Music's engine, not used by Unskip except small shared helpers
+```
+
+## 7. State of 1.0.101
+
+| Check | Result |
+|---|---|
+| Release APK | Builds, signed with the same key, versionCode 101 |
+| Engine tests (`core`) | 297 passed (live ones skip themselves unless `LIVE_TESTS=1`) |
+| App tests | 27 passed, with a stand-in for YouTube: account and history, Android Auto lists, search, voice, queue and errors, TV with the remote, phone, and four rear seat sizes including 800 x 480 on Android 8 |
+| Live YouTube | Not tested: the cloud machine that built this can't open YouTube. The signed-in lists, clearing on YouTube and playing were checked only against sample answers |
+| Android Auto in a car | Not tested |
+| A real phone, TV or rear seat screen | Not tested |
+
+**Android Auto and video (checked 23 December 2026).** Google's list of parked app types for Android Auto has only games open to all apps. Its page on video apps says video is coming to Android Auto in beta, with an early access form for partners. So Unskip declares sound only and shows no picture on the car's front screen, parked or moving. On a rear seat screen that runs Android the app is installed on that screen itself, where Android Auto plays no part.
+
+**Installed from a file, not from Google Play:** Android Auto hides such apps until "Unknown sources" is on in Android Auto's developer settings.
+
+Design and wording choices in this version were left to the builder ("Do whatever you want to do").
+
+## 8. Known issues and risks
+
+1. **YouTube's pages can change.** The signed-in lists and "clear all watch history" read YouTube's own web answers. If YouTube renames things, the lists fall back to the older ones and clearing says it could not reach YouTube.
+2. **Two trending lists came back empty** in the check of 1.0.100 (`trending_music`, `trending_movies_and_shows`). This matters only signed out.
+3. **The extractor is behind.** The app uses NewPipeExtractor v0.26.5; v0.27.2 is out. When videos stop opening, updating it is the first thing to try. v0.27.2 brings in Kotlin 2.5.0 and does not compile with this project's 2.2.0, so Kotlin has to go up with it.
+4. **"Confirm you're not a bot" on cloud machines** is YouTube blocking the machine's address. Check on a phone.
+5. **The APK is about 18 MB** because release shrinking is off (`isMinifyEnabled = false`). Turning it on needs keep rules and careful testing.
+6. **Sign-in needs the system WebView.** A rear seat screen without one shows a message; videos still play signed out. Google may also refuse sign-in on a very old WebView.
+7. **A wrong clock stops everything.** Car screens can lose the date, and then no secure site opens. The app says to check the date and time.
+8. **Terms.** The app uses YouTube without its official API, so YouTube can break it at any time, and it would not be accepted on Google Play.
+
+## 9. How the owner likes to work
+
+These were set for Vibe Music. Follow them here unless told otherwise.
+
+- For new designs, show mockups first (dark and light) and build only after a clear "build". Bug fixes asked for directly can be built straight away.
+- Professional interface text: no emoji and no dashes in the interface.
+- Never ask for tokens, keys or passwords in the chat.
+- Every release: send the APK and the matching source zip, and back both up to Google Drive. Do not push to GitHub or open a pull request.
+- **Never strip pictures from inside `res/` when making a source zip.** That is how the icons went missing.
+- Say plainly what was tested and what was not.

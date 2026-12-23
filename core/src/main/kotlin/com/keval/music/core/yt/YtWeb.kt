@@ -1,0 +1,840 @@
+package com.keval.music.core.yt
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.security.MessageDigest
+
+/** Which YouTube: the main site (videos) or YouTube Music (songs). */
+enum class YtSite(val origin: String, val clientName: String, val clientVersion: String, val clientNumber: Int) {
+    YOUTUBE("https://www.youtube.com", "WEB", "2.20251106.01.00", 1),
+    MUSIC("https://music.youtube.com", "WEB_REMIX", "1.20251103.01.00", 67),
+}
+
+/**
+ * Signing requests with the cookies of a signed-in web session, the same way YouTube's own
+ * website does (how free apps such as Metrolist, InnerTune and SimpMusic sync your account).
+ */
+object YtAuth {
+    /** One cookie's value from a Cookie header ("a=1; b=2"). */
+    fun cookie(cookies: String, name: String): String? = cookies.split(';').asSequence().map { it.trim() }
+        .firstOrNull { it.startsWith("$name=") }?.substringAfter('=')?.takeIf { it.isNotBlank() }
+
+    /** The cookie the signature is made from (SAPISID, or its secure twin). */
+    fun sapisid(cookies: String): String? = cookie(cookies, "SAPISID") ?: cookie(cookies, "__Secure-3PAPISID")
+
+    /** True when [cookies] are a signed-in Google session (not just a visitor's). */
+    fun signedIn(cookies: String?): Boolean =
+        cookies != null && sapisid(cookies) != null && (cookie(cookies, "SID") != null || cookie(cookies, "__Secure-3PSID") != null)
+
+    /** The Authorization header: "SAPISIDHASH <time>_<sha1 of 'time SAPISID origin'>". */
+    fun header(sapisid: String, origin: String, nowSec: Long): String {
+        val digest = MessageDigest.getInstance("SHA-1").digest("$nowSec $sapisid $origin".toByteArray())
+        return "SAPISIDHASH ${nowSec}_" + digest.joinToString("") { "%02x".format(it) }
+    }
+}
+
+/** Who's signed in. */
+data class WebAccount(val name: String, val handle: String = "", val photo: String = "", val channelId: String = "", val email: String = "")
+
+/** A video or song from your account (history, likes, a playlist...). */
+data class WebVideo(
+    val id: String,
+    val title: String,
+    val channel: String = "",
+    val channelId: String = "",
+    val seconds: Long = 0,
+    val thumb: String = "",
+    /** Its place in a playlist (to take it out again). */
+    val setVideoId: String? = null,
+    val views: String = "",
+    val published: String = "",
+    /** YouTube Music: the singers and the album. */
+    val artists: List<String> = emptyList(),
+    val album: String = "",
+    /** The channel's picture. */
+    val avatar: String = "",
+    val live: Boolean = false,
+    val short: Boolean = false,
+    /** A premiere or stream that hasn't started. */
+    val upcoming: Boolean = false,
+)
+
+/** One of the topics YouTube shows above its home ("Music", "Live", ones picked for you). */
+data class WebChip(val title: String, val token: String)
+
+/** A page of one of YouTube's own lists; [next] opens the page after it. */
+data class WebPage(
+    val videos: List<WebVideo>,
+    val next: String? = null,
+    val shorts: List<WebVideo> = emptyList(),
+    val chips: List<WebChip> = emptyList(),
+)
+
+/** What YouTube shows beside a video, for you. */
+data class WebNext(val related: WebPage, val rating: String?, val autoplayId: String?)
+
+data class WebChannel(val id: String, val name: String, val avatar: String = "", val subscribers: String = "")
+
+/** One of your playlists. [contains]: whether it already has the video asked about. */
+data class WebPlaylist(val id: String, val title: String, val thumb: String = "", val count: Int = -1, val owner: String = "", val contains: Boolean? = null)
+
+class YtWebException(val code: Int, message: String) : Exception(message) {
+    /** The sign-in ran out (or was signed out elsewhere): sign in again. */
+    val signedOut: Boolean get() = code == 401
+}
+
+/**
+ * Your YouTube (or YouTube Music) account through YouTube's own web API, signed with the cookies
+ * from the in-app Google sign-in: who you are, your watch history, likes, playlists, Watch later
+ * and subscriptions, and changing them. Every call blocks; run them off the main thread.
+ */
+class YtWeb(
+    private val http: OkHttpClient,
+    val site: YtSite,
+    private val cookies: () -> String?,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val hl: String = "en",
+    private val gl: String = "IN",
+    /** Where requests go (YouTube itself; a test server in tests). */
+    private val base: String = site.origin,
+) {
+    @Volatile var visitorData: String? = null
+
+    val signedIn: Boolean get() = YtAuth.signedIn(cookies())
+
+    // ---- Calls ---------------------------------------------------------------------------------
+
+    /** Another of YouTube's own apps to call as (the TV app, the mobile site). */
+    private data class Client(val name: String, val version: String, val number: Int, val ua: String)
+
+    /** POSTs to /youtubei/v1/[endpoint] as you. */
+    fun post(endpoint: String, body: JsonObject = JsonObject(emptyMap()), query: String = ""): JsonObject = post(endpoint, body, query, null)
+
+    private fun post(endpoint: String, body: JsonObject, query: String, client: Client?): JsonObject {
+        val c = cookies() ?: throw YtWebException(401, "Sign in to YouTube first.")
+        val sapisid = YtAuth.sapisid(c) ?: throw YtWebException(401, "Sign in to YouTube again.")
+        val name = client?.name ?: site.clientName
+        val version = client?.version ?: site.clientVersion
+        // The other apps are asked at www.youtube.com (a test server stays a test server).
+        val origin = if (client != null) YtSite.YOUTUBE.origin else site.origin
+        val url = if (client != null && base == site.origin) origin else base
+        val full = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", name)
+                    put("clientVersion", version)
+                    put("hl", hl)
+                    put("gl", gl)
+                    visitorData?.let { put("visitorData", it) }
+                }
+                putJsonObject("user") { put("lockedSafetyMode", false) }
+            }
+            body.forEach { (k, v) -> put(k, v) }
+        }
+        val req = Request.Builder().url("$url/youtubei/v1/$endpoint?prettyPrint=false$query")
+            .post(full.toString().toRequestBody(JSON))
+            .header("Cookie", c)
+            .header("Authorization", YtAuth.header(sapisid, origin, clock() / 1000))
+            .header("Origin", origin)
+            .header("X-Origin", origin)
+            .header("Referer", "$origin/")
+            .header("X-Goog-AuthUser", "0")
+            .header("X-Youtube-Client-Name", (client?.number ?: site.clientNumber).toString())
+            .header("X-Youtube-Client-Version", version)
+            .header("User-Agent", client?.ua ?: USER_AGENT)
+            .apply { visitorData?.let { header("X-Goog-Visitor-Id", it) } }
+            .build()
+        http.newCall(req).execute().use { res ->
+            val text = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw YtWebException(if (res.code == 401 || res.code == 403 && "SIGNIN" in text) 401 else res.code, explain(res.code))
+            val o = runCatching { json.parseToJsonElement(text) as JsonObject }.getOrElse { throw YtWebException(502, "YouTube sent something unexpected. Try again.") }
+            o.obj("responseContext")?.str("visitorData")?.let { visitorData = it }
+            if (o.obj("responseContext")?.obj("mainAppWebResponseContext")?.get("loggedOut")?.let { (it as? JsonPrimitive)?.contentOrNull } == "true") {
+                throw YtWebException(401, "Your YouTube sign-in ended. Sign in again.")
+            }
+            return o
+        }
+    }
+
+    private fun browse(browseId: String, params: String? = null): JsonObject =
+        post("browse", buildJsonObject { put("browseId", browseId); params?.let { put("params", it) } })
+
+    /** The next page of a list. */
+    private fun more(token: String): JsonObject =
+        if (site == YtSite.MUSIC) post("browse", JsonObject(emptyMap()), "&ctoken=$token&continuation=$token&type=next")
+        else post("browse", buildJsonObject { put("continuation", token) })
+
+    /** Every page of a list (up to [max] items). */
+    private fun <T> pages(first: JsonObject, max: Int, read: (JsonElement) -> List<T>, key: (T) -> String): List<T> {
+        val out = LinkedHashMap<String, T>()
+        var page: JsonObject? = first
+        var guard = 0
+        while (page != null && out.size < max && guard++ < 40) {
+            read(page).forEach { if (out.size < max) out.putIfAbsent(key(it), it) }
+            val token = (if (site == YtSite.MUSIC) YtParse.continuation(page) else YtParse.nextPage(page)) ?: break
+            page = runCatching { more(token) }.getOrNull()
+        }
+        return out.values.toList()
+    }
+
+    // ---- Who you are -------------------------------------------------------------------------
+
+    fun account(): WebAccount {
+        val r = post("account/account_menu")
+        return YtParse.account(r) ?: throw YtWebException(401, "Sign in to YouTube again.")
+    }
+
+    // ---- Lists ---------------------------------------------------------------------------------
+
+    /** Your watch history (YouTube) or listening history (YouTube Music), newest first. */
+    fun history(max: Int = 200): List<WebVideo> =
+        if (site == YtSite.MUSIC) pages(browse("FEmusic_history"), max, YtParse::songs) { it.id }
+        else pages(browse("FEhistory"), max, YtParse::videos) { it.id }
+
+    /** A playlist's videos or songs ("LL" Liked videos, "WL" Watch later, "LM" Liked music...). */
+    fun playlistItems(playlistId: String, max: Int = 500): List<WebVideo> {
+        val first = browse("VL" + playlistId.removePrefix("VL"))
+        return if (site == YtSite.MUSIC) pages(first, max, YtParse::songs) { it.id } else pages(first, max, YtParse::videos) { it.id }
+    }
+
+    /** Videos you liked (YouTube) or Liked music (YouTube Music). */
+    fun liked(max: Int = 500): List<WebVideo> = playlistItems(if (site == YtSite.MUSIC) "LM" else "LL", max)
+
+    fun watchLater(max: Int = 500): List<WebVideo> = playlistItems("WL", max)
+
+    /** Your playlists (made or saved), without Liked and Watch later. */
+    fun playlists(): List<WebPlaylist> {
+        if (site == YtSite.MUSIC) {
+            val skip = setOf("LM", "SE", "WL", "LL")
+            // The library page (as a grid or a list, whichever the account shows).
+            val found = runCatching { pages(browse("FEmusic_liked_playlists"), 300, YtParse::musicPlaylists) { it.id } }
+            val lists = found.getOrDefault(emptyList()).filter { it.id !in skip }
+            if (lists.isNotEmpty()) return lists
+            // Nothing read from it: the playlists you can save to (yours, always there).
+            val own = runCatching { addToOptions(PROBE_VIDEO).filter { it.id !in skip }.map { it.copy(contains = null) } }.getOrDefault(emptyList())
+            if (own.isNotEmpty() || found.isSuccess) return own
+            throw found.exceptionOrNull()!!
+        }
+        val found = runCatching { pages(browse("FEplaylist_aggregation"), 300, YtParse::playlists) { it.id } }.getOrDefault(emptyList())
+        if (found.isNotEmpty()) return found.filter { it.id !in setOf("LL", "WL") }
+        return addToOptions(PROBE_VIDEO).filter { it.id !in setOf("LL", "WL") }.map { it.copy(contains = null) }
+    }
+
+    /** Your playlists with whether each already has [videoId] (for "Save to playlist"). */
+    fun addToOptions(videoId: String): List<WebPlaylist> =
+        YtParse.addToOptions(post("playlist/get_add_to_playlist", buildJsonObject { putJsonArray("videoIds") { add(videoId) } }))
+
+    /** The channels you're subscribed to. */
+    fun subscriptions(max: Int = 1000): List<WebChannel> = pages(browse("FEchannels"), max, YtParse::channels) { it.id }
+
+    /** Your YouTube Music home: songs picked for you (for recommendations). */
+    fun musicHome(max: Int = 120): List<WebVideo> = YtParse.songs(browse("FEmusic_home")).take(max)
+
+    /** YouTube's home for you: its suggestions, the Shorts and topics it shows there. */
+    fun home(): WebPage = page(browse("FEwhat_to_watch"))
+
+    /** The newest videos of the channels you're subscribed to, as YouTube lists them. */
+    fun subscriptionVideos(): WebPage = page(browse("FEsubscriptions"))
+
+    /** Your watch history a page at a time, as far back as YouTube keeps it. */
+    fun historyPage(): WebPage = page(browse("FEhistory"))
+
+    /** A playlist a page at a time ("LL" Liked videos, "WL" Watch later). */
+    fun playlistPage(playlistId: String): WebPage = page(browse("VL" + playlistId.removePrefix("VL")))
+
+    /** The page after another one, or a topic's videos ([WebChip.token]). */
+    fun nextPage(token: String): WebPage = page(more(token))
+
+    private fun page(r: JsonObject) = WebPage(YtParse.videos(r).filter { !it.upcoming }, YtParse.nextPage(r), YtParse.shorts(r), YtParse.chips(r))
+
+    /** What YouTube suggests after [videoId] for you, how you rated it, and what it would play next. */
+    fun next(videoId: String): WebNext {
+        val r = post("next", buildJsonObject { put("videoId", videoId) })
+        val side = YtParse.firstObject(r, "secondaryResults")
+        val autoplay = YtParse.firstObject(r, "autoplayVideo")?.let { YtParse.firstObject(it, "watchEndpoint")?.str("videoId") }
+        return WebNext(side?.let { page(it) } ?: WebPage(emptyList()), YtParse.likeStatus(r), autoplay)
+    }
+
+    /** More suggestions beside a video. */
+    fun nextRelated(token: String): WebPage = page(post("next", buildJsonObject { put("continuation", token) }))
+
+    /** The start of YouTube's Shorts for you. */
+    fun shortsStart(): WebPage {
+        val r = post("reel/reel_item_watch", buildJsonObject {
+            put("inputType", "REEL_WATCH_INPUT_TYPE_SEEDLESS")
+            put("params", "CA8%3D")
+            put("disablePlayerResponse", true)
+        })
+        val token = r.str("sequenceContinuation") ?: YtParse.firstString(r, "sequenceParams") ?: throw YtWebException(502, "YouTube didn't send Shorts.")
+        return shortsNext(token)
+    }
+
+    fun shortsNext(token: String): WebPage {
+        val r = post("reel/reel_watch_sequence", buildJsonObject { put("sequenceParams", token) })
+        val next = r.obj("continuationEndpoint")?.obj("continuationCommand")?.str("token") ?: r.str("continuation")
+        return WebPage(emptyList(), next, YtParse.shorts(r))
+    }
+
+    /** YouTube's suggestions while you type, with your own past searches first (all of them for ""). */
+    fun searchSuggestions(query: String): List<String> {
+        val c = cookies() ?: return emptyList()
+        val root = if (base == site.origin) "https://suggestqueries-clients6.youtube.com" else base
+        val q = java.net.URLEncoder.encode(query, "UTF-8")
+        val req = Request.Builder().url("$root/complete/search?client=youtube&gs_ri=youtube&ds=yt&hl=$hl&gl=$gl&q=$q")
+            .header("Cookie", c).header("User-Agent", USER_AGENT).header("Referer", site.origin + "/").build()
+        return http.newCall(req).execute().use { res -> if (res.isSuccessful) YtParse.suggestions(res.body?.string().orEmpty()) else emptyList() }
+    }
+
+    // ---- Changes -----------------------------------------------------------------------------
+
+    fun like(videoId: String) { post("like/like", target(videoId)) }
+    fun dislike(videoId: String) { post("like/dislike", target(videoId)) }
+    fun removeRating(videoId: String) { post("like/removelike", target(videoId)) }
+
+    /** How you rated a video: "LIKE", "DISLIKE" or "INDIFFERENT" (null when unknown). */
+    fun rating(videoId: String): String? = YtParse.likeStatus(post("next", buildJsonObject { put("videoId", videoId) }))
+
+    fun subscribe(channelId: String) { post("subscription/subscribe", buildJsonObject { putJsonArray("channelIds") { add(channelId) } }) }
+    fun unsubscribe(channelId: String) { post("subscription/unsubscribe", buildJsonObject { putJsonArray("channelIds") { add(channelId) } }) }
+
+    fun addToPlaylist(playlistId: String, videoId: String) {
+        post("browse/edit_playlist", buildJsonObject {
+            put("playlistId", playlistId.removePrefix("VL"))
+            putJsonArray("actions") { add(buildJsonObject { put("action", "ACTION_ADD_VIDEO"); put("addedVideoId", videoId) }) }
+        })
+    }
+
+    fun removeFromPlaylist(playlistId: String, videoId: String, setVideoId: String? = null) {
+        post("browse/edit_playlist", buildJsonObject {
+            put("playlistId", playlistId.removePrefix("VL"))
+            putJsonArray("actions") {
+                add(
+                    buildJsonObject {
+                        if (setVideoId != null) { put("action", "ACTION_REMOVE_VIDEO"); put("setVideoId", setVideoId); put("removedVideoId", videoId) }
+                        else { put("action", "ACTION_REMOVE_VIDEO_BY_VIDEO_ID"); put("removedVideoId", videoId) }
+                    },
+                )
+            }
+        })
+    }
+
+    /** Makes a playlist ("PRIVATE", "UNLISTED" or "PUBLIC"); returns its id. */
+    fun createPlaylist(title: String, privacy: String = "PRIVATE", videoIds: List<String> = emptyList()): String {
+        val r = post("playlist/create", buildJsonObject {
+            put("title", title.take(150))
+            put("privacyStatus", privacy.uppercase())
+            if (videoIds.isNotEmpty()) putJsonArray("videoIds") { videoIds.forEach { add(it) } }
+        })
+        return r.str("playlistId") ?: YtParse.firstString(r, "playlistId") ?: throw YtWebException(500, "YouTube didn't make the playlist.")
+    }
+
+    /**
+     * Posts a comment on a video as you; returns its id. YouTube's page holds the key for this,
+     * so it's read from the video's comments first.
+     */
+    fun comment(videoId: String, text: String): String {
+        val params = createCommentParams(videoId) ?: throw YtWebException(400, "Comments are turned off on this video, or YouTube didn't allow commenting here.")
+        val r = post("comment/create_comment", buildJsonObject { put("commentText", text); put("createCommentParams", params) })
+        return YtParse.firstString(r, "commentId") ?: ""
+    }
+
+    /** Replies to a comment on a video (it must be among the first pages of comments). */
+    fun reply(videoId: String, parentCommentId: String, text: String): String {
+        val params = replyParams(videoId)[parentCommentId] ?: throw YtWebException(400, "Couldn't reply to that comment here. Try again from YouTube.")
+        val r = post("comment/create_comment_reply", buildJsonObject { put("commentText", text); put("createReplyParams", params) })
+        return YtParse.firstString(r, "commentId") ?: ""
+    }
+
+    private fun commentsPage(videoId: String): JsonObject? {
+        val next = post("next", buildJsonObject { put("videoId", videoId) })
+        val token = YtParse.commentsToken(next) ?: return null
+        return post("next", buildJsonObject { put("continuation", token) })
+    }
+
+    private fun createCommentParams(videoId: String): String? =
+        commentsPage(videoId)?.let { YtParse.firstString(YtParse.firstObject(it, "createCommentEndpoint") ?: return null, "createCommentParams") }
+
+    private fun replyParams(videoId: String): Map<String, String> {
+        val page = commentsPage(videoId) ?: return emptyMap()
+        val out = HashMap<String, String>()
+        YtParse.collectReplyParams(page, out)
+        return out
+    }
+
+    /**
+     * Adds a video to your history the way the website's own player does: YouTube hands the
+     * player "this was watched" links, which are then called. False when YouTube didn't hand them
+     * out (it sometimes keeps them for its own pages); the app then has YouTube's page do it.
+     */
+    fun markWatched(videoId: String, seconds: Long = 0): Boolean {
+        val ask = buildJsonObject {
+            put("videoId", videoId)
+            putJsonObject("playbackContext") { putJsonObject("contentPlaybackContext") { put("html5Preference", "HTML5_PREF_WANTS") } }
+            put("racyCheckOk", true)
+            put("contentCheckOk", true)
+        }
+        // The website's own player first; YouTube's TV and mobile apps hand the links out more often.
+        val tracking = listOf(null, TV, MOBILE).firstNotNullOfOrNull { client ->
+            runCatching { post("player", ask, "", client).obj("playbackTracking") }.getOrElse { e ->
+                if (client == null && e is YtWebException && e.signedOut) throw e else null
+            }
+        } ?: return false
+        val playback = tracking.obj("videostatsPlaybackUrl")?.str("baseUrl") ?: return false
+        val c = cookies() ?: return false
+        val cpn = (1..16).map { CPN[random.nextInt(CPN.length)] }.joinToString("")
+        fun ping(url: String, extra: String) {
+            val full = url + (if ('?' in url) "&" else "?") + "ver=2&cpn=$cpn&cmt=0&el=detailpage$extra"
+            http.newCall(Request.Builder().url(full).header("Cookie", c).header("User-Agent", USER_AGENT).header("Referer", site.origin + "/").build()).execute().close()
+        }
+        ping(playback, "")
+        tracking.obj("videostatsWatchtimeUrl")?.str("baseUrl")?.let { ping(it, "&st=0&et=$seconds") }
+        return true
+    }
+
+    /**
+     * Clears your whole watch history on YouTube, with the key YouTube's own history page has for
+     * its "Clear all watch history" button, then looks again to be sure. It can't be undone.
+     */
+    fun clearHistory(waitMs: Long = 1_500) {
+        val page = browse("FEhistory")
+        val before = YtParse.videos(page).map { it.id }.toSet() + YtParse.shorts(page).map { it.id }
+        if (before.isEmpty()) return
+        val token = YtParse.clearHistoryToken(page) ?: throw YtWebException(501, "YouTube didn't offer to clear your history here.")
+        feedback(token)
+        repeat(3) { i ->
+            if (i > 0) Thread.sleep(waitMs)
+            val now = browse("FEhistory")
+            if ((YtParse.videos(now) + YtParse.shorts(now)).none { it.id in before }) return
+        }
+        throw YtWebException(502, "YouTube still shows your history. Check it on YouTube.")
+    }
+
+    /** Takes one video out of your YouTube history. False when it isn't found there. */
+    fun removeFromHistory(videoId: String, maxPages: Int = 10): Boolean {
+        var page: JsonObject? = browse("FEhistory")
+        var n = 0
+        while (page != null && n++ < maxPages) {
+            val item = YtParse.item(page, videoId)
+            if (item != null) {
+                feedback(YtParse.removeHistoryToken(item) ?: return false)
+                return true
+            }
+            page = YtParse.nextPage(page)?.let { more(it) }
+        }
+        return false
+    }
+
+    private fun feedback(token: String) {
+        val r = post("feedback", buildJsonObject {
+            putJsonArray("feedbackTokens") { add(token) }
+            put("isFeedbackTokenUnencrypted", false)
+            put("shouldMerge", false)
+        })
+        if (YtParse.firstString(r, "isProcessed") != "true") throw YtWebException(502, "YouTube didn't take that change.")
+    }
+
+    private fun target(videoId: String) = buildJsonObject { putJsonObject("target") { put("videoId", videoId) } }
+
+    private fun explain(code: Int) = when (code) {
+        401 -> "Your YouTube sign-in ended. Sign in again."
+        403 -> "YouTube didn't allow that. Sign in again if it keeps happening."
+        404 -> "That isn't on YouTube any more."
+        429 -> "YouTube asked to slow down. Try again in a minute."
+        else -> "Couldn't reach YouTube ($code). Check your connection."
+    }
+
+    companion object {
+        private val JSON = "application/json".toMediaType()
+        private val json = Json { ignoreUnknownKeys = true }
+        /** A desktop browser, like the website itself. */
+        const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        private val TV = Client("TVHTML5", "7.20250923.13.00", 7, "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)")
+        private val MOBILE = Client("MWEB", "2.20251106.01.00", 2, "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+        /** Any public video, to ask for your playlist list when the library page doesn't give it. */
+        private const val PROBE_VIDEO = "dQw4w9WgXcQ"
+        private const val CPN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        private val random = java.security.SecureRandom()
+    }
+}
+
+/**
+ * Reading YouTube's web answers. The layouts move around, so items are found by name wherever
+ * they sit (videoRenderer, the newer lockupViewModel, playlistVideoRenderer, YouTube Music's
+ * list items...), in page order, rather than by a fixed path.
+ */
+object YtParse {
+    fun account(r: JsonObject): WebAccount? {
+        val h = firstObject(r, "activeAccountHeaderRenderer") ?: return null
+        val name = text(h["accountName"]).ifBlank { return null }
+        val channelId = all(r, "browseEndpoint").mapNotNull { (it as? JsonObject)?.str("browseId") }.firstOrNull { it.startsWith("UC") }.orEmpty()
+        return WebAccount(name, text(h["channelHandle"]), thumb(h["accountPhoto"]), channelId, text(h["email"]))
+    }
+
+    /** Videos in page order: classic renderers and the newer lockups. */
+    fun videos(root: JsonElement): List<WebVideo> {
+        val out = ArrayList<WebVideo>()
+        walk(root) { key, value ->
+            val o = value as? JsonObject ?: return@walk true
+            when (key) {
+                "videoRenderer", "gridVideoRenderer", "compactVideoRenderer", "playlistVideoRenderer", "playlistPanelVideoRenderer" -> {
+                    classicVideo(o)?.let(out::add); false
+                }
+                "lockupViewModel" -> {
+                    if (o.str("contentType") == "LOCKUP_CONTENT_TYPE_VIDEO") lockupVideo(o)?.let(out::add)
+                    false
+                }
+                in ADS -> false
+                else -> true
+            }
+        }
+        return out.distinctBy { it.id }
+    }
+
+    /** Shorts in page order (the shelf on Home, a channel's row, the Shorts player's list). */
+    fun shorts(root: JsonElement): List<WebVideo> {
+        val out = ArrayList<WebVideo>()
+        fun add(id: String?, title: String, views: String, thumb: String) {
+            if (id.isNullOrBlank()) return
+            out += WebVideo(id, title, thumb = thumb.ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" }, views = views, short = true)
+        }
+        walk(root) { key, value ->
+            val o = value as? JsonObject ?: return@walk true
+            when (key) {
+                "shortsLockupViewModel" -> {
+                    val id = firstObject(o, "reelWatchEndpoint")?.str("videoId") ?: o.str("entityId")?.substringAfterLast("item-", "")
+                    val words = o.obj("overlayMetadata")
+                    add(id, text(words?.get("primaryText")), text(words?.get("secondaryText")), thumb(o["thumbnailViewModel"] ?: o["thumbnail"]))
+                    false
+                }
+                "reelItemRenderer" -> { add(o.str("videoId"), text(o["headline"]), text(o["viewCountText"]), thumb(o["thumbnail"])); false }
+                "reelWatchEndpoint" -> { add(o.str("videoId"), "", "", thumb(o["thumbnail"])); false }
+                in ADS -> false
+                else -> true
+            }
+        }
+        return out.distinctBy { it.id }
+    }
+
+    /** The topics above Home, without "All". */
+    fun chips(root: JsonElement): List<WebChip> {
+        val out = ArrayList<WebChip>()
+        walk(root) { key, value ->
+            val o = value as? JsonObject ?: return@walk true
+            if (key != "chipCloudChipRenderer" && key != "chipViewModel") return@walk true
+            val title = text(o["text"])
+            val token = firstObject(o, "continuationCommand")?.str("token")
+            if (title.isNotBlank() && token != null && !title.equals("All", ignoreCase = true)) out += WebChip(title, token)
+            false
+        }
+        return out.distinctBy { it.title }
+    }
+
+    /**
+     * The token for the page after this one: the "loading more" item at the end of the list, not
+     * the ones behind the topics or inside a shelf.
+     */
+    fun nextPage(page: JsonElement): String? {
+        var token: String? = null
+        var chips = false
+        walk(page) { key, value ->
+            when (key) {
+                "chipCloudChipRenderer", "chipViewModel" -> { chips = true; false }
+                "continuationItemRenderer", "continuationItemViewModel" -> { firstString(value, "token")?.let { token = it }; false }
+                "videoRenderer", "lockupViewModel", "compactVideoRenderer", "shelfRenderer", "richShelfRenderer", "reelShelfRenderer" -> false
+                else -> true
+            }
+        }
+        return token ?: if (chips) null else continuation(page)
+    }
+
+    /** The card for [videoId] in a list. */
+    fun item(page: JsonElement, videoId: String): JsonObject? {
+        var found: JsonObject? = null
+        walk(page) { key, value ->
+            if (found != null) return@walk false
+            val o = value as? JsonObject ?: return@walk true
+            val id = when (key) {
+                "videoRenderer", "compactVideoRenderer", "gridVideoRenderer", "reelItemRenderer" -> o.str("videoId")
+                "lockupViewModel" -> o.str("contentId")
+                "shortsLockupViewModel" -> firstObject(o, "reelWatchEndpoint")?.str("videoId")
+                else -> return@walk true
+            }
+            if (id == videoId) found = o
+            false
+        }
+        return found
+    }
+
+    /** The key behind "Clear all watch history" on the history page (never the one that pauses it). */
+    fun clearHistoryToken(page: JsonElement): String? = labelled(page) { "clear" in it && "history" in it && "pause" !in it && "turn" !in it }
+
+    /** The key behind "Remove from watch history" on a card. */
+    fun removeHistoryToken(card: JsonObject): String? = labelled(card) { "remove from watch history" in it }
+
+    /** The feedback key of the first button or menu row whose words fit. */
+    private fun labelled(root: JsonElement, fits: (String) -> Boolean): String? {
+        var token: String? = null
+        walk(root) { key, value ->
+            if (token != null) return@walk false
+            val o = value as? JsonObject ?: return@walk true
+            if (key !in BUTTONS) return@walk true
+            val words = listOf(text(o["text"]), text(o["title"]), text(o["tooltip"]), text(o["accessibilityText"]), firstString(o["accessibility"] ?: JsonObject(emptyMap()), "label").orEmpty())
+            if (words.any { fits(it.lowercase()) }) token = firstString(o, "feedbackToken")
+            token == null
+        }
+        return token
+    }
+
+    /** The searches in a suggestion answer: a call wrapped around ["typed", [["one", ...], ...]]. */
+    fun suggestions(answer: String): List<String> = runCatching {
+        val body = answer.substring(answer.indexOf('('), answer.lastIndexOf(')')).removePrefix("(")
+        ((Json.parseToJsonElement(body) as JsonArray)[1] as JsonArray).mapNotNull { ((it as? JsonArray)?.firstOrNull() as? JsonPrimitive)?.contentOrNull }
+    }.getOrDefault(emptyList()).filter { it.isNotBlank() }
+
+    private val ADS = setOf("adSlotRenderer", "promotedVideoRenderer", "searchPyvRenderer", "promotedSparklesWebRenderer")
+    private val BUTTONS = setOf("buttonRenderer", "buttonViewModel", "menuServiceItemRenderer", "listItemViewModel", "compactLinkRenderer")
+
+    private fun classicVideo(o: JsonObject): WebVideo? {
+        val id = o.str("videoId") ?: return null
+        val by = o["ownerText"] ?: o["shortBylineText"] ?: o["longBylineText"]
+        val channelId = (by as? JsonObject)?.let { firstObject(it, "browseEndpoint")?.str("browseId") }.orEmpty()
+        val length = text(o["lengthText"]).ifBlank {
+            all(o, "thumbnailOverlayTimeStatusRenderer").firstNotNullOfOrNull { text((it as? JsonObject)?.get("text")).ifBlank { null } }.orEmpty()
+        }
+        return WebVideo(
+            id = id, title = text(o["title"]), channel = text(by), channelId = channelId,
+            seconds = o.str("lengthSeconds")?.toLongOrNull() ?: seconds(length), thumb = thumb(o["thumbnail"]).ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" },
+            setVideoId = o.str("setVideoId"), views = text(o["shortViewCountText"] ?: o["viewCountText"]), published = text(o["publishedTimeText"]),
+            avatar = thumb(o["channelThumbnailSupportedRenderers"] ?: o["channelThumbnail"]),
+            live = all(o, "style").any { (it as? JsonPrimitive)?.contentOrNull.let { s -> s == "LIVE" || s == "BADGE_STYLE_TYPE_LIVE_NOW" } },
+            upcoming = "upcomingEventData" in o,
+        )
+    }
+
+    private fun lockupVideo(o: JsonObject): WebVideo? {
+        val id = o.str("contentId") ?: return null
+        val meta = o.obj("metadata")?.obj("lockupMetadataViewModel")
+        val title = meta?.obj("title")?.str("content").orEmpty()
+        val rows = all(meta ?: JsonObject(emptyMap()), "metadataRows").firstOrNull() as? JsonArray
+        val parts = rows?.map { row -> (row as? JsonObject)?.get("metadataParts")?.let { it as? JsonArray }?.mapNotNull { p -> (p as? JsonObject)?.obj("text")?.str("content") }.orEmpty() }.orEmpty()
+        val channel = parts.firstOrNull()?.firstOrNull().orEmpty()
+        val second = parts.getOrNull(1).orEmpty()
+        val channelId = all(meta ?: JsonObject(emptyMap()), "browseEndpoint").mapNotNull { (it as? JsonObject)?.str("browseId") }.firstOrNull { it.startsWith("UC") }.orEmpty()
+        val badges = all(o.obj("contentImage") ?: JsonObject(emptyMap()), "thumbnailBadgeViewModel").mapNotNull { (it as? JsonObject)?.str("text") }
+        val length = badges.firstOrNull { it.matches(Regex("\\d+(:\\d{2})+")) }.orEmpty()
+        val image = all(o.obj("contentImage") ?: JsonObject(emptyMap()), "sources").firstOrNull()?.let { s -> (s as? JsonArray)?.lastOrNull()?.let { (it as? JsonObject)?.str("url") } }
+        return WebVideo(
+            id = id, title = title, channel = channel, channelId = channelId, seconds = seconds(length),
+            thumb = image ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+            views = second.firstOrNull { it.contains("view", ignoreCase = true) || it.contains("watching", ignoreCase = true) }.orEmpty(),
+            published = second.firstOrNull { it.contains("ago", ignoreCase = true) || it.contains("Streamed") }.orEmpty(),
+            avatar = thumb(meta?.get("image")),
+            live = badges.any { it.equals("LIVE", ignoreCase = true) },
+            upcoming = badges.any { it.equals("UPCOMING", ignoreCase = true) || it.equals("PREMIERE", ignoreCase = true) },
+        )
+    }
+
+    /** YouTube Music songs (list rows), in page order. */
+    fun songs(root: JsonElement): List<WebVideo> {
+        val out = ArrayList<WebVideo>()
+        walk(root) { key, value ->
+            val o = value as? JsonObject ?: return@walk true
+            when (key) {
+                "musicResponsiveListItemRenderer" -> { song(o)?.let(out::add); false }
+                "musicTwoRowItemRenderer" -> {
+                    // Song cards on Home (albums and playlists here have no watch link of their own).
+                    val watch = o.obj("navigationEndpoint")?.obj("watchEndpoint")
+                    val id = watch?.str("videoId")
+                    if (id != null) out += WebVideo(id, text(o["title"]), artists = listOfNotNull(text(o["subtitle"]).split(" • ").lastOrNull()?.takeIf { it.isNotBlank() }),
+                        thumb = thumb(o["thumbnailRenderer"]))
+                    false
+                }
+                else -> true
+            }
+        }
+        return out.distinctBy { it.id }
+    }
+
+    private fun song(o: JsonObject): WebVideo? {
+        val flex = (o["flexColumns"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.obj("musicResponsiveListItemFlexColumnRenderer")?.obj("text") }
+        val id = o.obj("playlistItemData")?.str("videoId")
+            ?: flex.firstOrNull()?.let { firstObject(it, "watchEndpoint")?.str("videoId") }
+            ?: firstObject(o.obj("overlay") ?: JsonObject(emptyMap()), "watchEndpoint")?.str("videoId")
+            ?: return null
+        val title = flex.getOrNull(0)?.let { text(it) }.orEmpty()
+        val runs = flex.drop(1).flatMap { (it["runs"] as? JsonArray).orEmpty().mapNotNull { r -> r as? JsonObject } }
+        fun pageType(r: JsonObject) = firstObject(r, "browseEndpointContextMusicConfig")?.str("pageType")
+        val artists = runs.filter { pageType(it) == "MUSIC_PAGE_TYPE_ARTIST" || pageType(it) == "MUSIC_PAGE_TYPE_USER_CHANNEL" }.mapNotNull { it.str("text") }
+            .ifEmpty { listOfNotNull(runs.firstOrNull()?.str("text")?.takeIf { it.isNotBlank() && it != " • " }) }
+        val album = runs.firstOrNull { pageType(it) == "MUSIC_PAGE_TYPE_ALBUM" }?.str("text").orEmpty()
+        val length = (o["fixedColumns"] as? JsonArray)?.firstNotNullOfOrNull { (it as? JsonObject)?.obj("musicResponsiveListItemFixedColumnRenderer")?.let { f -> text(f["text"]) } }
+            ?: runs.mapNotNull { it.str("text") }.firstOrNull { it.matches(Regex("\\d+(:\\d{2})+")) }.orEmpty()
+        return WebVideo(
+            id = id, title = title, channel = artists.joinToString(", "), seconds = seconds(length),
+            thumb = thumb(o["thumbnail"]), setVideoId = o.obj("playlistItemData")?.str("playlistSetVideoId"), artists = artists, album = album,
+        )
+    }
+
+    /** YouTube playlists (library page lockups and older grid items). */
+    fun playlists(root: JsonElement): List<WebPlaylist> {
+        val out = ArrayList<WebPlaylist>()
+        walk(root) { key, value ->
+            val o = value as? JsonObject ?: return@walk true
+            when (key) {
+                "lockupViewModel" -> {
+                    if (o.str("contentType") == "LOCKUP_CONTENT_TYPE_PLAYLIST") o.str("contentId")?.let { id ->
+                        val meta = o.obj("metadata")?.obj("lockupMetadataViewModel")
+                        val badge = all(o.obj("contentImage") ?: JsonObject(emptyMap()), "thumbnailBadgeViewModel").mapNotNull { (it as? JsonObject)?.str("text") }.firstOrNull { it.any(Char::isDigit) }
+                        val image = all(o.obj("contentImage") ?: JsonObject(emptyMap()), "sources").firstOrNull()?.let { s -> (s as? JsonArray)?.lastOrNull()?.let { (it as? JsonObject)?.str("url") } }
+                        out += WebPlaylist(id, meta?.obj("title")?.str("content").orEmpty(), image.orEmpty(), badge?.filter(Char::isDigit)?.toIntOrNull() ?: -1)
+                    }
+                    false
+                }
+                "gridPlaylistRenderer", "playlistRenderer" -> {
+                    o.str("playlistId")?.let { id -> out += WebPlaylist(id, text(o["title"]), thumb(o["thumbnail"]), text(o["videoCountText"] ?: o["videoCountShortText"]).filter(Char::isDigit).toIntOrNull() ?: -1) }
+                    false
+                }
+                else -> true
+            }
+        }
+        return out.distinctBy { it.id }
+    }
+
+    /** YouTube Music library playlists (cards). */
+    fun musicPlaylists(root: JsonElement): List<WebPlaylist> {
+        val out = ArrayList<WebPlaylist>()
+        walk(root) { key, value ->
+            val o = value as? JsonObject ?: return@walk true
+            if (key != "musicTwoRowItemRenderer" && key != "musicResponsiveListItemRenderer") return@walk true
+            val browseId = o.obj("navigationEndpoint")?.obj("browseEndpoint")?.str("browseId")
+                ?: (o["title"] ?: o["flexColumns"])?.let { firstObject(it, "browseEndpoint")?.str("browseId") }
+            if (browseId != null && browseId.startsWith("VL")) {
+                // A card (title and subtitle) or a row in the list view (columns of text).
+                val cols = (o["flexColumns"] as? JsonArray)?.map { text((it as? JsonObject)?.obj("musicResponsiveListItemFlexColumnRenderer")?.get("text")) }.orEmpty()
+                val title = if (key == "musicTwoRowItemRenderer") text(o["title"]) else cols.firstOrNull().orEmpty()
+                val sub = if (key == "musicTwoRowItemRenderer") text(o["subtitle"]) else cols.drop(1).joinToString(" • ")
+                val art = thumb(o["thumbnailRenderer"] ?: o["thumbnail"])
+                val count = Regex("([\\d,]+) (songs|tracks|videos|episodes)").find(sub)?.groupValues?.get(1)?.filter(Char::isDigit)?.toIntOrNull() ?: -1
+                if (title.isNotBlank()) out += WebPlaylist(browseId.removePrefix("VL"), title, art, count, sub)
+            }
+            false
+        }
+        return out.distinctBy { it.id }
+    }
+
+    fun addToOptions(r: JsonObject): List<WebPlaylist> = all(r, "playlistAddToOptionRenderer").mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        val id = o.str("playlistId") ?: return@mapNotNull null
+        WebPlaylist(id, text(o["title"]), contains = o.str("containsSelectedVideos") == "ALL")
+    }
+
+    fun channels(root: JsonElement): List<WebChannel> {
+        val out = ArrayList<WebChannel>()
+        walk(root) { key, value ->
+            val o = value as? JsonObject ?: return@walk true
+            if (key != "channelRenderer" && key != "gridChannelRenderer") return@walk true
+            o.str("channelId")?.let { id ->
+                // The subscriber count sits in videoCountText on this page (YouTube's quirk).
+                val subs = listOf(text(o["subscriberCountText"]), text(o["videoCountText"])).firstOrNull { it.contains("subscriber", ignoreCase = true) }.orEmpty()
+                out += WebChannel(id, text(o["title"]), thumb(o["thumbnail"]), subs)
+            }
+            false
+        }
+        return out.distinctBy { it.id }
+    }
+
+    fun likeStatus(r: JsonObject): String? = firstString(r, "likeStatus")
+
+    /** The token that opens a video's comments. */
+    fun commentsToken(next: JsonObject): String? {
+        // The comments section (sectionIdentifier "comment-item-section"), else any comments entry point.
+        all(next, "itemSectionRenderer").forEach { s ->
+            val o = s as? JsonObject ?: return@forEach
+            if (o.str("sectionIdentifier") == "comment-item-section") firstObject(o, "continuationCommand")?.let { c -> firstString(c, "token")?.let { return it } }
+        }
+        return null
+    }
+
+    /** comment id → the key for replying to it, from a comments page. */
+    fun collectReplyParams(root: JsonElement, out: MutableMap<String, String>) {
+        walk(root) { _, value ->
+            val o = value as? JsonObject ?: return@walk true
+            val id = o.str("commentId")
+            if (id != null) {
+                firstObject(o, "createCommentReplyEndpoint")?.str("createReplyParams")?.let { out.putIfAbsent(id, it) }
+            }
+            true
+        }
+    }
+
+    /** The next page's token in a list, if there is one. */
+    fun continuation(page: JsonElement): String? {
+        all(page, "continuationCommand").forEach { c -> firstString(c, "token")?.let { return it } }
+        all(page, "nextContinuationData").forEach { c -> (c as? JsonObject)?.str("continuation")?.let { return it } }
+        return null
+    }
+
+    // ---- Helpers ---------------------------------------------------------------------------------
+
+    /** Text from {"simpleText": ...}, {"runs": [...]}, {"content": ...} or a plain string. */
+    fun text(e: JsonElement?): String = when (e) {
+        null -> ""
+        is JsonPrimitive -> e.contentOrNull.orEmpty()
+        is JsonObject -> e.str("simpleText") ?: e.str("content")
+            ?: (e["runs"] as? JsonArray)?.joinToString("") { (it as? JsonObject)?.str("text").orEmpty() }
+            ?: (e["text"]?.let { text(it) }).orEmpty()
+        else -> ""
+    }
+
+    /** The biggest thumbnail anywhere under [e]. */
+    fun thumb(e: JsonElement?): String {
+        if (e == null) return ""
+        val list = (all(e, "thumbnails").firstOrNull() as? JsonArray) ?: (all(e, "sources").firstOrNull() as? JsonArray) ?: return ""
+        val url = (list.lastOrNull() as? JsonObject)?.str("url").orEmpty()
+        return if (url.startsWith("//")) "https:$url" else url
+    }
+
+    /** "4:05" or "1:02:03" in seconds. */
+    fun seconds(text: String): Long {
+        val parts = text.trim().split(':').map { it.trim().toLongOrNull() ?: return 0 }
+        return parts.fold(0L) { acc, p -> acc * 60 + p }
+    }
+
+    /** Visits every (key, value) in document order; [visit] returns false to skip what's inside. */
+    fun walk(root: JsonElement, visit: (String, JsonElement) -> Boolean) {
+        fun go(e: JsonElement) {
+            when (e) {
+                is JsonObject -> e.forEach { (k, v) -> if (visit(k, v)) go(v) }
+                is JsonArray -> e.forEach { go(it) }
+                else -> Unit
+            }
+        }
+        go(root)
+    }
+
+    /** Every value stored under [key], anywhere under [root]. */
+    fun all(root: JsonElement, key: String): List<JsonElement> {
+        val out = ArrayList<JsonElement>()
+        walk(root) { k, v -> if (k == key) out += v; true }
+        return out
+    }
+
+    fun firstObject(root: JsonElement, key: String): JsonObject? = all(root, key).firstNotNullOfOrNull { it as? JsonObject }
+    fun firstString(root: JsonElement, key: String): String? = all(root, key).firstNotNullOfOrNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
+}
+
+internal fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
+internal fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

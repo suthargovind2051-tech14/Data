@@ -1,0 +1,133 @@
+package com.keval.vids
+
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.keval.vids.data.Feeds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** Waits for the app's background work, letting its main thread run meanwhile. */
+fun until(what: String, ms: Long = 20_000, check: () -> Boolean) {
+    val end = System.currentTimeMillis() + ms
+    while (true) {
+        shadowOf(Looper.getMainLooper()).idle()
+        if (check()) return
+        if (System.currentTimeMillis() > end) throw AssertionError("Timed out waiting for $what")
+        Thread.sleep(20)
+    }
+}
+
+/** Your account: history that stays cleared, and YouTube's own lists. YouTube is a stand-in. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], application = FakeApp::class)
+class AccountTest {
+    private val app get() = ApplicationProvider.getApplicationContext<FakeApp>()
+    private val shown get() = app.library.data.value.history.map { it.video.id }
+
+    private fun signIn() {
+        app.signIn()
+        until("first sync") { app.account.state.value.lastSync > 0 && !app.account.state.value.syncing }
+    }
+
+    private fun sync() {
+        val before = app.youTube.asked.count { it.contains("FEhistory") }
+        app.account.syncNow()
+        until("sync") { app.youTube.asked.count { it.contains("FEhistory") } > before && !app.account.state.value.syncing }
+    }
+
+    @Test fun clearingOnlyHereStaysClearedAndLeavesYouTubeAlone() {
+        signIn()
+        assertEquals("Test Person", app.account.state.value.name)
+        assertEquals(120, shown.size)
+        app.account.clearHistory(onYouTube = false)
+        until("cleared") { shown.isEmpty() }
+        repeat(3) { sync(); assertEquals("nothing comes back", emptyList<String>(), shown) }
+        assertEquals("YouTube keeps its history", 120, app.youTube.history.size)
+        assertFalse(app.youTube.asked.any { it.contains("feedback") })
+        // Something watched on YouTube afterwards does come in.
+        app.youTube.history.add(0, "brandnew___")
+        sync()
+        assertEquals(listOf("brandnew___"), shown)
+        // And the full history page stops there too.
+        val page = runBlocking { withContext(Dispatchers.IO) { app.account.savedFeed("history") } }
+        assertEquals(listOf("brandnew___"), page.items.map { it.id })
+        assertFalse(page.hasMore)
+    }
+
+    @Test fun clearingOnYouTubeToo() {
+        signIn()
+        app.account.clearHistory(onYouTube = true)
+        until("cleared") { shown.isEmpty() }
+        assertEquals(0, app.youTube.history.size)
+        sync()
+        assertEquals(emptyList<String>(), shown)
+    }
+
+    @Test fun clearingOnYouTubeThatFailsClearsNothing() {
+        signIn()
+        app.youTube.ended = true
+        app.account.clearHistory(onYouTube = true)
+        until("error") { app.account.state.value.ended }
+        assertEquals(120, shown.size)
+        assertEquals(120, app.youTube.history.size)
+    }
+
+    @Test fun removingOneVideo() {
+        signIn()
+        val (a, b) = app.library.data.value.history.map { it.video }.let { it[3] to it[5] }
+        app.account.removeFromHistory(a, onYouTube = false)
+        app.account.removeFromHistory(b, onYouTube = true)
+        until("removed on YouTube") { b.id !in app.youTube.history }
+        sync()
+        assertFalse(a.id in shown || b.id in shown)
+        assertTrue(a.id in app.youTube.history)
+    }
+
+    @Test fun signedInListsAreYouTubesOwnAndKeepLoading() = runBlocking {
+        signIn()
+        val home = withContext(Dispatchers.IO) { app.feeds.home(Feeds.ALL) }
+        assertEquals("Suggested 1", home.items[0].title)
+        assertEquals("Coke Studio", home.items[0].channel)
+        assertEquals(listOf("All", "Bollywood"), app.feeds.topics.value)
+        var f = home; var n = home.items.size
+        while (f.hasMore) { f = withContext(Dispatchers.IO) { f.more() }; n += f.items.size }
+        assertEquals("all five pages", 100, n)
+        assertEquals("Bollywood 1", withContext(Dispatchers.IO) { app.feeds.home("Bollywood") }.items[0].title)
+        assertEquals("New upload 1", withContext(Dispatchers.IO) { app.feeds.subscriptions() }.items[0].title)
+        assertTrue(withContext(Dispatchers.IO) { app.feeds.shorts() }.items.all { it.short })
+        f = withContext(Dispatchers.IO) { app.account.savedFeed("history") }; n = f.items.size
+        while (f.hasMore) { f = withContext(Dispatchers.IO) { f.more() }; n += f.items.size }
+        assertEquals(120, n)
+    }
+
+    @Test fun signedOutListsStillWork() = runBlocking {
+        assertEquals("Popular 1", withContext(Dispatchers.IO) { app.feeds.home(Feeds.ALL) }.items[0].title)
+        assertEquals("Popular 1", withContext(Dispatchers.IO) { app.feeds.home("Music") }.items[0].title)
+        assertEquals("recipes result 1", withContext(Dispatchers.IO) { app.feeds.home("Cooking") }.items[0].title)
+        assertEquals(Feeds.TOPICS, app.feeds.topics.value)
+        app.library.watched(video("a")); app.library.watched(video("b"))
+        app.account.clearHistory(onYouTube = false)
+        assertTrue(shown.isEmpty())
+        assertTrue("YouTube isn't asked anything as you", app.youTube.asked.none { it.contains("youtubei") })
+    }
+
+    @Test fun suggestionsBesideAVideoAreYours() {
+        signIn()
+        shadowOf(app).declareComponentUnbindable(android.content.ComponentName(app, com.keval.vids.player.PlaybackService::class.java))
+        app.player.open(video("start"))
+        until("your suggestions") { app.player.watch.value?.related?.firstOrNull()?.title == "Picked for you 1" }
+        assertEquals("YouTube's own next one", "mine13".padEnd(11, '_'), app.player.upNext.value.next()?.id)
+        app.player.loadMoreRelated()
+        until("more") { app.player.watch.value!!.related.size > 20 }
+        app.player.close()
+    }
+}

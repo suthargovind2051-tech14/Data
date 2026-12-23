@@ -1,0 +1,20 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+/secrets.properties
+
+# The app file published on the website (too big for the history; every release has its own zip).
+web/public/latest/*.apk
+# Netlify keeps its local deploy state here.
+web/public/.netlify/
+
+# The signing key never goes into git.
+/keystore/
+*.jks
+*.keystore
+*.p12

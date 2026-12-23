@@ -1,0 +1,239 @@
+package com.keval.vids.data
+
+import android.content.Context
+import com.keval.music.core.vids.Channel
+import com.keval.music.core.vids.PlaylistItem
+import com.keval.music.core.vids.HiddenHistory
+import com.keval.music.core.vids.Video
+import com.keval.music.core.vids.WatchHistory
+import com.keval.music.core.vids.Watched
+import com.keval.music.core.vids.YtAccountApi
+import com.keval.music.core.vids.YtSub
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+
+@Serializable
+data class LibraryData(
+    val history: List<Watched> = emptyList(),
+    val liked: List<Video> = emptyList(),
+    val later: List<Video> = emptyList(),
+    val subs: List<Channel> = emptyList(),
+    val searches: List<String> = emptyList(),
+    /** Your YouTube playlists, when signed in. */
+    val ytPlaylists: List<PlaylistItem> = emptyList(),
+    /** Channel id to YouTube subscription id, to unsubscribe on YouTube. */
+    val subIds: Map<String, String> = emptyMap(),
+    /** Watch history you cleared or removed here, which YouTube may still list. */
+    val hidden: HiddenHistory = HiddenHistory(),
+)
+
+/** Everything the app keeps about you, on this device only. */
+class Library(private val file: File) {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _data = MutableStateFlow(load())
+    val data: StateFlow<LibraryData> = _data.asStateFlow()
+    private var pending: Job? = null
+
+    private fun load(): LibraryData =
+        runCatching { json.decodeFromString(LibraryData.serializer(), file.readText()) }.getOrDefault(LibraryData())
+
+    private fun change(f: (LibraryData) -> LibraryData) {
+        _data.update(f)
+        pending?.cancel()
+        pending = scope.launch { delay(1_500); save() }
+    }
+
+    @Synchronized
+    private fun save() {
+        runCatching {
+            val tmp = File(file.path + ".tmp")
+            tmp.writeText(json.encodeToString(LibraryData.serializer(), _data.value))
+            tmp.renameTo(file)
+        }
+    }
+
+    private fun now() = System.currentTimeMillis()
+    private fun same(a: String, b: String) = a.trimEnd('/').equals(b.trimEnd('/'), ignoreCase = true)
+
+    // History and where you stopped.
+    fun watched(v: Video) {
+        change { d ->
+            val old = d.history.firstOrNull { it.video.id == v.id }
+            d.copy(history = (listOf(Watched(v, old?.positionMs ?: 0, now())) + d.history.filter { it.video.id != v.id }).take(MAX_HISTORY),
+                hidden = WatchHistory.watchedAgain(v.id, d.hidden))
+        }
+        onWatched?.invoke(v)
+    }
+
+    fun position(id: String): Long = data.value.history.firstOrNull { it.video.id == id }?.positionMs ?: 0
+
+    fun savePosition(id: String, ms: Long) {
+        if (data.value.history.none { it.video.id == id && it.positionMs != ms }) return
+        change { d -> d.copy(history = d.history.map { if (it.video.id == id) it.copy(positionMs = ms) else it }) }
+    }
+
+    /** Takes a video out of History here, and keeps a sync from putting it back. */
+    fun removeHistory(id: String) = change { d ->
+        d.copy(history = d.history.filter { it.video.id != id }, hidden = WatchHistory.remove(id, d.history.map { it.video.id }, d.hidden))
+    }
+
+    /** Clears History here, and keeps a sync from putting it back. */
+    fun clearHistory() = change { d ->
+        d.copy(history = emptyList(), hidden = WatchHistory.clear(d.history.map { it.video.id }, d.hidden))
+    }
+
+    /** What YouTube listed when you cleared History, so videos this app hadn't seen yet count too. */
+    fun clearedOnYouTubeList(ids: List<String>) = change { d ->
+        val since = d.history.map { it.video.id }.toSet()
+        d.copy(hidden = WatchHistory.clear(emptyList(), d.hidden, ids.filter { it !in since }))
+    }
+
+    /** Told when you like, subscribe, save for later or watch, so your YouTube account can follow. */
+    var onLike: ((Video, Boolean) -> Unit)? = null
+    var onSub: ((Channel, Boolean) -> Unit)? = null
+    var onLater: ((Video, Boolean) -> Unit)? = null
+    var onWatched: ((Video) -> Unit)? = null
+
+    // Liked and Watch later.
+    fun isLiked(id: String) = data.value.liked.any { it.id == id }
+    fun toggleLiked(v: Video): Boolean {
+        val on = !isLiked(v.id)
+        setLiked(v, on)
+        onLike?.invoke(v, on)
+        return on
+    }
+
+    /** Likes or unlikes here only (no YouTube call). */
+    fun setLiked(v: Video, on: Boolean) = change { d ->
+        d.copy(liked = if (on) listOf(v) + d.liked.filter { it.id != v.id } else d.liked.filter { it.id != v.id })
+    }
+
+    fun isLater(id: String) = data.value.later.any { it.id == id }
+    fun toggleLater(v: Video): Boolean {
+        val on = !isLater(v.id)
+        change { d -> d.copy(later = if (on) listOf(v) + d.later else d.later.filter { it.id != v.id }) }
+        onLater?.invoke(v, on)
+        return on
+    }
+
+    // Subscriptions.
+    fun isSubscribed(url: String) = url.isNotBlank() && data.value.subs.any { same(it.url, url) }
+    fun toggleSub(c: Channel): Boolean {
+        val on = !isSubscribed(c.url)
+        setSub(c, on)
+        onSub?.invoke(c, on)
+        return on
+    }
+
+    /** Subscribes or unsubscribes here only (no YouTube call). */
+    fun setSub(c: Channel, on: Boolean) = change { d ->
+        d.copy(subs = if (on) listOf(c) + d.subs.filter { !same(it.url, c.url) } else d.subs.filter { !same(it.url, c.url) })
+    }
+
+    fun rememberSubId(channelId: String, subId: String?) = change { d ->
+        d.copy(subIds = if (subId == null) d.subIds - channelId else d.subIds + (channelId to subId))
+    }
+
+    /**
+     * What your YouTube account has: subscriptions, Liked videos and playlists. The first time
+     * after signing in, what you had in Vids is kept too; after that YouTube is the source.
+     */
+    fun fromYouTube(
+        subs: List<YtSub>?, liked: List<Video>?, playlists: List<PlaylistItem>?, merge: Boolean,
+        later: List<Video>? = null,
+        /** Your YouTube watch history, newest first. */
+        history: List<Video>? = null,
+        /** When the last sync was: what you watched here since then stays on top until YouTube lists it. */
+        since: Long = 0,
+    ) = change { d ->
+        val ytSubs = subs?.map { s ->
+            val old = d.subs.firstOrNull { same(it.url, s.channel.url) }
+            s.channel.copy(avatar = s.channel.avatar.ifBlank { old?.avatar.orEmpty() })
+        }
+        val newSubs = when {
+            ytSubs == null -> d.subs
+            merge -> ytSubs + d.subs.filter { local -> ytSubs.none { same(it.url, local.url) } }
+            else -> ytSubs
+        }
+        val newLiked = when {
+            liked == null -> d.liked
+            merge -> liked + d.liked.filter { local -> liked.none { it.id == local.id } }
+            else -> liked
+        }
+        val newLater = when {
+            later == null -> d.later
+            merge -> later + d.later.filter { local -> later.none { it.id == local.id } }
+            else -> later
+        }
+        val newHistory = if (history == null) d.history else WatchHistory.merge(d.history, history, since, d.hidden, MAX_HISTORY)
+        d.copy(
+            subs = newSubs,
+            subIds = subs?.mapNotNull { s -> YtAccountApi.channelId(s.channel.url)?.let { it to s.id } }?.toMap() ?: d.subIds,
+            liked = newLiked,
+            later = newLater,
+            history = newHistory,
+            ytPlaylists = playlists ?: d.ytPlaylists,
+        )
+    }
+
+    fun clearYouTube() = change { it.copy(ytPlaylists = emptyList(), subIds = emptyMap()) }
+
+    // Searches.
+    fun addSearch(q: String) {
+        val t = q.trim()
+        if (t.isEmpty()) return
+        change { d -> d.copy(searches = (listOf(t) + d.searches.filter { !it.equals(t, ignoreCase = true) }).take(30)) }
+    }
+
+    fun removeSearch(q: String) = change { d -> d.copy(searches = d.searches.filter { it != q }) }
+    fun clearSearches() = change { it.copy(searches = emptyList()) }
+
+    companion object {
+        const val MAX_HISTORY = WatchHistory.MAX
+    }
+}
+
+/** Your settings. */
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("vids", Context.MODE_PRIVATE)
+
+    inner class IntPref(private val key: String, def: Int) {
+        val flow = MutableStateFlow(prefs.getInt(key, def))
+        var value: Int
+            get() = flow.value
+            set(v) { flow.value = v; prefs.edit().putInt(key, v).apply() }
+    }
+
+    inner class BoolPref(private val key: String, def: Boolean) {
+        val flow = MutableStateFlow(prefs.getBoolean(key, def))
+        var value: Boolean
+            get() = flow.value
+            set(v) { flow.value = v; prefs.edit().putBoolean(key, v).apply() }
+    }
+
+    /** Video quality on Wi-Fi and on mobile networks: 0 Auto, 1 Higher picture quality, 2 Data saver. */
+    val wifiMode = IntPref("wifiMode", 0)
+    val mobileMode = IntPref("mobileMode", 0)
+    val background = BoolPref("background", true)
+    val pip = BoolPref("pip", true)
+    val autoplay = BoolPref("autoplay", true)
+    val skipSec = IntPref("skipSec", 10)
+    /** Add what you watch here to your YouTube history (when signed in). */
+    val ytHistory = BoolPref("ytHistory", true)
+    /** The biggest size this device plays smoothly in Auto (found while playing); 0 when nothing stutters. */
+    val smoothStep = IntPref("smoothStep", 0)
+    /** 0 follows the phone, 1 white, 2 dark. */
+    val theme = IntPref("theme", 0)
+}

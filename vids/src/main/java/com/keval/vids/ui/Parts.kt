@@ -1,0 +1,505 @@
+package com.keval.vids.ui
+
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
+import android.content.Context
+import android.content.Intent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.WatchLater
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.keval.music.core.vids.Channel
+import com.keval.music.core.vids.Feed
+import com.keval.music.core.vids.PlaylistItem
+import com.keval.music.core.vids.Video
+import com.keval.music.core.vids.VidsText
+import com.keval.vids.VidsApp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+// ---- Icons ---------------------------------------------------------------------------------------
+
+private fun lineIcon(name: String, strokes: List<String>, fills: List<String> = emptyList(), width: Float = 1.8f): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+        strokes.forEach {
+            addPath(
+                pathData = addPathNodes(it), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = width,
+                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+        fills.forEach { addPath(pathData = addPathNodes(it), fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd) }
+    }.build()
+
+object VIcons {
+    private const val FRAME = "M9.7,3h4.6a3.2,3.2 0 0 1 3.2,3.2v11.6a3.2,3.2 0 0 1 -3.2,3.2h-4.6a3.2,3.2 0 0 1 -3.2,-3.2V6.2a3.2,3.2 0 0 1 3.2,-3.2z"
+    private const val PLAY = "M10.6,9.2l3.8,2.8l-3.8,2.8z"
+    /** Shorts: an upright frame with a play mark. */
+    val shorts = lineIcon("shorts", listOf(FRAME), listOf(PLAY))
+    /** Selected: a filled frame with the play mark cut out. */
+    val shortsOn = lineIcon("shortsOn", emptyList(), listOf(FRAME + PLAY))
+}
+
+/** The app's mark (drawable-nodpi/brand_mark.png). */
+@Composable
+fun VidsMark(size: Dp = 24.dp) {
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(com.keval.vids.R.drawable.brand_mark),
+        contentDescription = null,
+        modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.23f)),
+    )
+}
+
+@Composable
+fun VidsLogo() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        VidsMark(30.dp)
+        Text(APP_NAME, style = Type.logo, color = V.ink)
+    }
+}
+
+// ---- Wide screens ---------------------------------------------------------------------------------
+
+/**
+ * A screen on its side with room for more than one column: a rear seat or headrest screen, a
+ * tablet, a folding phone. The tabs move to the left edge and cards sit side by side.
+ */
+val wideScreen: Boolean
+    @Composable get() = LocalConfiguration.current.let { it.orientation == Configuration.ORIENTATION_LANDSCAPE && it.screenWidthDp >= 600 }
+
+/** How many video cards fit side by side. */
+val cardColumns: Int
+    @Composable get() = if (!wideScreen) 1 else ((LocalConfiguration.current.screenWidthDp - 80) / 290).coerceIn(2, 5)
+
+/** Videos as full-width cards, or as a grid on a wide screen. [after] adds something under row [Int]. */
+fun LazyListScope.videoGrid(videos: List<Video>, columns: Int, prefix: String = "", after: (@Composable (Int) -> Unit)? = null, card: @Composable (Video) -> Unit) {
+    if (columns <= 1) {
+        itemsIndexed(videos, key = { _, v -> prefix + v.id }) { i, v -> card(v); after?.invoke(i) }
+        return
+    }
+    itemsIndexed(videos.chunked(columns), key = { _, row -> prefix + row.first().id }) { i, row ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            row.forEach { v -> Box(Modifier.weight(1f).padding(horizontal = 6.dp)) { card(v) } }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+        after?.invoke(i)
+    }
+}
+
+// ---- Pictures ------------------------------------------------------------------------------------
+
+private val AVATAR_COLORS = listOf(0xFF2F8F6B, 0xFF3D5AA8, 0xFFB5651D, 0xFF8E44AD, 0xFF1E7F4F, 0xFFC0392B, 0xFF2C7FA8)
+
+@Composable
+fun Avatar(url: String, name: String, size: Dp, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = CircleShape) {
+    val bg = Color(AVATAR_COLORS[(name.hashCode() and 0x7fffffff) % AVATAR_COLORS.size])
+    Box(modifier.size(size).clip(shape).background(bg), contentAlignment = Alignment.Center) {
+        Text(name.trim().removePrefix("@").take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Medium, fontSize = (size.value * 0.42f).sp)
+        if (url.isNotBlank()) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    }
+}
+
+/** The small badge on a thumbnail: length or LIVE. */
+@Composable
+fun TimeBadge(text: String, modifier: Modifier = Modifier, live: Boolean = false) {
+    Text(
+        text, color = Color.White, style = Type.badge,
+        modifier = modifier.clip(RoundedCornerShape(4.dp)).background(if (live) V.red else Color(0xCC000000)).padding(horizontal = 4.dp, vertical = 1.dp),
+    )
+}
+
+/** A 16:9 thumbnail with its length (or LIVE) and how much you watched. */
+@Composable
+fun Thumb(video: Video, modifier: Modifier = Modifier, radius: Dp = 0.dp, progress: Float? = null) {
+    Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(radius)).background(V.chip)) {
+        AsyncImage(model = video.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        when {
+            video.live -> TimeBadge("LIVE", Modifier.align(Alignment.BottomEnd).padding(8.dp), live = true)
+            video.durationSec > 0 -> TimeBadge(VidsText.duration(video.durationSec), Modifier.align(Alignment.BottomEnd).padding(if (radius > 0.dp) 6.dp else 8.dp))
+        }
+        if (progress != null && progress > 0.01f) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x99717171)))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(V.red))
+        }
+    }
+}
+
+@Composable
+fun Verified(size: Dp = 13.dp) {
+    Icon(Icons.Rounded.CheckCircle, "Verified", tint = V.ink2, modifier = Modifier.padding(start = 4.dp).size(size))
+}
+
+/** The feed card: full-width thumbnail, then channel picture, title and details. */
+@Composable
+fun VideoCard(
+    video: Video,
+    onClick: () -> Unit,
+    onChannel: (() -> Unit)? = null,
+    onMore: (() -> Unit)? = null,
+    progress: Float? = null,
+) {
+    val wide = wideScreen
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(if (wide) 10.dp else 0.dp)).clickable(onClick = onClick)) {
+        Thumb(video, Modifier.fillMaxWidth(), radius = if (wide) 10.dp else 0.dp, progress = progress)
+        Row(Modifier.padding(start = if (wide) 4.dp else 12.dp, top = 12.dp, bottom = 22.dp)) {
+            Avatar(video.channelAvatar, video.channel, 36.dp, Modifier.clickable(enabled = onChannel != null) { onChannel?.invoke() })
+            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(video.title, style = Type.cardTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(VidsText.meta(video), style = Type.meta, color = V.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            MoreButton(onMore)
+        }
+    }
+}
+
+@Composable
+fun MoreButton(onMore: (() -> Unit)?, tint: Color = V.ink) {
+    if (onMore == null) { Spacer(Modifier.width(12.dp)); return }
+    Box(Modifier.size(width = 40.dp, height = 28.dp).clickable(onClick = onMore), contentAlignment = Alignment.TopCenter) {
+        Icon(Icons.Rounded.MoreVert, "More", tint = tint, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** The compact row: small thumbnail on the left, text on the right. */
+@Composable
+fun VideoRow(video: Video, onClick: () -> Unit, onMore: (() -> Unit)? = null, progress: Float? = null, showChannel: Boolean = true, thumb: Dp = 168.dp) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
+        Thumb(video, Modifier.width(thumb), radius = 8.dp, progress = progress)
+        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(video.title, style = Type.rowTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (showChannel && video.channel.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(video.channel, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (video.verified) Verified(11.dp)
+            }
+            Text(VidsText.meta(video, withChannel = false), style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        MoreButton(onMore)
+    }
+}
+
+/** Subscribe (filled) or Subscribed (grey, bell and arrow); tapping Subscribed offers Unsubscribe. */
+@Composable
+fun SubscribeButton(subscribed: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, name: String = "") {
+    var confirm by remember { mutableStateOf(false) }
+    Row(
+        modifier.height(36.dp).clip(RoundedCornerShape(50)).background(if (subscribed) V.chip else V.on)
+            .clickable { if (subscribed) confirm = true else onToggle() }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        if (subscribed) Icon(Icons.Outlined.NotificationsNone, null, tint = V.ink, modifier = Modifier.size(20.dp).padding(end = 2.dp))
+        Text(if (subscribed) "Subscribed" else "Subscribe", style = Type.button, color = if (subscribed) V.ink else V.onInk)
+        if (subscribed) Icon(Icons.Rounded.KeyboardArrowDown, null, tint = V.ink, modifier = Modifier.size(20.dp))
+    }
+    if (confirm) {
+        ModalBottomSheet(onDismissRequest = { confirm = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = V.sheet) {
+            Column(Modifier.padding(bottom = 18.dp)) {
+                if (name.isNotBlank()) Text(name, style = Type.rowTitle, color = V.ink2, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                SheetRow(Icons.Rounded.PersonRemove, "Unsubscribe") { onToggle(); confirm = false }
+            }
+        }
+    }
+}
+
+@Composable
+fun ChannelRow(channel: Channel, subscribed: Boolean, onClick: () -> Unit, onSub: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(168.dp), contentAlignment = Alignment.Center) { Avatar(channel.avatar, channel.name, 88.dp) }
+        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(channel.name, style = Type.rowTitle.copy(fontSize = 15.sp), color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (channel.verified) Verified()
+            }
+            val line = listOfNotNull(
+                VidsText.subscribers(channel.subscribers).ifBlank { null },
+                channel.videos.takeIf { it > 0 }?.let { "$it videos" },
+            ).joinToString(" · ")
+            if (line.isNotBlank()) Text(line, style = Type.meta, color = V.ink2)
+            SubscribeButton(subscribed, onSub, Modifier.padding(top = 6.dp), name = channel.name)
+        }
+    }
+}
+
+@Composable
+fun PlaylistRow(p: PlaylistItem, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)) {
+        Box(Modifier.width(168.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(V.chip)) {
+            AsyncImage(model = p.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xCC000000)).padding(horizontal = 4.dp, vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                Text(if (p.count >= 0) " ${p.count} videos" else " Playlist", color = Color.White, style = Type.badge)
+            }
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(p.name, style = Type.rowTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOf(p.by, "Playlist").filter { it.isNotBlank() }.joinToString(" · "), style = Type.meta, color = V.ink2, maxLines = 1)
+        }
+    }
+}
+
+/** The filter chips under the top bar. */
+@Composable
+fun ChipRow(items: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    LazyRow(modifier, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(items) { _, item ->
+            val on = item == selected
+            Box(
+                Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(if (on) V.on else V.chip).clickable { onSelect(item) }.padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(item, style = Type.chip, color = if (on) V.onInk else V.ink) }
+        }
+    }
+}
+
+/** An outlined pill: "View all". */
+@Composable
+fun OutlinePill(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier.height(32.dp).clip(RoundedCornerShape(50)).border(BorderStroke(1.dp, V.line), RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = Type.button, color = V.ink) }
+}
+
+// ---- Loading and errors -------------------------------------------------------------------------
+
+@Composable
+fun SkeletonCards(count: Int = 3, rows: Boolean = false) {
+    val t = rememberInfiniteTransition(label = "shimmer")
+    val a by t.animateFloat(0.5f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "a")
+    val block = V.chip.copy(alpha = a)
+    Column {
+        repeat(count) {
+            if (rows) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Box(Modifier.width(168.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(block))
+                    Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(block))
+                        Box(Modifier.fillMaxWidth(0.5f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(block))
+                    }
+                }
+            } else {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(block))
+                Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 22.dp)) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(block))
+                    Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(block))
+                        Box(Modifier.fillMaxWidth(0.55f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(block))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ErrorBox(message: String, onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(message, style = Type.body, color = V.ink2, textAlign = TextAlign.Center)
+        if (onRetry != null) Box(
+            Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(V.on).clickable(onClick = onRetry).padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("Retry", style = Type.button, color = V.onInk) }
+    }
+}
+
+@Composable
+fun EmptyBox(title: String, line: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = Type.header.copy(fontSize = 18.sp), color = V.ink, textAlign = TextAlign.Center)
+        Text(line, style = Type.body, color = V.ink2, textAlign = TextAlign.Center)
+    }
+}
+
+// ---- Lists that load page by page ---------------------------------------------------------------
+
+/** A list that loads its first page, then more as you scroll. */
+class Pager<T>(private val scope: CoroutineScope, private val key: (T) -> String, private val first: suspend () -> Feed<T>) {
+    var items by mutableStateOf<List<T>>(emptyList()); private set
+    var loading by mutableStateOf(false); private set
+    var refreshing by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null); private set
+    var loaded by mutableStateOf(false); private set
+    var loadingMore by mutableStateOf(false); private set
+    /** The full count when the source says (comments). */
+    var total by mutableIntStateOf(-1); private set
+    private var feed: Feed<T>? = null
+    /** There's another page (or the first one hasn't been asked for yet). */
+    val hasMore: Boolean get() = !loaded || feed?.hasMore == true
+    private var job: Job? = null
+    private var moreJob: Job? = null
+    private var token = 0
+
+    fun load(refresh: Boolean = false) {
+        job?.cancel()
+        moreJob?.cancel()
+        val me = ++token
+        if (refresh && items.isNotEmpty()) refreshing = true else loading = true
+        error = null
+        job = scope.launch {
+            try {
+                val f = withContext(Dispatchers.IO) { first() }
+                if (me != token) return@launch
+                feed = f
+                items = f.items.distinctBy(key)
+                total = f.total
+                loaded = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (me == token) error = e.message ?: "Something went wrong."
+            } finally {
+                if (me == token) { loading = false; refreshing = false }
+            }
+        }
+    }
+
+    fun ensure() {
+        if (!loaded && job?.isActive != true) load()
+    }
+
+    /** Puts an item at the top (a comment you just posted). */
+    fun prepend(item: T) {
+        items = listOf(item) + items.filter { key(it) != key(item) }
+        if (total >= 0) total += 1
+    }
+
+    fun more() {
+        val f = feed ?: return
+        if (!f.hasMore || moreJob?.isActive == true || job?.isActive == true) return
+        val me = token
+        loadingMore = true
+        moreJob = scope.launch {
+            try {
+                val n = withContext(Dispatchers.IO) { f.more() }
+                if (me != token) return@launch
+                feed = n
+                val seen = items.map(key).toHashSet()
+                items = items + n.items.filter { seen.add(key(it)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            } finally {
+                loadingMore = false
+            }
+        }
+    }
+}
+
+// ---- Menus ---------------------------------------------------------------------------------------
+
+/** "just now", "5 min ago", "2 h ago", "3 days ago". */
+fun ago(ms: Long): String {
+    if (ms <= 0) return "never"
+    val m = (System.currentTimeMillis() - ms) / 60_000
+    return when {
+        m < 1 -> "just now"
+        m < 60 -> "$m min ago"
+        m < 24 * 60 -> "${m / 60} h ago"
+        else -> "${m / (24 * 60)} days ago"
+    }
+}
+
+fun share(context: Context, title: String, url: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, url)
+    context.startActivity(Intent.createChooser(send, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+@Composable
+fun SheetRow(icon: ImageVector, text: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(52.dp).clickable(onClick = onClick).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = V.ink, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(22.dp))
+        Text(text, style = Type.body.copy(fontSize = 15.sp), color = V.ink)
+    }
+}
+
+/** The ⋮ menu of a video. */
+@Composable
+fun VideoMenu(video: Video, onDismiss: () -> Unit, onChannel: (() -> Unit)?, extra: (@Composable () -> Unit)? = null) {
+    val ctx = LocalContext.current
+    val lib = VidsApp.app.library
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = V.sheet) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 18.dp)) {
+            val later = lib.isLater(video.id)
+            SheetRow(Icons.Outlined.WatchLater, if (later) "Remove from Watch later" else "Save to Watch later") { lib.toggleLater(video); onDismiss() }
+            SheetRow(Icons.Outlined.Share, "Share") { share(ctx, video.title, video.url); onDismiss() }
+            if (onChannel != null && video.channelUrl.isNotBlank()) SheetRow(Icons.Outlined.AccountCircle, "Go to channel") { onDismiss(); onChannel() }
+            extra?.invoke()
+        }
+    }
+}
