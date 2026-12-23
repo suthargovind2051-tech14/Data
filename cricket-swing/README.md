@@ -13,7 +13,7 @@ Bat with your phone, play on your laptop, and see every movement of the bat. A w
 - `public/js/players.js`, `public/js/human.js`: the 3D bowler, keeper and fielders (models in `public/players/`)
 - `public/js/fieldmap.js`: drag-and-drop field setting
 - `public/js/link.js`: direct phone-to-laptop link (WebRTC)
-- `netlify/functions/signal.mts`: introduces the two devices. Connection details are deleted once read; motion data never goes through it.
+- `netlify/functions/signal.mts` (Netlify) and `api/signal.mjs` (Vercel, settings in `vercel.json`): introduces the two devices. Connection details are deleted once read; motion data never goes through it.
 
 ## Run and test
 `npm install`, then `npm run dev` for http://localhost:8123. Phones need https, so use the live site for real swings.

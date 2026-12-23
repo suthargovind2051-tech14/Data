@@ -131,3 +131,8 @@ test('match: overs, wickets, wides, chase and results', () => {
   const t = newMatch({ overs: 2, wickets: 1 }); for (let i = 0; i < 5; i++) addBall(t, { runs: 0 }); assert.equal(addBall(t, { runs: 0 }), 'over'); assert.equal(addBall(t, { runs: 0, out: true }), 'innings'); t.inn = 1; assert.equal(addBall(t, { runs: 0, out: true }), 'match'); assert.deepEqual(result(t), { win: null, by: 'Scores level' });
   const c = newMatch({ overs: 'x', wickets: 99 }); assert.deepEqual([c.overs, c.wickets], [2, 10]);
 });
+test('pairing works on the Vercel cache too, and each message is read only once', async () => {
+  const { handle } = await import('../lib/signal-core.mjs'), { cacheStore } = await import('../lib/cache-store.mjs'), m = new Map(), ttl = [];
+  const s = cacheStore({ get: async k => m.get(k) ?? null, set: async (k, v, o) => { m.set(k, v); ttl.push(o.ttl); }, delete: async k => void m.delete(k) }), u = 'http://x/api/signal?room=ABC234&kind=offer', b = { id: 'abcdefgh1234', sdp: 'v=0 test' };
+  assert.equal((await handle(new Request(u), s)).status, 204); assert.equal((await handle(new Request(u, { method: 'POST', body: JSON.stringify(b) }), s)).status, 200); assert.deepEqual(await (await handle(new Request(u), s)).json(), b); assert.equal((await handle(new Request(u), s)).status, 204); assert.ok(ttl[0] > 60 && ttl[0] <= 3600);
+});
