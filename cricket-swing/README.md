@@ -13,6 +13,7 @@ Bat with your phone, play on your laptop, and see every movement of the bat. A w
 - `public/js/play.js`: ball types and their path (drag, swing, spin, bounce), bat-on-ball contact, blocks, pads, ball flight
 - `public/js/field.js`: field settings and fielding: running, catches, jumps, dives, slides, drops, throws and runs
 - `public/js/players.js`, `public/js/human.js`: the 3D bowler, keeper and fielders (models in `public/players/`)
+- `public/js/scene.js`, `public/js/fx.js`: the stadium, crowd, big screens, cameras, dust, flames and fireworks
 - `public/js/fieldmap.js`: drag-and-drop field setting
 - `public/js/link.js`: direct phone-to-laptop link (WebRTC)
 - `netlify/functions/signal.mts` (Netlify) and `api/signal.mjs` (Vercel, settings in `vercel.json`): introduces the two devices. Connection details are deleted once read; motion data never goes through it.

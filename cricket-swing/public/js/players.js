@@ -7,9 +7,10 @@ export const BOWL_X = 0.42, BOWL_Z = -20.12;
 const NOISE = 'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}\n';
 const BUMP = 'vec3 bump(vec3 nn, float h, float k){ vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec3 n = nn, r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(det) * n - k * g); }\nfloat crease(vec2 p){ float a = vn(p), b = vn(p * vec2(1.9, 1.7) + 7.3); return pow(1. - abs(2. * a - 1.), 2.2) * .7 + pow(1. - abs(2. * b - 1.), 2.6) * .4; }\n';
 export function cloth(key, o, code, normal) {
-  const { plain, ...q } = o, m = plain ? new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide, ...q }) : new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, side: T.DoubleSide, envMapIntensity: 0.8, ...q });
+  const { plain, uni, even, ...q } = o, m = plain ? new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide, ...q }) : new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, side: T.DoubleSide, envMapIntensity: 0.8, ...q });
   m.onBeforeCompile = s => {
-    s.vertexShader = 'varying vec3 vRest; varying float vAo; attribute vec4 ao;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vAo = mix(1., ao.y, .92);');
+    if (uni) { Object.assign(s.uniforms, uni); s.fragmentShader = Object.keys(uni).map(k => `uniform float ${k};\n`).join('') + s.fragmentShader; }
+    s.vertexShader = 'varying vec3 vRest; varying float vAo; attribute vec4 ao;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vAo = ' + (even ? '1.' : 'mix(1., ao.y, .92)') + ';');
     s.fragmentShader = 'varying vec3 vRest; varying float vAo;\n' + NOISE + s.fragmentShader.replace('void main() {', (normal ? BUMP : '') + 'void main() {').replace('#include <map_fragment>', '#include <map_fragment>\nvec3 r = vRest; float ax = abs(r.x);\n' + code)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (normal || '')).replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= vAo; reflectedLight.indirectSpecular *= vAo; reflectedLight.directDiffuse *= mix(1., vAo, .35);\n');
   };
@@ -87,12 +88,19 @@ export function gait(ph, v) { // running at v m/s; ph advances by pi each step
   return mix(STAND, { pel: [0, .90 - .03 * Math.cos(2 * ph), 0], pr: [-.14 * sw, .12, -.03 * sw], ch: [.22 * sw, .24, 0], fl: leg(0, .09), fr: leg(.5, -.09), al: l, ar: r, el: [.25, -l[2], l[1]], er: [-.25, -r[2], r[1]] }, clamp(v / 2.2, 0, 1));
 }
 
+/* ---------- shadows ---------- */
+// At night there are four towers, so everyone has four faint shadows and a darker spot at their feet.
+export function shade(near = .42, far = .2) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), spot = (r, a) => { const k = g.createRadialGradient(0, 0, 0, 0, 0, r); k.addColorStop(0, `rgba(0,6,2,${a})`); k.addColorStop(.55, `rgba(0,6,2,${a * .5})`); k.addColorStop(1, 'rgba(0,6,2,0)'); g.fillStyle = k; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); };
+  g.translate(128, 128); for (const [x, z] of [[-70, -68], [70, -68], [-70, 68], [70, 68]]) { g.save(); g.rotate(Math.atan2(-z, -x)); g.translate(54, 0); g.scale(3.6, 1); spot(17, far); g.restore(); } spot(25, near);
+  return { blob: new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false }), disc: new T.PlaneGeometry(5.4, 5.4).rotateX(-PI / 2) };
+}
+
 /* ---------- the team ---------- */
 export class Team {
   constructor(scene, A) {
     this.A = A; this.m = new H.BowlMotion(); this.t = 0; this.frame = 0; const cache = {};
-    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), k = g.createRadialGradient(32, 32, 2, 32, 32, 32); k.addColorStop(0, 'rgba(0,0,0,.42)'); k.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = k; g.fillRect(0, 0, 64, 64);
-    const blob = new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false }), disc = new T.PlaneGeometry(1.15, 1.15).rotateX(-PI / 2);
+    const { blob, disc } = shade();
     this.men = Array.from({ length: 11 }, (_, i) => {
       const keeper = i === 9, parts = ['skin', keeper ? 'gloves' : 'hands', 'shirt', 'trousers', 'shoes', 'hair', 'cap', ...(keeper ? ['pads', 'straps'] : [])], tone = [0, 1, 2, 1, 0, 2, 1, 0, 1, 2, 1][i], mats = { ...A.mats, skin: A.mats.skin[tone], hands: A.mats.skin[tone] };
       const rig = new H.Rig(A, { parts, mats }), key = tone + (keeper ? 'k' : ''), geo = cache[key] ||= merge(A.lo, parts, [[.46, .235, .15], [.31, .11, .05], [.19, .05, .02]][tone]), far = new T.SkinnedMesh(geo, A.far), sh = new T.Mesh(disc, blob); far.bind(rig.skel, new T.Matrix4()); rig.root.add(far); scene.add(rig.root, sh);

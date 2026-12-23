@@ -13,10 +13,10 @@ import { Trace, timing, shotMap, radar } from './charts.js';
 import * as snd from './sound.js';
 const $ = id => document.getElementById(id), KMH = 3.6, now = () => performance.now();
 const keep = { get(k, d) { try { return localStorage.getItem('cs.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('cs.' + k, v); } catch { /* private mode */ } } };
-const opt = { ball: BALLS[keep.get('ball')] ? keep.get('ball') : 'mix', speed: SPEEDS[keep.get('speed')] ? keep.get('speed') : 'medium', path: keep.get('path') === 'off' ? 'off' : 'on', replay: keep.get('replay') === 'off' ? 'off' : 'on', auto: keep.get('auto') === 'off' ? 'off' : 'on', spots: cleanSpots(keep.get('field')), hand: keep.get('bat') === '-1' ? -1 : 1, help: HELP[keep.get('help')] ? keep.get('help') : 'normal', side: keep.get('side') === 'on' ? 'on' : 'off', view: ['side', 'eyes'].includes(keep.get('view')) ? keep.get('view') : 'behind', adj: Math.max(-150, Math.min(150, Number(keep.get('adj', 0)) || 0)) };
+const opt = { ball: BALLS[keep.get('ball')] ? keep.get('ball') : 'mix', speed: SPEEDS[keep.get('speed')] ? keep.get('speed') : 'medium', path: keep.get('path') === 'off' ? 'off' : 'on', replay: keep.get('replay') === 'off' ? 'off' : 'on', auto: keep.get('auto') === 'off' ? 'off' : 'on', spots: cleanSpots(keep.get('field')), hand: keep.get('bat') === '-1' ? -1 : 1, gfx: keep.get('gfx') === 'fast' ? 'fast' : 'high', help: HELP[keep.get('help')] ? keep.get('help') : 'normal', side: keep.get('side') === 'on' ? 'on' : 'off', view: ['side', 'eyes'].includes(keep.get('view')) ? keep.get('view') : 'behind', adj: Math.max(-150, Math.min(150, Number(keep.get('adj', 0)) || 0)) };
 
 let ground = null;
-try { ground = new Ground($('cv')); } catch (e) { console.error(e); $('call').style.top = '40%'; $('callBig').textContent = '3D is off'; $('callSub').textContent = 'Turn on hardware acceleration in the browser settings. The tracker still works.'; }
+try { ground = new Ground($('cv')); ground.quality(opt.gfx); } catch (e) { console.error(e); $('call').style.top = '40%'; $('callBig').textContent = '3D is off'; $('callSub').textContent = 'Turn on hardware acceleration in the browser settings. The tracker still works.'; }
 const feet = new Feet(), angle = new BatAngle(); let team = null, batter = null, mates = null, assist = [0, 0, 0], match = null, bowlerLink = null, roll = 0, inning = 0;
 let  teamState = ground ? 'loading' : 'none', men = [];
 if (ground) loadPlayers(ground.r).then(A => { team = new Team(ground.s, A); batter = ground.batter = new Batter(ground.s, A); mates = new Mates(ground.s, A); mates.hand = opt.hand; mates.update(.016, { mode: 'stand' }); batter.update(.016, { hand: opt.hand, feet, g: restHands(0), blade: [0, -1, 0], face: [0, 0, -1], cut: true }); layout(); team.update(.016, cx, ground.camPos); ground.warm(); teamState = 'ready'; }).catch(e => { console.warn(e); teamState = 'none'; });
@@ -127,7 +127,7 @@ function contact(hit, speed, rec) {
   snd.hit(hit.good, hit.power, hit.grade === 'Edged'); link.tell({ type: 'contact', grade: hit.grade, power: Math.round(Math.min(1, hit.power) * 100) });
   const when = hit.name === 'Block' ? '' : timingWord(hit.err), last = res.events.at(-1);
   st = { s: 'field', done: true, t: now(), rel: st.rel, t0: st.rel + uc * 1000, uc, d, hit, res, speed, rec, when, seen: 0, shift: here(), told: res.on ? i * DT + .15 : res.out ? last.t + .12 : res.rope ? (res.path.length - 1) * DT : res.end - .5, reach: res.path.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[2])), 0), top: res.path.reduce((m, p) => Math.max(m, p[1]), 0) };
-  if (ground) { ground.setBall(hit.p); ground.kick(hit.power * hit.good); ground.shot(/Defence|Block/.test(hit.name) || res.on ? 'behind' : 'follow', { behind: res.path[Math.min(res.path.length - 1, 40)][2] > 1.5, late: .32 }); }
+  if (ground) { ground.setBall(hit.p); ground.fx.chips(hit.p); ground.kick(hit.power * hit.good); ground.shot(/Defence|Block/.test(hit.name) || res.on ? 'behind' : 'follow', { behind: res.path[Math.min(res.path.length - 1, 40)][2] > 1.5, late: .32 }); }
   if (hit.power > .5 && hit.good > .5) snd.roar(.35 + hit.good * .4, res.rope ? 2.6 : 1.4);
   call(hit.name, `${hit.grade === 'Edged' ? 'Edged' : hit.grade}, to ${place(res.path.at(-1))}`, 1500); if (when) meter(hit.err, hit.grade);
 }
@@ -141,7 +141,7 @@ function tellResult() {
   if (res.on) { big = 'Bowled!'; sub = 'Played on: off the bat and into the stumps'; snd.stumps(); snd.cheer(); ground?.bowled(true); }
   else if (res.out) { big = 'Caught!'; sub = `${HOW[res.mode]} ${by(res.by)}${ran > 3 ? `, from ${ran} m away` : ''}`; snd.thud(); snd.cheer(); }
   else { big = res.runs === 6 ? 'Six!' : res.rope ? 'Four!' : res.runs ? `${res.runs} run${res.runs > 1 ? 's' : ''}` : 'No run'; sub = `${hit.name}, ${Math.round(st.reach)} m${res.by ? `. ${SAVE[res.mode]} ${by(res.by)}` : ''}`; if (res.rope) snd.cheer(); }
-  st.big = big; $('gun').hidden = false; if (res.out || res.rope) ground?.excite(1); else if (res.runs) ground?.excite(.3); call(big, sub); link.tell({ type: 'result', big, sub: `${hit.name}. ${st.when || 'Solid defence'}.`, speed, out: res.out });
+  st.big = big; $('gun').hidden = false; if (res.rope) ground?.celebrate(res.runs); if (res.out || res.rope) ground?.excite(1); else if (res.runs) ground?.excite(.3); call(big, sub); link.tell({ type: 'result', big, sub: `${hit.name}. ${st.when || 'Solid defence'}.`, speed, out: res.out });
   if (res.out || res.rope || res.runs) mates?.signal(res.on || res.out ? 'out' : res.runs === 6 ? 'six' : res.rope ? 'four' : '');
   record({ err: st.when ? hit.err : null, contact: true, where: hit.where, shot: hit.name, grade: hit.grade, speed, power: hit.power, runs: res.runs, out: res.out, how: res.on ? 'Bowled' : res.out ? 'Caught' : '', fielder: res.by || '', end: res.path.at(-1), dist: Math.round(st.reach), backlift: rec.backlift });
 }
@@ -232,6 +232,7 @@ function step(t) {
   }
   if (st.s === 'live' || (st.s === 'over' && st.live)) {
     const u = (t - st.rel) / 1000; st.now = u; if (st.s === 'live' && !st.pad && batter?.legs && u > .1) { const p = onPads(d, batter.legs, st.padded || 0, u); st.padded = u; if (p) { st.pad = { ...p, path: fly(p.p, [(p.p[0] > here() ? 1 : -1) * 1.3, .9, -1.9]).path }; snd.pad(); } }
+    if (u > d.bounce && !st.puff) { st.puff = true; ground?.fx.dust(d.pos(d.bounce), d.spin ? .8 : 1.1); }
     cx = { mode: 'live', d, since: u, ball: missBall(st, u), cheer: st.out, pad: !!st.pad }; ground?.setBall(!d.hitsStumps && !st.pad && u > d.tKeeper && hold ? hold : cx.ball);
     if (u > d.end + .04 && !st.taken && !st.pad) { st.taken = true; if (d.hitsStumps) { snd.stumps(); snd.cheer(); ground?.bowled(true); } else snd.thud(); }
     if (st.s === 'live' && u * 1000 > Math.max(d.end * 1000, d.arrive * 1000 + WINDOW.edge - Math.min(0, opt.adj)) + 130) finishMiss();
@@ -283,13 +284,17 @@ function drawBat(t, dt) {
 }
 
 /* ---------- drawing ---------- */
+function bigScreen() { // the stadium screens show the score, and the big moments
+  const M = match && batting(match); ground?.screen(st.big && ['field', 'over'].includes(st.s) && /^(FOUR|SIX|OUT|Four|Six|Bowled|Caught|LBW|Stumped)/i.test(st.big) ? { big: st.big.replace(/!$/, '').toUpperCase(), out: !/four|six/i.test(st.big) } : { name: M ? M.name : 'You', score: `${M ? M.runs : balls.reduce((a, b) => a + b.runs, 0)}-${M ? M.outs : balls.filter(b => b.out).length}`, overs: $('bOvers').textContent, note: (M && chase(match)) || (balls.at(-1)?.shot ? `Last ball: ${balls.at(-1).shot}` : '') });
+}
+
 const set = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 let last = now(), slow = 0;
 function loop() {
   requestAnimationFrame(loop); const t = now(), dt = Math.min(.1, (t - last) / 1000); last = t; step(t); footwork(t, dt); if (mates) { mates.hand = opt.hand; mates.update(dt, cx, st.s === 'replay'); } if (team) { team.slow = ground.low >= 3; team.update(dt, cx, ground.camPos); }
   drawBat(t, dt);
   ground?.render(dt);
-  if (t - slow > (st.s === 'live' || st.s === 'run' ? 125 : 80)) { slow = t; mini(); tiles(t); while (marks[0]?.t < t - 9000) marks.shift(); if (!$('tracker').hidden) { speedT.draw(hist, t, marks); forceT.draw(force, t, []); } $('stage').classList.toggle('busy', ['run', 'live', 'field', 'over'].includes(st.s)); $('stage').classList.toggle('free', st.s === 'free' && tracker.heading !== null && $('call').textContent === '' && !document.querySelector('.pop:not([hidden])')); if (dirty) { dirty = false; summary(); } }
+  if (t - slow > (st.s === 'live' || st.s === 'run' ? 125 : 80)) { slow = t; bigScreen(); mini(); tiles(t); while (marks[0]?.t < t - 9000) marks.shift(); if (!$('tracker').hidden) { speedT.draw(hist, t, marks); forceT.draw(force, t, []); } $('stage').classList.toggle('busy', ['run', 'live', 'field', 'over'].includes(st.s)); $('stage').classList.toggle('free', st.s === 'free' && tracker.heading !== null && $('call').textContent === '' && !document.querySelector('.pop:not([hidden])')); if (dirty) { dirty = false; summary(); } }
 }
 function mini() { const p = ground?.ball.position, m = team ? team.men.map(m => [m.px ?? m.x, m.pz ?? m.z]) : men.map(f => [f.x, f.z]), i = st.res ? Math.min(st.res.path.length - 1, Math.max(0, Math.floor((st.s === 'replay' ? st.u - st.uc : (now() - st.t0) / 1000) / DT))) : 0; radar($('mini'), m, p && p.y > -1 ? [p.x, p.z] : null, st.res && ['field', 'replay'].includes(st.s) ? st.res.path.slice(0, i + 1) : null, here(), BOUNDARY, PITCH_MID); }
 let tileT = 0;
@@ -331,7 +336,7 @@ function contactCard(hit) {
 const statsOpen = v => { $('tracker').hidden = !v; $('app').classList.toggle('open', v); $('statsBtn').setAttribute('aria-expanded', String(v)); keep.set('stats', v ? 'on' : 'off'); dirty = true; }; $('statsBtn').onclick = () => { statsOpen($('tracker').hidden); $('statsBtn').blur(); }; $('statsX').onclick = () => statsOpen(false); if (keep.get('stats') === 'on') statsOpen(true);
 let wake; $('stage').addEventListener('pointermove', () => { $('stage').classList.add('awake'); clearTimeout(wake); wake = setTimeout(() => $('stage').classList.remove('awake'), 1800); });
 function press(attr, val) { document.querySelectorAll(`[data-${attr}]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val)))); }
-for (const a of ['hand', 'help', 'view', 'path', 'replay', 'auto']) { press(a, opt[a]); document.querySelectorAll(`[data-${a}]`).forEach(b => { b.onclick = () => { opt[a] = a === 'hand' ? Number(b.dataset[a]) : b.dataset[a]; keep.set(a === 'hand' ? 'bat' : a, opt[a]); press(a, opt[a]); apply(); }; }); }
+for (const a of ['hand', 'help', 'gfx', 'view', 'path', 'replay', 'auto']) { press(a, opt[a]); document.querySelectorAll(`[data-${a}]`).forEach(b => { b.onclick = () => { opt[a] = a === 'hand' ? Number(b.dataset[a]) : b.dataset[a]; keep.set(a === 'hand' ? 'bat' : a, opt[a]); press(a, opt[a]); apply(); }; }); }
 $('ball').append(...Object.entries(BALLS).map(([k, v]) => new Option(v.name, k)));
 for (const a of ['ball', 'speed']) { $(a).value = opt[a]; $(a).onchange = () => { opt[a] = $(a).value; keep.set(a, opt[a]); $(a).blur(); }; }
 const map = new FieldMap($('map'), $('mapNote'), (spots, done) => { opt.spots = spots; if (done) keep.set('field', JSON.stringify(spots)); press('field', map.which()); if (st.s === 'free') layout(); dirty = true; });
@@ -339,7 +344,7 @@ document.querySelectorAll('[data-field]').forEach(b => { b.onclick = () => { map
 function panel(id) { for (const [b, p] of [['fieldBtn', 'fieldBox'], ['optBtn', 'optBox'], ['matchBtn', 'matchBox']]) { const show = p === id; $(p).hidden = !show; $(b).setAttribute('aria-expanded', String(show)); } if (id === 'fieldBox') { if (on) setOn(false); map.set(opt.spots, opt.hand); press('field', map.which()); } $('radar').hidden = !!id; if (id === 'matchBox') { pairBowler(); bowlerLink.say(); } if (st.s === 'free') ground?.shot(id === 'fieldBox' ? 'field' : 'behind'); }
 $('radar').onclick = () => panel('fieldBox'); $('matchBtn').onclick = () => panel($('matchBox').hidden ? 'matchBox' : null); $('fieldBtn').onclick = () => panel($('fieldBox').hidden ? 'fieldBox' : null); $('optBtn').onclick = () => panel($('optBox').hidden ? 'optBox' : null); $('fieldDone').onclick = () => panel(null); $('cv').addEventListener('pointerdown', () => panel(null));
 addEventListener('keydown', e => { if (e.key === 'Escape') panel(null); });
-const apply = () => { if (ground) { ground.hand = opt.hand; ground.view = opt.view; } tracker.side = opt.hand; tracker.hands.reset(); if (st.s === 'free') layout(); dirty = true; };
+const apply = () => { if (ground) { ground.hand = opt.hand; ground.view = opt.view; ground.quality(opt.gfx); } tracker.side = opt.hand; tracker.hands.reset(); if (st.s === 'free') layout(); dirty = true; };
 document.querySelectorAll('#move [data-move]').forEach(b => { b.onclick = () => { move(Number(b.dataset.move)); b.blur(); }; }); document.querySelectorAll('#move [data-depth]').forEach(b => { b.onclick = () => { move(0, Number(b.dataset.depth)); b.blur(); }; }); $('stance').onclick = () => { move(0); $('stance').blur(); };
 addEventListener('keydown', e => { const k = { '+': 1, '=': 1, ArrowRight: 1, '-': -1, '_': -1, ArrowLeft: -1 }[e.key]; if (k && !e.ctrlKey && !e.metaKey && !/INPUT|SELECT|^g$/.test(document.activeElement.tagName)) { e.preventDefault(); move(k); } const z = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (z && !/INPUT|SELECT|^g$/.test(document.activeElement.tagName) && !document.activeElement.closest?.('aside')) { e.preventDefault(); move(0, z); } });
 $('bowl').onclick = () => { snd.unlock(); setOn(!on); };

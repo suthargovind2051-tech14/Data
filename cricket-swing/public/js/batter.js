@@ -1,6 +1,6 @@
 // The batter: a full player whose hands hold the bat exactly where the phone points it. The phone is the handle, so
 // the blade turns about the hands, and the body follows the bat: backlift, step, contact, follow-through.
-import { cloth, simplify } from './players.js';
+import { cloth, simplify, shade } from './players.js';
 const T = window.THREE, H = window.Human3D, { smooth, clamp } = H, V = (x, y, z) => new T.Vector3(x, y, z);
 import { restHands, BatAngle } from './motion.js';
 import { gait, STAND, blend } from './players.js';
@@ -20,23 +20,36 @@ class Foot { // stays planted where it is until the body needs it somewhere else
 export class Batter {
   constructor(scene, A) {
     const m = A.mats, env = m.pads.envMap, std = (c, r, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: r, envMap: env, envMapIntensity: .8, ...o });
-    const kit = (key, code, k = 1.35) => cloth(key, { plain: true, color: new T.Color(k, k, k) }, code), white = kit('padsB', 'diffuseColor.rgb = vec3(.84,.80,.76) * diffuse;', 2.1);
-    const mats = { skin: m.skin[1], pads: white, straps: white, gloves: white, shoes: m.shoes, helmet: std(0x0c2f6b, .4, { side: T.DoubleSide }), grille: std(0x9aa3ad, .35, { metalness: .8 }), blade: std(0xe3c68f, .5), handle: std(0x1b2a4a, .8),
-      shirt: kit('shirtB', 'if (r.y < 1.046 && ax < .23) discard; vec3 c = vec3(.030,.165,.60); float side = smoothstep(.004,-.004, ax < .235 ? .150 - ax + .30 * max(0., abs(r.z - .02) - .055) : 1.); c = mix(c, vec3(.016,.09,.34), side * smoothstep(1.36,1.33,r.y)); diffuseColor.rgb = diffuse * c * (.93 + .10 * vn(r.xy * 500.));'),
-      trousers: kit('trousersB', 'diffuseColor.rgb = diffuse * vec3(.022,.115,.42) * (.92 + .12 * vn(r.xy * 500.));') };
+    // artwork: the number on the back, and the bat's stickers, grain and toe guard
+    const art = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8; return t; }, type = (g, z, k = 800) => { g.font = `${k} ${z}px "Barlow Condensed", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; };
+    const print = art(256, 256, (g, w) => { g.fillStyle = '#fff'; type(g, 46); g.fillText('SWING', w / 2, 34); type(g, 210); g.fillText('10', w / 2, 158); });
+    const wood = art(512, 1024, (g, w, h) => { for (const o of [0, 256]) { g.fillStyle = '#e9cf9f'; g.fillRect(o, 0, 256, h); for (let i = 0; i < 13; i++) { const x = o + 8 + i * 20 + Math.random() * 4; g.strokeStyle = `rgba(158,112,62,${.16 + Math.random() * .2})`; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 3, h); g.stroke(); } g.fillStyle = '#20262e'; g.fillRect(o, h - 26, 256, 26); }
+      g.fillStyle = '#0a1f52'; g.beginPath(); g.moveTo(0, 60); g.lineTo(256, 60); g.lineTo(256, 400); g.lineTo(128, 470); g.lineTo(0, 400); g.fill(); g.strokeStyle = '#d4ff3a'; g.lineWidth = 12; g.beginPath(); g.moveTo(0, 418); g.lineTo(128, 488); g.lineTo(256, 418); g.stroke(); g.save(); g.translate(128, 230); g.rotate(-Math.PI / 2); g.fillStyle = '#d4ff3a'; type(g, 128); g.fillText('SWING', 0, 8, 300); g.restore();
+      for (let i = 0; i < 14; i++) { const x = 60 + Math.random() * 136, y = 620 + Math.random() * 260, k = g.createRadialGradient(x, y, 2, x, y, 26); k.addColorStop(0, 'rgba(140,96,60,.16)'); k.addColorStop(1, 'rgba(140,96,60,0)'); g.fillStyle = k; g.fillRect(x - 26, y - 26, 52, 52); } // marks where it has met the ball
+      g.fillStyle = '#d4ff3a'; g.fillRect(256, 250, 256, 150); g.fillStyle = '#0a1f52'; g.fillRect(256, 240, 256, 10); g.fillRect(256, 400, 256, 10); type(g, 96); g.fillText('SWING', 384, 330, 220); });
+    const uni = this.uni = { uSide: { value: 1 } }, FOLD = 'vec3 q = vRest; float aa = atan(q.x, q.z - .01); float tw = smoothstep(1.30, 1.08, q.y); float hh = mix(crease(vec2(aa * 2.6 + q.y * 3.5, q.y * 7. + aa * 1.3)) * (.45 + .55 * tw), crease(vec2(q.y * 13. + q.x * 9., q.z * 9.)), step(.215, abs(q.x))); normal = bump(normal, hh * .0075, 1.);';
+    const LEGS = 'vec3 q = vRest; float sx = q.x < 0. ? -1. : 1.; float aa = atan(q.x - sx * .16, q.z); float hh = crease(vec2(aa * 1.4 + q.y * 2., q.y * 6. + aa * .8)) * .55 + exp(-pow((q.y - .56) / .10, 2.)) * crease(vec2(aa * 1.6 + 3., q.y * 21. + aa)); normal = bump(normal, hh * .0072, 1.);';
+    const kit = (key, code, k = 1.35, o = {}, n) => cloth(key, { plain: true, color: new T.Color(k, k, k), ...o }, code, n), W = 'vec3(.84,.80,.76)', NAVY = 'vec3(.010,.030,.13)', VOLT = 'vec3(.62,.95,.05)';
+    const pads = kit('padsB2', `vec3 c = ${W} * (.9 + .1 * vn(r.xy * 260.)); c = mix(c, ${NAVY} * 1.4, smoothstep(.004,.002, abs(r.y - .492)) + smoothstep(.004,.002, abs(r.y - .575)) + smoothstep(.681,.684, r.y)); diffuseColor.rgb = c * diffuse;`, 2.0), strap = kit('strapB', `diffuseColor.rgb = ${NAVY} * diffuse;`, 1.6), gloves = kit('glovesB', `vec3 c = mix(${W}, ${NAVY} * 1.5, smoothstep(.462,.458, ax) + .9 * smoothstep(.0035,.0015, abs(ax - .535))); diffuseColor.rgb = c * diffuse;`, 2.0);
+    const mats = { skin: m.skin[1], pads, straps: strap, gloves, shoes: m.shoes, grille: std(0xb4bcc4, .3, { metalness: .85 }),
+      helmet: cloth('helmetB', { roughness: .3, envMap: env, envMapIntensity: .55 }, `vec3 c = vec3(.006,.022,.12); c = mix(c, ${VOLT}, smoothstep(.0165,.0155, ax) * smoothstep(.010,.011, ax) * step(1.79, r.y)); c = mix(c, vec3(.8), smoothstep(.019,.018, length(r.xy - vec2(0., 1.812))) * step(.10, r.z)); diffuseColor.rgb = c;`),
+      blade: cloth('bladeB', { even: true, roughness: .42, envMap: env, envMapIntensity: .5, map: wood, uni }, 'float back = step(r.z, -.004); vec2 bu = vec2(.25 + (back > .5 ? -1. : 1.) * uSide * r.x / .108 * .49 + back * .5, (r.y + .668) / .553); diffuseColor.rgb = texture2D(map, bu).rgb;'),
+      handle: cloth('handleB', { even: true, roughness: .7 }, `diffuseColor.rgb = mix(${NAVY} * 1.2, ${VOLT}, smoothstep(.42,.5, abs(fract(r.y * 17. + atan(r.x, r.z) / 6.2832) - .5)));`),
+      shirt: kit('shirtB2', `if (r.y < 1.046 && ax < .23) discard; vec3 c = vec3(.016,.105,.47); float side = smoothstep(.004,-.004, ax < .235 ? .150 - ax + .30 * max(0., abs(r.z - .02) - .055) : 1.); c = mix(c, ${NAVY}, side * smoothstep(1.36,1.33,r.y)); float u = dot(vec3(ax,r.y,r.z) - vec3(.184,1.496,.019), vec3(.662,-.749,.014)); c = mix(c, ${VOLT}, step(.18,ax) * step(1.13, r.y) * smoothstep(.176,.179,u)); c = mix(c, ${VOLT}, smoothstep(.0055,.004, abs(r.y - 1.50 + ax * .35 + .02)) * step(.10, ax) * step(ax, .235));
+        if (r.z < .02 && ax < .15 && r.y > 1.14 && r.y < 1.46) { vec4 t = texture2D(map, vec2(.5 - uSide * r.x / .30, (r.y - 1.14) / .32)); c = mix(c, vec3(.86), t.a); } if (r.z > .05) { c = mix(c, ${VOLT}, smoothstep(.012,.0105, length(r.xy - vec2(uSide * .075, 1.40))) * step(1.3, r.y)); } diffuseColor.rgb = diffuse * c * (.90 + .14 * vn(r.xy * 500.));`, 1.35, { map: print, uni }, FOLD),
+      trousers: kit('trousersB2', `vec3 c = vec3(.012,.075,.34); float cx = r.y > .53 ? mix(.158,.124,(r.y - .53) / .46) : mix(.211,.158,(r.y - .08) / .45); c = mix(c, ${VOLT}, step(cx + .02, ax) * step(r.y, .90) * smoothstep(.013,.011, abs(r.z - .005 - .03 * smoothstep(.2,.9,r.y)))); diffuseColor.rgb = diffuse * c * (.90 + .14 * vn(r.xy * 500.));`, 1.35, {}, LEGS) };
     // lighter copies of the detailed parts: at this distance they look the same and draw much faster
-    const geo = { ...A.geo }; for (const [n, c] of Object.entries({ skin: .011, shirt: .017, trousers: .019, pads: .017, straps: .012, gloves: .010, shoes: .012, helmet: .009, grille: .004 })) geo[n] = simplify(A.geo[n], c);
+    const geo = { ...A.geo }; for (const [n, c] of Object.entries({ skin: .011, shirt: .017, trousers: .019, pads: .017, straps: .012, gloves: .010, shoes: .012, grille: .004 })) geo[n] = simplify(A.geo[n], c);
     this.rig = new H.Rig({ ...A, geo }, { parts: ['skin', 'shirt', 'trousers', 'shoes', 'pads', 'straps', 'gloves', 'helmet', 'grille'], mats, bat: true }); this.root = this.rig.root; this.root.rotation.order = 'YXZ'; scene.add(this.root);
-    for (const x of Object.values(this.rig.mesh)) { x.receiveShadow = false; x.castShadow = ['shirt', 'trousers', 'pads', 'helmet'].includes(Object.keys(this.rig.mesh).find(k => this.rig.mesh[k] === x)); }
-    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), k = g.createRadialGradient(32, 32, 2, 32, 32, 32); k.addColorStop(0, 'rgba(0,0,0,.45)'); k.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = k; g.fillRect(0, 0, 64, 64);
-    this.sh = new T.Mesh(new T.PlaneGeometry(1.2, 1.2).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); this.sh.position.y = .016; scene.add(this.sh);
+    for (const x of this.rig.bat.children) x.receiveShadow = false; for (const x of Object.values(this.rig.mesh)) { x.receiveShadow = false; x.castShadow = ['shirt', 'trousers', 'pads', 'helmet'].includes(Object.keys(this.rig.mesh).find(k => this.rig.mesh[k] === x)); }
+    const s4 = shade(.45, .13); this.sh = new T.Mesh(s4.disc, s4.blob); this.sh.position.y = .016; scene.add(this.sh);
     this.ang = new BatAngle(); this.lean = [0, 0, 0]; this.x = this.sw = this.kn = this.push = 0; this.foot = { l: new Foot(), r: new Foot() }; this.grip = { l: [3.5, .85], r: [.35, .8] }; this.t = 0; this.trail = []; this.M = new T.Matrix4();
   }
   set visible(v) { this.root.visible = this.sh.visible = v; }
   get visible() { return this.root.visible; }
   // o: { hand, feet: Feet, g: hands in the batter's own directions, dev: how far that is from a normal hold, blade, face, ball, play: a ball is on its way or being hit, shot: what was hit, cut: jump straight to the pose }
   update(dt, o) {
-    const h = o.hand, r = this.root, F = o.feet, k = x => o.cut ? 1 : 1 - Math.exp(-dt * x); this.t += dt; if (this.hand && h !== this.hand) o.cut = true; this.hand = h;
+    const h = o.hand, r = this.root, F = o.feet, k = x => o.cut ? 1 : 1 - Math.exp(-dt * x); this.t += dt; if (this.hand && h !== this.hand) o.cut = true; this.hand = h; this.uni.uSide.value = h;
     const rx = F.x - .28 * h, rz = -.82 - F.z, vel = this.at && !o.cut ? [(rx - this.at[0]) / Math.max(dt, .001), (rz - this.at[1]) / Math.max(dt, .001)] : [0, 0]; this.at = [rx, rz];
     r.position.set(rx, 0, rz); r.rotation.set(0, h * PI / 2, 0); r.scale.set(h, 1, 1); r.updateMatrixWorld(true);
     // world -> rig: bowler (-z) is +x, off side (x * hand) is +z
