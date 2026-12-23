@@ -1,12 +1,12 @@
 {
-  "name": "6.4",
-  "notes": "Your phone can now update your watch|Updates download in less than half the time",
-  "phoneCode": 13,
-  "phoneUrl": "https://raw.githubusercontent.com/suthargovind2051-tech14/Data/0c3efa8ebfb4d514ddc07cbf60713828438896e4/apk/CricketCoach-phone.apk",
-  "phoneSize": 16041569,
-  "phoneSha256": "0b8fb669e05afc283bc5b145f473055028bc10120d77400b5d71678df9dc94c8",
-  "watchCode": 11,
-  "watchUrl": "https://raw.githubusercontent.com/suthargovind2051-tech14/Data/0c3efa8ebfb4d514ddc07cbf60713828438896e4/apk/CricketCoach-watch.apk",
-  "watchSize": 9160230,
-  "watchSha256": "e1744706091f3529f0e3a34260b7f66db01306629fd7a74df990c111305df33c"
+  "name": "7.0",
+  "notes": "Your real swing in 3D, next to your best or your worst|Running speed and distance while you bat|Film every ball in slow motion, if you switch it on|Share card, and backup to Google Drive",
+  "phoneCode": 14,
+  "phoneUrl": "https://raw.githubusercontent.com/suthargovind2051-tech14/Data/d889e4b3ed47d0c0b40c7efdff6a36a246781dad/apk/CricketCoach-phone.apk",
+  "phoneSize": 16682059,
+  "phoneSha256": "0a19e2fc43d93ab564a572d963c46b03b78b30fa1dd51c3a1c374d77202ad638",
+  "watchCode": 12,
+  "watchUrl": "https://raw.githubusercontent.com/suthargovind2051-tech14/Data/d889e4b3ed47d0c0b40c7efdff6a36a246781dad/apk/CricketCoach-watch.apk",
+  "watchSize": 9205414,
+  "watchSha256": "b307918b21e80e90b5b092ab41a5726f10996c62ce715b5a57ec395e34e418a0"
 }
