@@ -122,7 +122,7 @@ private fun Batting(a: Analytics, runs: List<Run>, onOpen: (BallPick) -> Unit, o
     if (sp.size >= 3) Section("Bat speed", "Estimated from how fast your wrist turns. Compare your own balls, not other people's.") {
         var sel by remember(sp.size, sp.first().id) { mutableIntStateOf(sp.indexOf(a.bestBat)) }; val e = sp[sel.coerceIn(sp.indices)]
         Row { Fact("average", "%.0f".format(a.avgBatKmh), "km/h", modifier = Modifier.weight(1f)); Fact(if (e == a.bestBat) "fastest, ${Analytics.label(e.shot).lowercase()}" else "${Analytics.label(e.shot)}, ball ${a.bat.indexOf(e) + 1}", "%.0f".format(e.batSpeedKmh), "km/h", modifier = Modifier.weight(1.3f)) }
-        BallDots(sp.map { it.batSpeedKmh.toFloat() }, sel, { sel = it }, if (p.dark) p.willow else p.act, "Bat speed for ${sp.size} balls, average ${a.avgBatKmh.toInt()}", Modifier.padding(top = 12.dp).fillMaxWidth().height(130.dp))
+        BallDots(sp.map { it.batSpeedKmh.toFloat() }, sel, { sel = it }, p.act, "Bat speed for ${sp.size} balls, average ${a.avgBatKmh.toInt()}", Modifier.padding(top = 12.dp).fillMaxWidth().height(130.dp))
         Text("Tap a dot to read it. The dashed line is your average.", style = Type.text(13), color = p.mu, modifier = Modifier.padding(top = 6.dp))
     }
     if (runs.isNotEmpty()) Running(runs)
@@ -139,7 +139,7 @@ private fun Running(runs: List<Run>) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Fact("total distance", d, u, true, Modifier.weight(1f)); Fact("top speed", "%.0f".format(runs.maxOf { it.topKmh }), "km/h", gps < runs.size, Modifier.weight(1f)); Fact("average speed", "%.0f".format(runs.sumOf { it.distanceM } / secs * 3.6), "km/h", gps < runs.size, Modifier.weight(1f)) }
         Text((if (n > 0) "$n ${if (n == 1) "run" else "runs"} after your shots, " else "") + "${runs.size} ${if (runs.size == 1) "sprint" else "sprints"}, %.0f seconds of running.".format(secs), style = Type.text(15), color = p.mu2, modifier = Modifier.padding(top = 10.dp))
         if (runs.size >= 3) { var sel by remember(runs.size, runs.first().id) { mutableIntStateOf(runs.indices.maxBy { runs[it].topKmh }) }; val r = runs[sel.coerceIn(runs.indices)]
-            BallDots(runs.map { it.topKmh.toFloat() }, sel, { sel = it }, if (p.dark) p.willow else p.act, "Top speed of ${runs.size} runs", Modifier.padding(top = 12.dp).fillMaxWidth().height(110.dp))
+            BallDots(runs.map { it.topKmh.toFloat() }, sel, { sel = it }, p.act, "Top speed of ${runs.size} runs", Modifier.padding(top = 12.dp).fillMaxWidth().height(110.dp))
             Text((if (r.runs() > 0) "Ran ${r.runs()}" else "Sprint ${runs.indexOf(r) + 1}") + ": %.0f m in %.1f s, top %.0f km/h".format(r.distanceM, r.durationMs / 1000.0, r.topKmh), style = Type.text(14), color = p.mu, modifier = Modifier.padding(top = 6.dp)) }
     }
 }
@@ -230,7 +230,7 @@ private fun Empty(live: Boolean, onSample: () -> Unit, onFilm: (() -> Unit)?, on
     StartBall(true, { onWatch("BAT") }, { onWatch("BOWL") }, Modifier.padding(top = 26.dp).fillMaxWidth().aspectRatio(1f).padding(horizontal = 14.dp))
     if (onFilm != null) FilmCard(onFilm)
     Section("First time?") {
-        listOf("On the watch, tap the three dots, then Teach my shots. Five of each, two minutes.", "Stand still in your stance until the watch says Set. Then every swing counts.", "Answer the few balls it isn't sure about. It learns from each one.").forEachIndexed { i, t -> Row(Modifier.padding(vertical = 7.dp)) { Text("${i + 1}", style = Type.num(24), color = if (p.dark) p.willow else p.act, modifier = Modifier.width(32.dp)); Text(t, style = Type.text(16), color = p.mu2) } }
+        listOf("On the watch, tap the three dots, then Teach my shots. Five of each, two minutes.", "Stand still in your stance until the watch says Set. Then every swing counts.", "Answer the few balls it isn't sure about. It learns from each one.").forEachIndexed { i, t -> Row(Modifier.padding(vertical = 7.dp)) { Text("${i + 1}", style = Type.num(24), color = p.act, modifier = Modifier.width(32.dp)); Text(t, style = Type.text(16), color = p.mu2) } }
         Btn("Look around with a sample", Modifier.padding(top = 12.dp).fillMaxWidth(), p.sf, p.tx, onSample)
     }
 }

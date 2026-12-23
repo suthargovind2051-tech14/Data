@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.res.ResourcesCompat
 import com.cricketcoach.app.R
 import com.cricketcoach.app.analytics.Analytics
+import com.cricketcoach.app.data.AppIcon
 import com.cricketcoach.app.ui.screens.metres
 import com.cricketcoach.app.ui.screens.overs
 import com.cricketcoach.app.ui.theme.Pal
@@ -37,7 +38,7 @@ class ShareCard(private val ctx: Context, private val a: Analytics, private val 
         c.drawColor(p.bg.toArgb()); c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply { shader = RadialGradient(w / 2f, h * .46f, h * .6f, p.grass.toArgb(), p.bg.toArgb(), Shader.TileMode.CLAMP) })
         var y = if (story) 250f else 118f // a story's top and bottom are covered by the app that shows it
         c.drawText(if (batting) "Batting" else "Bowling", m, y, ink(wide, 72f, tx)); c.drawText(day, m, y + 54, ink(semi, 34f, mu2))
-        ResourcesCompat.getDrawable(ctx.resources, R.mipmap.ic_ontime, null)?.let { d -> c.save(); val s = 104f; val x = w - m - s; c.clipPath(Path().apply { addRoundRect(RectF(x, y - 66, x + s, y - 66 + s), 28f, 28f, Path.Direction.CW) }); d.setBounds(x.toInt(), (y - 66).toInt(), (x + s).toInt(), (y - 66 + s).toInt()); d.draw(c); c.restore() }
+        ResourcesCompat.getDrawable(ctx.resources, AppIcon.current(ctx).icon, null)?.let { d -> c.save(); val s = 104f; val x = w - m - s; c.clipPath(Path().apply { addRoundRect(RectF(x, y - 66, x + s, y - 66 + s), 28f, 28f, Path.Direction.CW) }); d.setBounds(x.toInt(), (y - 66).toInt(), (x + s).toInt(), (y - 66 + s).toInt()); d.draw(c); c.restore() }
 
         // the ground: one mark for every ball, in the order they came
         val balls = if (batting) a.bat else a.bowl; val r = if (story) 420f else 350f; val cx = w / 2f; val cy = y + 84 + r + if (story) 40 else 0; val ring = 40f; val inner = r - ring - 16

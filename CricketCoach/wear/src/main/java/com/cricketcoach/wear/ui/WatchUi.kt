@@ -42,14 +42,14 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Night outfield, willow and leather. Batting is willow, bowling is leather, on both devices.
+ * Two looks, dark and light: black, white and greys, the same on both devices. Batting is plain ([willow]), bowling is ball red.
  * Timing always has the same three colours and the same three places: early left, on time middle, late right.
  */
 data class Palette(val bg: Color, val sf: Color, val tx: Color, val mu: Color, val track: Color, val early: Color, val on: Color, val late: Color, val willow: Color, val leather: Color, val onWillow: Color, val onLeather: Color) {
     fun of(t: Timing) = when (t) { Timing.EARLY -> early; Timing.ON_TIME -> on; Timing.LATE -> late; Timing.MISS -> mu; Timing.UNKNOWN -> willow }
 }
-val DarkPalette = Palette(Color(0xFF000000), Color(0xFF14231C), Color(0xFFF7F2E4), Color(0xFFA3B3AA), Color(0xFF22342C), Color(0xFF55AEFF), Color(0xFFC4EE4A), Color(0xFFFF7A3D), Color(0xFFF0DDB0), Color(0xFFC4301F), Color(0xFF1C1608), Color(0xFFFFF1E2))
-val LightPalette = Palette(Color(0xFFEAF0EA), Color(0xFFFFFFFF), Color(0xFF0D1A14), Color(0xFF4C5F55), Color(0xFFCDD9D0), Color(0xFF1668B8), Color(0xFF6E9E12), Color(0xFFB23A08), Color(0xFFE9D09A), Color(0xFFB3261E), Color(0xFF1C1608), Color(0xFFFFF1E2))
+val DarkPalette = Palette(Color(0xFF000000), Color(0xFF1C1C20), Color(0xFFF5F5F7), Color(0xFFA8A8B0), Color(0xFF2E2E33), Color(0xFF4DA3FF), Color(0xFFFFD24A), Color(0xFFFF5D4D), Color(0xFFF5F5F7), Color(0xFFC4301F), Color(0xFF111113), Color(0xFFFFF4F0))
+val LightPalette = Palette(Color(0xFFF3F3F5), Color(0xFFFFFFFF), Color(0xFF111113), Color(0xFF5A5A63), Color(0xFFD5D5DB), Color(0xFF1668D8), Color(0xFFC08A00), Color(0xFFC22F1D), Color(0xFF111113), Color(0xFFB3261E), Color(0xFFFFFFFF), Color(0xFFFFF4F0))
 
 object F {
     val num = FontFamily(Font(R.font.archivo_num)); val wide = FontFamily(Font(R.font.archivo_wide))

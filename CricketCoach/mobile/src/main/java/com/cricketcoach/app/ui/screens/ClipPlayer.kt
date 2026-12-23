@@ -82,9 +82,9 @@ fun ClipPlayer(c: Clip, e: BallEvent, modifier: Modifier = Modifier) {
                     override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) { s = Surface(t).also(m::show) }
                     override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { m.stop(); s?.release(); return true }
                     override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) {}; override fun onSurfaceTextureUpdated(t: SurfaceTexture) {} } } }, Modifier.fillMaxSize())
-                Row(Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xD907110D)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { if (bat) { Box(Modifier.size(9.dp).clip(CircleShape).background(tone)); Spacer(Modifier.width(8.dp)) }; Text(clipTitle(e), style = Type.strong(15), color = Color(0xFFF7F2E4)) }
-                if (!m.playing) Canvas(Modifier.align(Alignment.Center).size(64.dp)) { drawCircle(Color(0xB307110D)); val s = size.width; drawPath(Path().apply { moveTo(s * .4f, s * .3f); lineTo(s * .72f, s * .5f); lineTo(s * .4f, s * .7f); close() }, Color(0xFFF7F2E4)) }
-                if (m.broken) Text("This clip can't be played", style = Type.strong(15), color = Color(0xFFF7F2E4), modifier = Modifier.align(Alignment.Center))
+                Row(Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xD90B0B0D)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { if (bat) { Box(Modifier.size(9.dp).clip(CircleShape).background(tone)); Spacer(Modifier.width(8.dp)) }; Text(clipTitle(e), style = Type.strong(15), color = Color(0xFFF5F5F7)) }
+                if (!m.playing) Canvas(Modifier.align(Alignment.Center).size(64.dp)) { drawCircle(Color(0xB30B0B0D)); val s = size.width; drawPath(Path().apply { moveTo(s * .4f, s * .3f); lineTo(s * .72f, s * .5f); lineTo(s * .4f, s * .7f); close() }, Color(0xFFF5F5F7)) }
+                if (m.broken) Text("This clip can't be played", style = Type.strong(15), color = Color(0xFFF5F5F7), modifier = Modifier.align(Alignment.Center))
             }
         }
         // drag along it to stop on any picture; the mark is where the watch felt the ball

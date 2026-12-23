@@ -13,7 +13,8 @@ import com.cricketcoach.app.R
 import com.cricketcoach.core.BallEvent.Timing
 
 /**
- * Night outfield, willow and leather, the same as the watch. Batting is willow, bowling is leather.
+ * Two looks, dark and light: black, white and greys, the same on the watch. Batting is plain ([willow]), bowling is ball red.
+ * Colour is kept for timing.
  * Timing always has the same three colours and places: early left, on time middle, late right. The three stay apart for
  * colour-blind eyes, and every one is also written as a word.
  */
@@ -24,12 +25,12 @@ data class Pal(
     val grass: Color, val grass2: Color, val rope: Color,
 ) { fun of(t: Timing) = when (t) { Timing.EARLY -> early; Timing.ON_TIME -> good; Timing.LATE -> late; Timing.MISS -> mu; Timing.UNKNOWN -> willow } }
 
-val Dark = Pal(true, Color(0xFF07110D), Color(0xFF0F1C16), Color(0xFF172A21), Color(0xFF22382D), Color(0x1FF7F2E4), Color(0xFFF7F2E4), Color(0xFF9DB0A5), Color(0xFFD3DBD4),
-    Color(0xFFF0DDB0), Color(0xFF1C1608), Color(0xFF55AEFF), Color(0xFFC4EE4A), Color(0xFFFF7A3D), Color(0xFFF0DDB0), Color(0xFF1C1608), Color(0xFFC4301F), Color(0xFFFFF1E2),
-    Color(0xFF12291D), Color(0xFF163224), Color(0xFF2C4A3A))
-val Light = Pal(false, Color(0xFFEAF0EA), Color(0xFFFFFFFF), Color(0xFFE0E9E1), Color(0xFFCDD9D0), Color(0x1F0D1A14), Color(0xFF0D1A14), Color(0xFF4F6258), Color(0xFF2A3B32),
-    Color(0xFF17402F), Color(0xFFF7F2E4), Color(0xFF1668B8), Color(0xFF6E9E12), Color(0xFFB23A08), Color(0xFFEBD29C), Color(0xFF1C1608), Color(0xFFB3261E), Color(0xFFFFF1E2),
-    Color(0xFFCFE3CF), Color(0xFFC3DBC4), Color(0xFF9CBCA2))
+val Dark = Pal(true, Color(0xFF0B0B0D), Color(0xFF17171A), Color(0xFF222226), Color(0xFF303036), Color(0x1FFFFFFF), Color(0xFFF5F5F7), Color(0xFFA1A1AA), Color(0xFFD4D4D8),
+    Color(0xFFF5F5F7), Color(0xFF111113), Color(0xFF4DA3FF), Color(0xFFFFD24A), Color(0xFFFF5D4D), Color(0xFFF5F5F7), Color(0xFF111113), Color(0xFFC4301F), Color(0xFFFFF4F0),
+    Color(0xFF1A1A1E), Color(0xFF202025), Color(0xFF3C3C43))
+val Light = Pal(false, Color(0xFFF3F3F5), Color(0xFFFFFFFF), Color(0xFFE6E6EA), Color(0xFFD5D5DB), Color(0x1F111113), Color(0xFF111113), Color(0xFF5E5E67), Color(0xFF36363C),
+    Color(0xFF111113), Color(0xFFFFFFFF), Color(0xFF1668D8), Color(0xFFD29400), Color(0xFFC22F1D), Color(0xFF111113), Color(0xFFFFFFFF), Color(0xFFB3261E), Color(0xFFFFF4F0),
+    Color(0xFFFFFFFF), Color(0xFFF4F4F7), Color(0xFFD5D5DB))
 
 val LocalPal = staticCompositionLocalOf { Dark }
 

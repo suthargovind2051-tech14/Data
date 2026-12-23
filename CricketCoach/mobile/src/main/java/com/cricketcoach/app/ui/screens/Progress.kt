@@ -69,7 +69,7 @@ private fun pc2(a: Analytics) = Math.round(a.onTime * 100f / a.timed.size)
 
 @Composable
 private fun Trend(pts: List<Pt>, unit: String, lo: Float, hi: Float, what: String = "balls") {
-    val p = LocalPal.current; val v = pts.takeLast(12); var sel by remember(v.size) { mutableIntStateOf(v.lastIndex) }; val s = v[sel.coerceIn(v.indices)]; val k = reveal(v.size); val c = if (p.dark) p.willow else p.act
+    val p = LocalPal.current; val v = pts.takeLast(12); var sel by remember(v.size) { mutableIntStateOf(v.lastIndex) }; val s = v[sel.coerceIn(v.indices)]; val k = reveal(v.size); val c = p.act
     Row(verticalAlignment = Alignment.Bottom) { Text("%.0f".format(s.v), style = Type.num(44), color = p.tx); Text(if (unit == "%") "%" else " $unit", style = if (unit == "%") Type.num(26) else Type.strong(14), color = p.mu, modifier = Modifier.padding(bottom = 5.dp)); Text("${s.day}, ${s.n} $what", style = Type.text(15), color = p.mu, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(bottom = 5.dp)) }
     Text("%.0f".format(hi) + if (unit == "%") "%" else " $unit", style = Type.text(12), color = p.mu, modifier = Modifier.padding(top = 10.dp))
     Canvas(Modifier.fillMaxWidth().height(150.dp).semantics { contentDescription = v.joinToString { "${it.day}: ${it.v.toInt()} $unit" } }.pointerInput(v.size) { detectTapGestures { o -> sel = (o.x / size.width * v.size).toInt().coerceIn(v.indices) } }) {

@@ -13,8 +13,8 @@ android {
         applicationId = "com.cricketcoach"
         minSdk = 30
         targetSdk = 34
-        versionCode = 12
-        versionName = "7.0"
+        versionCode = 13
+        versionName = "7.1"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

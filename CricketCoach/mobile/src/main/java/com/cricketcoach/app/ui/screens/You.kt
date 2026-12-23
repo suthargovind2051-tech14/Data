@@ -23,6 +23,15 @@ import com.cricketcoach.app.data.Profile
 import com.cricketcoach.app.ui.components.*
 import com.cricketcoach.app.ui.theme.LocalPal
 import com.cricketcoach.app.ui.theme.Type
+import com.cricketcoach.app.ui.theme.Light
+import com.cricketcoach.app.ui.theme.Dark
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import com.cricketcoach.core.BallEvent
 
 /** the player, the watch, and how far each number can be trusted */
@@ -31,6 +40,7 @@ fun YouScreen(prof: Profile, lastPace: BallEvent?, checked: Pair<Int, Int>, reco
               onResetShots: () -> Unit, onRedoSetup: () -> Unit, onShare: () -> Unit, onClearRecordings: () -> Unit, updates: @Composable () -> Unit = {}, backup: @Composable () -> Unit = {}, video: @Composable () -> Unit = {}) {
     val p = LocalPal.current
     Title("Cricket Coach", "You")
+    Section("Look", "The watch follows") { LookPicker(prof.light) { v -> onChange { it.copy(light = v) } } }
     Panel(Modifier.padding(top = 18.dp)) {
         Pair2("You bat", "Right-handed", "Left-handed", prof.rightHanded) { v -> onChange { it.copy(rightHanded = v) } }
         Pair2("You bowl", "Right arm", "Left arm", prof.rightArm) { v -> onChange { it.copy(rightArm = v) } }
@@ -85,7 +95,6 @@ fun YouScreen(prof: Profile, lastPace: BallEvent?, checked: Pair<Int, Int>, reco
     backup()
     updates()
     Section("App") {
-        Flip("Light look", "Easier to read in full sun", prof.light) { v -> onChange { it.copy(light = v) } }
         val ctx = LocalContext.current; var icon by remember { mutableStateOf(AppIcon.current(ctx)) }
         Text("App icon", style = Type.strong(16), color = p.tx, modifier = Modifier.padding(top = 16.dp)); Text("The watch follows. It can take a few seconds to change.", style = Type.text(14), color = p.mu)
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { AppIcon.entries.forEach { i -> val on = i == icon
@@ -111,3 +120,16 @@ internal fun Flip(label: String, sub: String?, on: Boolean, onSet: (Boolean) -> 
         Switch(on, onSet, colors = SwitchDefaults.colors(checkedThumbColor = p.on, checkedTrackColor = p.act, uncheckedTrackColor = p.tr, uncheckedThumbColor = p.mu, uncheckedBorderColor = p.tr, checkedBorderColor = p.act))
     }
 }
+
+/** dark or light, each shown as a small picture of itself */
+@Composable
+private fun LookPicker(light: Boolean, onPick: (Boolean) -> Unit) { val p = LocalPal.current
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { listOf(Triple(false, "Dark", "Easy on the eyes"), Triple(true, "Light", "Best in full sun")).forEach { (v, name, why) -> val q = if (v) Light else Dark; val on = v == light
+        Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.sf).border(2.dp, if (on) p.act else p.tr, RoundedCornerShape(20.dp)).clickable(role = Role.RadioButton) { if (!on) onPick(v) }.semantics(mergeDescendants = true) { selected = on }.padding(10.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(12.dp)).background(q.bg).border(1.dp, q.tr, RoundedCornerShape(12.dp))) {
+                val r = size.height * .33f; val c = Offset(size.height * .5f, size.height / 2); val w = 7.dp.toPx(); listOf(q.early, q.good, q.good, q.late, q.good, q.early).forEachIndexed { i, x -> drawArc(x, -90f + i * 60 + 4, 52f, false, Offset(c.x - r, c.y - r), Size(r * 2, r * 2), style = Stroke(w)) }
+                val x = size.height * .98f; val wide = size.width - x - 12.dp.toPx(); fun bar(y: Float, k: Float, h: Float, col: Color) = drawRoundRect(col, Offset(x, y), Size(wide * k, h), CornerRadius(h / 2))
+                bar(20.dp.toPx(), .8f, 8.dp.toPx(), q.tx); bar(35.dp.toPx(), .55f, 6.dp.toPx(), q.mu); drawRoundRect(q.act, Offset(x, 54.dp.toPx()), Size(wide, 18.dp.toPx()), CornerRadius(6.dp.toPx()))
+            }
+            Text(name, style = Type.strong(16), color = p.tx, modifier = Modifier.padding(top = 10.dp, start = 4.dp)); Text(why, style = Type.text(13), color = p.mu, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
+        } } } }

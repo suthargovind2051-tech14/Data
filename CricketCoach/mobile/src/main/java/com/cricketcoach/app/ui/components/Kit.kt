@@ -108,7 +108,7 @@ fun StartBall(round: Boolean, onBat: () -> Unit, onBowl: () -> Unit, modifier: M
     Box(modifier.clip(if (round) CircleShape else RoundedCornerShape(24.dp)).background(p.bg)) {
         Box(Modifier.fillMaxSize().clip(a).background(p.willow).clickable(role = Role.Button, onClickLabel = "Start batting on the watch", onClick = onBat))
         Box(Modifier.fillMaxSize().clip(b).background(p.leather).clickable(role = Role.Button, onClickLabel = "Start bowling on the watch", onClick = onBowl))
-        Canvas(Modifier.fillMaxSize()) { stitches(Path().apply { if (round) seamAcross(this, size) else seamDown(this, size) }, k, if (round) 25 else 9, 17.dp.toPx(), p.bg, if (p.dark) p.willow else p.ink) }
+        Canvas(Modifier.fillMaxSize()) { stitches(Path().apply { if (round) seamAcross(this, size) else seamDown(this, size) }, k, if (round) 25 else 9, 17.dp.toPx(), p.bg, p.act) }
         Text("Bat", style = Type.wide(if (round) 54 else 26), color = p.ink, modifier = if (round) Modifier.align(Alignment.TopCenter).padding(top = 48.dp) else Modifier.align(Alignment.CenterStart).padding(start = 40.dp))
         Text("Bowl", style = Type.wide(if (round) 54 else 26), color = p.onLeather, modifier = if (round) Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp) else Modifier.align(Alignment.CenterEnd).padding(end = 34.dp))
     }
@@ -163,7 +163,7 @@ fun ShotFan(counts: Map<Shot, Int>, lefty: Boolean, modifier: Modifier) {
             val r = size.minDimension / 2; clipPath(Path().apply { addOval(androidx.compose.ui.geometry.Rect(center, r)) }) { val sw = r * 2 / 11; for (i in 0 until 11) drawRect(if (i % 2 == 0) p.grass else p.grass2, Offset(center.x - r + i * sw, center.y - r), Size(sw + 1, r * 2)) }
             drawCircle(p.rope, r - 1.dp.toPx(), center, style = Stroke(2.dp.toPx()))
             for ((s, d0) in at) { val n = counts[s] ?: 0; if (n == 0) continue; val d = if (lefty) -d0 else d0; val rr = r * (.34f + .56f * n / mx) * k; drawArc(p.willow.copy(alpha = .92f), d - 90 - 20, 40f, true, Offset(center.x - rr, center.y - rr), Size(rr * 2, rr * 2)) }
-            drawRoundRect(if (p.dark) Color(0xFF9C8757) else Color(0xFFB79E62), Offset(center.x - 7.dp.toPx(), center.y - 26.dp.toPx()), Size(14.dp.toPx(), 52.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
+            drawRoundRect(if (p.dark) Color(0xFF5A5A63) else Color(0xFFA2A2AC), Offset(center.x - 7.dp.toPx(), center.y - 26.dp.toPx()), Size(14.dp.toPx(), 52.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
         }
         val r = minOf(maxWidth, maxHeight) / 2
         for ((s, d0) in at) { val n = counts[s] ?: 0; if (n == 0) continue; val a = Math.toRadians((if (lefty) -d0 else d0) - 90.0); val f = (.34f + .56f * n / mx) * .74f
@@ -231,7 +231,7 @@ fun PitchMap(lengths: Map<BallEvent.Length, Int>, modifier: Modifier) {
             val cx = size.width / 2
             rows.forEachIndexed { i, l -> val a = top + rh * i + 1.5.dp.toPx(); val b = top + rh * (i + 1) - 1.5.dp.toPx(); val share = (lengths[l] ?: 0).toFloat() / mx
                 drawPath(Path().apply { moveTo(cx - half(a), a); lineTo(cx + half(a), a); lineTo(cx + half(b), b); lineTo(cx - half(b), b); close() }, androidx.compose.ui.graphics.lerp(p.sf2, p.willow, share * k)) }
-            for (i in -1..1) drawLine(if (p.dark) p.willow else p.ink, Offset(cx + i * 8.dp.toPx(), 2.dp.toPx()), Offset(cx + i * 8.dp.toPx(), top - 3.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
+            for (i in -1..1) drawLine(p.act, Offset(cx + i * 8.dp.toPx(), 2.dp.toPx()), Offset(cx + i * 8.dp.toPx(), top - 3.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
         }
         Column(Modifier.fillMaxSize().padding(top = 26.dp)) { rows.forEach { l -> val n = lengths[l] ?: 0; val dark = n * 2 > mx
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { Text("$n", style = Type.num(28), color = if (dark) p.ink else p.tx); Text("  " + lengthLabel(l), style = Type.strong(14), color = if (dark) p.ink else p.mu2) } } }

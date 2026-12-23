@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity() {
         val p = LocalPal.current
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 7.dp)) {
-            Tab.entries.forEach { t -> val on = t == tab; val c by animateColorAsState(if (on) p.tx else p.mu, label = "c"); val bar by animateColorAsState(if (on) (if (p.dark) p.willow else p.act) else Color.Transparent, label = "b")
+            Tab.entries.forEach { t -> val on = t == tab; val c by animateColorAsState(if (on) p.tx else p.mu, label = "c"); val bar by animateColorAsState(if (on) p.act else Color.Transparent, label = "b")
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Tab) { onTab(t) }.semantics { selected = on }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(26.dp, 3.dp).clip(RoundedCornerShape(2.dp)).background(bar)); Spacer(Modifier.height(6.dp))
                     Canvas(Modifier.size(23.dp)) { icon(t, c); if (t == Tab.TODAY && asks > 0) { drawCircle(p.bg, size.width * .24f, Offset(size.width * .95f, size.height * .08f)); drawCircle(p.late, size.width * .16f, Offset(size.width * .95f, size.height * .08f)) } }

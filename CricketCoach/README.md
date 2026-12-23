@@ -65,6 +65,11 @@ You need **Android Studio Ladybug (2024.2) or newer**, which includes JDK 17.
 
 The coach only speaks when the balls show it: at least five balls of a shot, an average clearly outside what luck gives, and most balls agreeing. Progress is called up or down only when the change is bigger than chance.
 
+## New in 7.1
+
+- **Two looks: Dark and Light.** Black, white and greys instead of the old green, on the phone, the watch, the 3D view and the share card. Choose under **You › Look**; the watch follows, also on a screen that is already open.
+- **Timing colours:** early is blue, on time is gold, late is red. Checked to stay apart for colour-blind eyes, and always written as a word too.
+
 ## New in 7.0
 
 - **Your real swing in 3D.** Every shot carries the path of your wrist, 50 readings a second. Balls from earlier versions use their raw recording, if it was kept. *Next to your best* and *Next to your worst* swing a second bat along, with the differences in numbers.

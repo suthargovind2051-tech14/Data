@@ -6,8 +6,8 @@ import android.content.pm.PackageManager
 import com.cricketcoach.app.R
 
 /** the home screen icon. Android keeps the choice, so there is nothing to store. */
-enum class AppIcon(val label: String, val art: Int, private val alias: String, private val byDefault: Boolean = false) {
-    ONTIME("On time", R.mipmap.ic_ontime_art, "IconOnTime", true), SWING("Swing", R.mipmap.ic_swing_art, "IconSwing"), GOLD("Gold", R.mipmap.ic_gold_art, "IconGold");
+enum class AppIcon(val label: String, val icon: Int, val art: Int, private val alias: String, private val byDefault: Boolean = false) {
+    ONTIME("On time", R.mipmap.ic_ontime, R.mipmap.ic_ontime_art, "IconOnTime", true), SWING("Swing", R.mipmap.ic_swing, R.mipmap.ic_swing_art, "IconSwing"), GOLD("Gold", R.mipmap.ic_gold, R.mipmap.ic_gold_art, "IconGold");
 
     private fun name(ctx: Context) = ComponentName(ctx.packageName, "com.cricketcoach.app.$alias")
     private fun state(ctx: Context) = ctx.packageManager.getComponentEnabledSetting(name(ctx))

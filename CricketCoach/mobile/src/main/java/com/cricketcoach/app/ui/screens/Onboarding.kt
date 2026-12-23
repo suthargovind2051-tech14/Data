@@ -116,7 +116,7 @@ private fun Summary(prof: Profile) {
 }
 
 // ---- tiny illustrations ----
-private val INK = Color(0xFF9DB0A5); private val VOLT = Color(0xFFF0DDB0)
+private val INK = Color(0xFFA1A1AA); private val VOLT = Color(0xFFF5F5F7)
 private fun drawBatter(d: DrawScope, lefty: Boolean) = with(d) {
     scale(if (lefty) -1f else 1f, 1f) {
         val s = size.width; val st = Stroke(3.dp.toPx(), cap = StrokeCap.Round)

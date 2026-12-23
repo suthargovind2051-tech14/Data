@@ -57,10 +57,10 @@ abstract class PhoneBase {
 class PhoneTourTest : PhoneBase() {
     @Test fun sampleTourInBothLooks() {
         settle(); tap("Look around with a sample"); settle()
-        for (light in listOf(false, true)) { runBlocking { prefs.update { it.copy(light = light) } }; settle(); val x = if (light) "l" else "d"; tab("Today")
+        for (light in listOf(false, true)) { tab("You"); tap(if (light) "Best in full sun" else "Easy on the eyes"); settle(); runBlocking { assertEquals(light, prefs.profile.first().light) }; val x = if (light) "l" else "d"; tab("Today")
             assertTrue(has("Sample session, not your data")); assertTrue("the late pulls are found", has("Your pulls are late")); shot("$x-today1"); scrollTo("Work on this"); shot("$x-today1b"); scrollTo("to check"); shot("$x-today1c"); scrollTo("What you played"); shot("$x-today2b"); scrollTo("Timing by shot"); shot("$x-today2"); scrollTo("Bat speed"); shot("$x-today3"); scrollTo("Play again"); shot("$x-today4")
             scrollTo("Batting"); tap("Bowling"); shot("$x-bowl1"); scrollTo("See every ball"); shot("$x-bowl2"); tab("Balls"); shot("$x-balls1"); scrollTo("Your swing"); shot("$x-balls2"); scrollTo("Not a ball"); shot("$x-balls3")
-            tab("Progress"); shot("$x-prog1"); scrollTo("Personal bests"); shot("$x-prog2"); tab("You"); shot("$x-you1"); scrollTo("Make it more accurate"); shot("$x-you2"); scrollTo("Light look"); shot("$x-you3") }
+            tab("Progress"); shot("$x-prog1"); scrollTo("Personal bests"); shot("$x-prog2"); tab("You"); shot("$x-you1"); scrollTo("Make it more accurate"); shot("$x-you2"); scrollTo("App icon"); shot("$x-you3") }
         tab("Today"); tap("Remove"); settle(); assertTrue(has("Ready to play?"))
     }
 }

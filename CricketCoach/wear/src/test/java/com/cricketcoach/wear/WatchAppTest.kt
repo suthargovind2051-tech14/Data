@@ -127,6 +127,11 @@ class WatchAppTest {
         repeat(8) { val b = front().apply { usualPct = if (it == 7) 6.0 else 1.0; frontArm = it != 7; paceKmh = 98.0 }; LiveState.add(b); LiveState.replace(b); }; settle(); assertTrue(has("1.3 overs") && has("6% faster")); shot("bowl-pace"); s.destroy(); settle(3000); shot("summary-bowl")
     }
 
+    @Test fun lookFollowsThePhone() { fun send(light: Boolean) { PhoneListener.handle(ctx, "/cc/settings", "{\"leftWrist\":false,\"rightHanded\":false,\"rightArm\":false,\"light\":$light}"); settle() }
+        fun edge(): Int { val v = ui.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); return b.getPixel((v.width * .1f).toInt(), v.height / 2) }
+        home(); send(true); shot("lt-home"); val s = service("BAT").startCommand(0, 1); settle(); LiveState.add(bat()); settle(3000); shot("lt-ontime"); assertEquals("light", 0xFFF3F3F5.toInt(), edge()); send(false); assertEquals("dark, while it's open", 0xFF000000.toInt(), edge()); send(true)
+        LiveState.add(bat().apply { peakVsImpactMs = 31.0; shot = BallEvent.Shot.PULL }); settle(3000); shot("lt-late"); s.destroy(); settle(3000); shot("lt-summary") }
+
     @Test @Config(qualifiers = "w192dp-h192dp-round-watch-xhdpi") fun smallWatch() {
         home(); shot("s-home"); val s = service("BAT").startCommand(0, 1); settle(); LiveState.add(bat().apply { shot = BallEvent.Shot.STRAIGHT_DRIVE; shotSure = .5; batSpeedKmh = 128.0 }); settle(3000); shot("s-live"); LiveState.setMode(CricketEngine.Mode.BOWL); LiveState.add(front()); settle(); shot("s-tag"); s.destroy(); settle(3000); shot("s-summary")
     }

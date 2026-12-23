@@ -111,7 +111,7 @@ private fun BatBall(e: BallEvent, no: Int, runs: List<Run>) {
         if (t == Timing.EARLY || t == Timing.LATE || t == Timing.ON_TIME) TimingBar(e)
         Text(timingWords(e), style = Type.text(16), color = p.mu2, modifier = Modifier.padding(top = 10.dp))
     }
-    if (e.curveValues().size > 10) Section("Your swing", "Real readings from the watch: how fast your wrist turned") { SwingCurve(e, if (p.dark) p.willow else p.act, if (e.contact) "Bat on ball" else "Fastest point", Modifier.fillMaxWidth().height(170.dp)) }
+    if (e.curveValues().size > 10) Section("Your swing", "Real readings from the watch: how fast your wrist turned") { SwingCurve(e, p.act, if (e.contact) "Bat on ball" else "Fastest point", Modifier.fillMaxWidth().height(170.dp)) }
     Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Fact("bat speed", "%.0f".format(e.batSpeedKmh), "km/h", true, Modifier.weight(1f))
         if (e.downswingMs > 0) Fact("downswing", "%.2f".format(e.downswingMs / 1000), "s", modifier = Modifier.weight(1f))

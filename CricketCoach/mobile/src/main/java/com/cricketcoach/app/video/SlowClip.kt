@@ -59,10 +59,10 @@ object SlowClip {
 
     /** the words on the picture */
     fun card(w: Int, h: Int, title: String, note: String, tone: Int, face: Typeface, small: Typeface): Bitmap {
-        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(b); val u = minOf(w, h) / 720f; val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face; textSize = 54 * u; color = 0xFFF7F2E4.toInt() }; val s = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = small; textSize = 25 * u; color = 0xFFD3DBD4.toInt() }
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(b); val u = minOf(w, h) / 720f; val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face; textSize = 54 * u; color = 0xFFF5F5F7.toInt() }; val s = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = small; textSize = 25 * u; color = 0xFFD4D4D8.toInt() }
         while (t.measureText(title) > w - 170 * u) t.textSize *= .95f
         val x = 40 * u; val wide = maxOf(t.measureText(title) + 46 * u, s.measureText(note)) + 56 * u; val top = h - 200 * u
-        c.drawRoundRect(RectF(x, top, x + wide, top + 146 * u), 30 * u, 30 * u, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xD907110D.toInt() })
+        c.drawRoundRect(RectF(x, top, x + wide, top + 146 * u), 30 * u, 30 * u, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xD90B0B0D.toInt() })
         c.drawCircle(x + 42 * u, top + 56 * u, 13 * u, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tone }); c.drawText(title, x + 70 * u, top + 75 * u, t); c.drawText(note, x + 28 * u, top + 119 * u, s); return b
     }
 

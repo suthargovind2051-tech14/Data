@@ -7,8 +7,8 @@
 <style>
 @font-face{font-family:Num;src:url(archivo_num.ttf)}
 @font-face{font-family:Txt;src:url(archivo_semibold.ttf)}
-:root{--bg:#0F1C16;--tx:#F7F2E4;--mu:#9DB0A5;--mu2:#D3DBD4;--act:#F0DDB0;--on:#1C1608;--early:#55AEFF;--good:#C4EE4A;--late:#FF7A3D;--plain:#F0DDB0;--glass:7,17,13;--sf2:#1D3127;--line:rgba(247,242,228,.13);--shd:0,0,0}
-.light{--bg:#FFFFFF;--tx:#0D1A14;--mu:#4F6258;--mu2:#2A3B32;--act:#17402F;--on:#F7F2E4;--early:#1668B8;--good:#6E9E12;--late:#B23A08;--plain:#17402F;--glass:255,255,255;--sf2:#E0E9E1;--line:rgba(13,26,20,.13);--shd:255,255,255}
+:root{--bg:#17171A;--tx:#F5F5F7;--mu:#A1A1AA;--mu2:#D4D4D8;--act:#F5F5F7;--on:#111113;--early:#4DA3FF;--good:#FFD24A;--late:#FF5D4D;--plain:#F5F5F7;--glass:11,11,13;--sf2:#2A2A2F;--line:rgba(255,255,255,.13);--shd:0,0,0}
+.light{--bg:#FFFFFF;--tx:#111113;--mu:#5E5E67;--mu2:#36363C;--act:#111113;--on:#FFFFFF;--early:#1668D8;--good:#D29400;--late:#C22F1D;--plain:#111113;--glass:255,255,255;--sf2:#E6E6EA;--line:rgba(17,17,19,.13);--shd:255,255,255}
 html,body{margin:0;height:100%;background:transparent;color:var(--tx);font-family:Txt,system-ui,Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
 #app{position:absolute;inset:0;border-radius:24px;overflow:hidden;background:var(--bg);isolation:isolate}
 #stage{position:absolute;inset:0 0 188px 0}
@@ -103,7 +103,7 @@ button{font:inherit;border:0;cursor:pointer;color:var(--tx)}
       :{run:['Run-up',cfg.runUp||''],gather:['Gather',''],air:['Release',cfg.air||''],pitch:['Pitched',cfg.lengthName||''],arrive:[cfg.arriveTitle||'Delivered',cfg.outcome||'']};
     t=P[ph]||['','']; $('ph').textContent=t[0]; $('phs').textContent=t[1];
     var show=(cfg.mode==='bat'&&(ph==='hit'||ph==='shot')&&cfg.contactText)||(cfg.mode==='bowl'&&ph==='arrive'&&cfg.badge);
-    b.style.display=show?'block':'none'; b.textContent=cfg.mode==='bat'?cfg.contactText:cfg.badge; var tn=cfg.tone||'plain'; b.style.background='var(--'+tn+')'; b.style.color=document.documentElement.classList.contains('light')?'#fff':'#0B140F';
+    b.style.display=show?'block':'none'; b.textContent=cfg.mode==='bat'?cfg.contactText:cfg.badge; var tn=cfg.tone||'plain'; b.style.background='var(--'+tn+')'; b.style.color=document.documentElement.classList.contains('light')&&tn!=='good'?'#fff':'#111113';
   }
   // says whether the bat follows the watch's readings or a typical shot, and which ball the see-through bat is
   function source(){ var i=ctrl.info().data||{}, h=''; if(cfg.mode==='bat'){ h=i.real?'Your real swing':'A typical '+esc((cfg.shotName||'shot').toLowerCase()); if(i.other) h='<i style="background:var(--act)"></i>This ball<br><i style="background:var(--'+(cfg.other.tone==='plain'?'tx':esc(cfg.other.tone))+')"></i>'+esc(cfg.other.name); } $('src').innerHTML=h; host('swing',(i.real?'real':'typical')+(i.other?' other':'')); }

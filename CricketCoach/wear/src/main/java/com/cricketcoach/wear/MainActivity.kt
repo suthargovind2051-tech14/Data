@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
         val ctx = LocalContext.current
         val s by LiveState.state.collectAsStateWithLifecycle()
         val rev by Settings.changes.collectAsStateWithLifecycle()
-        val p = remember(rev) { if (Settings.lightTheme(ctx)) LightPalette else DarkPalette }
+        val p by rememberUpdatedState(remember(rev) { if (Settings.lightTheme(ctx)) LightPalette else DarkPalette }) // read inside each screen, so an open one changes too
         val start = remember { if (Settings.setupDone(ctx)) "home" else "setup" } // fixed: a changing start screen would rebuild the whole navigation
         val nav = rememberSwipeDismissableNavController()
         val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
@@ -143,14 +143,14 @@ class MainActivity : ComponentActivity() {
     private fun More(p: Palette, rev: Int, onSetup: () -> Unit, onTeach: () -> Unit, onAuto: () -> Unit, upd: UpdateState, onUpdate: () -> Unit) {
         val ctx = LocalContext.current; val c = remember(rev) { Settings.config(ctx) }; val learned = c.shotModel.learnedShots()
         CompositionLocalProvider(LocalInk provides p.tx) { Listing(p) {
-            if (upd.offered) item { Big("Update to ${upd.info!!.name}", p.on, Color(0xFF08130D), "Takes a few minutes", onUpdate) }
+            if (upd.offered) item { Big("Update to ${upd.info!!.name}", p.on, Color(0xFF111113), "Takes a few minutes", onUpdate) }
             item { Big("Teach my shots", p.willow, p.onWillow, if (learned > 0) "Knows $learned of yours. Go again any time" else "Two minutes. Makes shot names right for you", onTeach) }
             item { Big("Bat and bowl", p.sf, p.tx, "The watch works out which", onAuto) }
             item {
                 val on = c.countMisses
                 Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(26.dp)).background(p.sf).clickable(role = Role.Switch) { Settings.setCountMisses(ctx, !on) }.padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { T("Count misses", p.tx, 16.sp, F.semi, align = TextAlign.Start); T(if (on) "Full swings from your stance" else "Only bat on ball", p.mu, 13.sp, align = TextAlign.Start, lines = 2) }
-                    Switch(checked = on, colors = SwitchDefaults.colors(checkedThumbColor = p.willow, checkedTrackColor = p.willow.copy(alpha = .4f)))
+                    Switch(checked = on, colors = SwitchDefaults.colors(checkedThumbColor = p.willow, checkedTrackColor = p.willow.copy(alpha = .5f), uncheckedThumbColor = p.mu, uncheckedTrackColor = p.track))
                 }
             }
             item { Big("Change setup", p.sf, p.tx, (if (c.watchOnLeftWrist) "Left wrist" else "Right wrist") + ", " + (if (c.rightHandedBatter) "right-handed" else "left-handed"), onSetup) }
@@ -222,4 +222,4 @@ class MainActivity : ComponentActivity() {
 }
 
 /** text colour for list headings */
-private val LocalInk = compositionLocalOf { Color(0xFFF7F2E4) }
+private val LocalInk = compositionLocalOf { Color(0xFFF5F5F7) }
