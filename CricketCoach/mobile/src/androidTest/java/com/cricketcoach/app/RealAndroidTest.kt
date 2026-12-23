@@ -51,7 +51,7 @@ class RealAndroidTest {
         }
         wait("camera let go") { Film.now == null }
         store.all().forEach { c -> val t = times(c.file); val kb = c.file.length() / 1000; Log.i("SEEN", "clip ${c.id}: $kb kB, ${t.size} pictures, ${c.lenMs} ms, hit at ${c.hitMs}, starts at ${c.inMs}, ${c.fps} fps, ${c.width}x${c.height} turned ${c.turn}")
-            assertTrue("about three seconds", c.lenMs in 2300..4200); assertTrue("hit inside", c.hitMs in 1400..(c.lenMs - 900)); assertTrue("small, $kb kB", kb < 5000); assertEquals("the file is as long as promised", c.lenMs / 1000f, t.last() / 1e6f, .1f); val gap = t.zipWithNext().maxOf { (a, b) -> b - a } / 1000; Log.i("SEEN", "longest wait between two pictures $gap ms"); assertTrue("in order", t.zipWithNext().all { (a, b) -> b > a }); assertTrue("pictures keep coming, $gap ms", gap < 1500) // a slow emulator stutters
+            assertTrue("about three seconds", c.lenMs - c.inMs in 2300..3200); assertTrue("hit inside", c.hitMs in 1400..(c.lenMs - 900)); assertTrue("small, $kb kB", kb < 5000); assertEquals("the file is as long as promised", c.lenMs / 1000f, t.last() / 1e6f, .1f); val gap = t.zipWithNext().maxOf { (a, b) -> b - a } / 1000; Log.i("SEEN", "longest wait between two pictures $gap ms"); assertTrue("in order", t.zipWithNext().all { (a, b) -> b > a }); assertTrue("pictures keep coming, $gap ms", gap < 1500) // a slow emulator stutters
             val r = MediaMetadataRetriever(); r.setDataSource(c.file.path); assertNotNull(r.getFrameAtTime(c.hitMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)); r.release() }
         // the copy for sharing: slower, upright, with the words on it
         val c = store.all().last(); val e = runBlocking { repo.latest.first() }.second.first { it.id == c.id }; val slow = File(out, "slow.mp4"); val f = androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.archivo_wide)!!; val t0 = SystemClock.elapsedRealtime()
@@ -68,6 +68,8 @@ class RealAndroidTest {
 
     @Test fun c_passwordStaysInTheKeyStore() = runBlocking<Unit> { val s = Backup.box.seal("sécret 12"); assertFalse(s.contains("cret")); assertEquals("sécret 12", Backup.box.open(s)); assertNull(Backup.box.open("rubbish")); assertNotEquals(s, Backup.box.seal("sécret 12"))
         Backup.turnOn(ctx, Backup.fileOnPhone(ctx), "secret1", true); val u = Backup.fileOnPhone(ctx); val n = Backup.read(ctx, u).size; Backup.now(ctx); assertTrue(n > 60); assertTrue(String(BackupCodec.open(Backup.read(ctx, u), "secret1")).contains("cricket-coach")); assertNull(Backup.state(ctx).first().error)
+        // someone deletes the file: the next save makes a new one
+        ctx.contentResolver.delete(u, null, null); Backup.now(ctx); val u2 = android.net.Uri.parse(Backup.state(ctx).first().uri); assertNotEquals(u, u2); assertEquals(n / 400, Backup.read(ctx, u2).size / 400)
         // by itself, after a change
         val was = Backup.state(ctx).first().doneMs; Backup.schedule(ctx, 1); val t = SystemClock.elapsedRealtime(); while (Backup.state(ctx).first().doneMs == was) { assertTrue("saved by itself", SystemClock.elapsedRealtime() - t < 40_000); Thread.sleep(200) }; Backup.turnOff(ctx) }
 

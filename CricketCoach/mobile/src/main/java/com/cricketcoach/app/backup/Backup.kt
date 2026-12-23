@@ -94,8 +94,8 @@ object Backup {
         if (!onPhone) runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
         val old = ctx.backupStore.data.first()
         try {
-            write(ctx, uri, BackupCodec.lock(export(ctx), password))
-            ctx.backupStore.edit { it[K.uri] = uri.toString(); it[K.name] = nameOf(ctx, uri); it[K.pass] = box.seal(password); it[K.done] = System.currentTimeMillis(); it[K.phone] = onPhone; it.remove(K.error) }
+            val at = put(ctx, uri, BackupCodec.lock(export(ctx), password), onPhone)
+            ctx.backupStore.edit { it[K.uri] = at.toString(); it[K.name] = nameOf(ctx, at); it[K.pass] = box.seal(password); it[K.done] = System.currentTimeMillis(); it[K.phone] = onPhone; it.remove(K.error) }
         } catch (e: Exception) { ctx.backupStore.edit { it.clear(); it.putAll(*old.asMap().map { (k, v) -> @Suppress("UNCHECKED_CAST") ((k as Preferences.Key<Any>) to v) }.toTypedArray()) }; throw e }
         old[K.uri]?.takeIf { it != uri.toString() }?.let { forgetPermission(ctx, it) }
     }
@@ -106,7 +106,7 @@ object Backup {
     suspend fun now(ctx: Context) = withContext(Dispatchers.IO) { saving.withLock {
         val s = ctx.backupStore.data.first(); val uri = s[K.uri] ?: return@withLock
         val pass = s[K.pass]?.let(box::open) ?: throw NeedsPlayer("The backup password isn't on this phone any more. Set up backup again")
-        write(ctx, Uri.parse(uri), BackupCodec.lock(export(ctx), pass)); ctx.backupStore.edit { if (it[K.uri] == uri) { it[K.done] = System.currentTimeMillis(); it.remove(K.error) } }
+        val at = put(ctx, Uri.parse(uri), BackupCodec.lock(export(ctx), pass), s[K.phone] == true); ctx.backupStore.edit { if (it[K.uri] == uri) { it[K.uri] = at.toString(); it[K.done] = System.currentTimeMillis(); it.remove(K.error) } }
     } }
     internal suspend fun failed(ctx: Context, why: String) { ctx.backupStore.edit { if (it[K.uri] != null) it[K.error] = why } }
 
@@ -120,6 +120,9 @@ object Backup {
 
     // ---- files ----
     fun read(ctx: Context, uri: Uri): ByteArray = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("That file couldn't be opened")
+    /** the file in Downloads can disappear: deleted by hand, or tidied away by Android while it was still empty. Then a new one is made */
+    private fun put(ctx: Context, uri: Uri, bytes: ByteArray, onPhone: Boolean): Uri { var at = uri; var tries = 0
+        while (true) try { write(ctx, at, bytes); return at } catch (e: java.io.IOException) { if (!onPhone || e.cause !is java.io.FileNotFoundException || ++tries > 3) throw e; Thread.sleep(300L * tries); at = fileOnPhone(ctx) } }
     /** storage apps differ in what they accept, so the usual ways are tried in turn */
     fun write(ctx: Context, uri: Uri, bytes: ByteArray) {
         var last: Exception? = null

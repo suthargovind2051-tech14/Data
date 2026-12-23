@@ -67,6 +67,7 @@ class ShareCard(private val ctx: Context, private val a: Analytics, private val 
         fun file(ctx: Context, b: Bitmap): File = com.cricketcoach.app.ui.screens.shareFileFor(ctx, "cricket-coach.png").also { f -> f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         val canSave get() = Build.VERSION.SDK_INT >= 29 // older Android needs a permission for this; sharing works everywhere
         /** into the gallery, album Cricket Coach */
-        fun save(ctx: Context, b: Bitmap): Boolean = runCatching { val r = ctx.contentResolver; val u = r.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, "cricket-coach-${System.currentTimeMillis()}.png"); put(MediaStore.MediaColumns.MIME_TYPE, "image/png"); put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Cricket Coach") })!!; r.openOutputStream(u)!!.use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }.getOrDefault(false)
+        fun save(ctx: Context, b: Bitmap): Boolean = (1..2).any { once(ctx, b) }
+        private fun once(ctx: Context, b: Bitmap): Boolean = runCatching { val r = ctx.contentResolver; val u = r.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, "cricket-coach-${System.currentTimeMillis()}.png"); put(MediaStore.MediaColumns.MIME_TYPE, "image/png"); put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Cricket Coach") })!!; r.openOutputStream(u)!!.use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }.getOrDefault(false)
     }
 }
