@@ -9,7 +9,7 @@ A batting and bowling coach for the watch and the phone. The watch reads its mot
 | `core/` | The detection engine, in plain Java, with its test benches. |
 | `wear/` | The watch app: live verdicts, on-watch corrections, *Teach my shots*, length tagging, offline queue. |
 | `mobile/` | The phone app: Today, Balls, Progress and You, in dark and light. |
-| `mobile/src/main/assets/replay/` | The 3D nets replay (three.js). It uses your shot type, hand, verdict and measured swing curve. The body movement and the ball's path are drawn for illustration. Sources and licences are in `CREDITS.txt`. |
+| `mobile/src/main/assets/replay/` | The 3D nets replay (three.js). The bat follows your measured swing (forearm angle and timing). Body, wrists and the ball's path are drawn to fit. Sources and licences are in `CREDITS.txt`. |
 
 ## Get the APKs without Android Studio (GitHub, free)
 
@@ -30,7 +30,7 @@ You need **Android Studio Ladybug (2024.2) or newer**, which includes JDK 17.
 2. **Phone:** turn on Developer options and USB debugging on the S25 FE, plug it in, choose the `mobile` run configuration and press Run.
 3. **Watch:** on the Watch 5, go to Settings › About watch › Software and tap *Software version* 5 times. Then in Developer options turn on *ADB debugging* and *Wireless debugging*. In Android Studio use **Pair devices using Wi-Fi**, choose the `wear` run configuration and press Run.
 4. Both apps share the application ID `com.cricketcoach`. Install both from the same machine so they're signed with the same debug key; the watch and phone only talk to each other when the keys match.
-5. On the watch, allow **Sensors** (for heart rate) and **Notifications** when asked.
+5. On the watch, allow **Sensors** (for heart rate), **Notifications**, and **Location** (only for running speed) when asked.
 
 ## First ten minutes
 
@@ -65,6 +65,14 @@ You need **Android Studio Ladybug (2024.2) or newer**, which includes JDK 17.
 
 The coach only speaks when the balls show it: at least five balls of a shot, an average clearly outside what luck gives, and most balls agreeing. Progress is called up or down only when the change is bigger than chance.
 
+## New in 7.0
+
+- **Your real swing in 3D.** Every shot carries the path of your wrist, 50 readings a second. Balls from earlier versions use their raw recording, if it was kept. *Next to your best* and *Next to your worst* swing a second bat along, with the differences in numbers.
+- **Running.** The watch counts strides and turns after a shot: runs, distance, top and average speed. Speed comes from GPS when there is a signal; otherwise from steps and height, and then it is marked as an estimate. Switch GPS off under *You*.
+- **Ball video, off by default.** *You > Film every ball*. The phone films all the time but only keeps the last seconds in memory; about three seconds around each ball are saved, usually 2 to 3 MB. Clips stay under the limit you choose (250 MB to 2 GB), the oldest go first, and anything not marked *Keep* is deleted after 30 days. No sound is recorded. While it's off, the camera is never opened.
+- **Share card.** A picture of the session, as a post or a story.
+- **Backup.** *You > Backup*: choose a password, then a place in Android's file picker, for example Google Drive. The file is encrypted on the phone (AES-256, PBKDF2) and saved again after changes. A forgotten password can't be recovered. Clips and raw recordings aren't included.
+
 ## App icon
 
 Three icons: **On time** (the default), **Swing** and **Black and gold**. Switch in **You › App icon**; the watch follows.
@@ -81,13 +89,16 @@ To publish: raise both `versionCode`s, build, put both APKs in `apk/`, commit, r
 
 `./gradlew :core:bench :mobile:testDebugUnitTest :wear:testDebugUnitTest`
 
-- **Core:** 476 checks on simulated swings and deliveries: shots, misses, leaves and fidgets that must not count, both hands and wrists, 100 to 200 readings a second, timing error, shot certainty and tiredness.
+- **Core:** 918 checks on simulated swings and deliveries: shots, misses, leaves and fidgets that must not count, both hands and wrists, 100 to 200 readings a second, timing error, shot certainty, tiredness, the swing path and running.
 - **Phone and watch:** the real screens, database and messages on simulated devices, including damaged and repeated messages, and checks that the coach doesn't invent habits from random balls.
+- **On a real Android** (device or emulator): `tools/on-device.sh` films, cuts, plays and shares clips, and checks the key store and the 3D page.
 
 ## Honest limits
 
 - **Simulated, not field-tested.** Every accuracy figure comes from simulated swings. Real ones will differ, which is why the app records raw readings: they are what the thresholds in `SwingAnalyzer` and `DeliveryAnalyzer` should be tuned on next.
-- **The watch can't see the ball.** It can't know where the ball went, or how many runs it was worth, so the app doesn't say.
+- **The watch can't see the ball.** It can't know where the ball went, or how many runs it was worth. *Ran 2* means you ran two lengths, not what the umpire gave.
+- **Running without GPS is a rough estimate** (steps times a typical stride). With GPS the watch learns your stride and gets closer.
+- **Video marks can be off by about a tenth of a second**, because the watch and phone clocks are matched over Bluetooth.
 
 ## Architecture
 

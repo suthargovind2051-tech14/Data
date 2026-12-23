@@ -28,7 +28,7 @@ class ShareCard(private val ctx: Context, private val a: Analytics, private val 
     private fun facts(): List<Triple<String, String, String>> = if (batting) listOfNotNull(
         a.shots.filter { it.timed.size >= 4 && it.onTime > 0 }.maxByOrNull { it.onTime.toFloat() / it.timed.size }?.let { Triple("${it.onTime}/${it.timed.size}", "", "${Analytics.label(it.shot).lowercase()} on time\nyour best shot") },
         a.bestBat?.let { Triple("%.0f".format(it.batSpeedKmh), "km/h", "fastest bat\nestimate") },
-        if (runs.isNotEmpty()) metres(runs.sumOf { it.distanceM }).let { (v, u) -> Triple(v, u, "running, about\ntop %.0f km/h".format(runs.maxOf { it.topKmh }) + if (runs.all { it.gps }) "" else ", estimate") } else null)
+        if (runs.isNotEmpty()) metres(runs.sumOf { it.distanceM }).let { (v, u) -> Triple("~$v", u, "run in total\ntop %.0f km/h".format(runs.maxOf { it.topKmh }) + if (runs.all { it.gps }) "" else ", estimate") } else null)
     else listOfNotNull(if (!a.front) Triple("%.0f".format(a.topPace), "km/h", "fastest\nestimate") else null, if (!a.front) Triple("%.0f".format(a.avgPace), "km/h", "average\nestimate") else null,
         if (a.runUps.isNotEmpty()) Triple("%.0f".format(a.avgRunUp), "", "run-up steps\na minute") else null, if (a.compared.isNotEmpty()) Triple("${a.steady}/${a.compared.size}", "", "at the usual\narm speed") else null).take(3)
 
