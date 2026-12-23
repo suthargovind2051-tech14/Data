@@ -42,17 +42,17 @@ object SlowClip {
             enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC); enc.configure(of, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); val g = Gl(enc.createInputSurface(), w, h, c.turn, card(w, h, title, note, tone, face, small)); gl = g; enc.start()
             dec = MediaCodec.createDecoderByType(inf.getString(MediaFormat.KEY_MIME)!!); dec.configure(inf, g.surface, null, 0); dec.start()
             val m = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4); mux = m
-            val slow = SlowMap(c.hitMs * 1000L, c.fps); val z = slow.map(c.inMs * 1000L); val info = MediaCodec.BufferInfo(); var track = -1; var fed = false; var seen = false; var last = Long.MIN_VALUE; val until = System.nanoTime() + 60_000_000_000L
+            val slow = SlowMap(c.hitMs * 1000L, c.fps); val z = slow.map(c.inMs * 1000L); val info = MediaCodec.BufferInfo(); var track = -1; var fed = false; var seen = false; var last = -1_000_000L; var drawn = 0;  val until = System.nanoTime() + 60_000_000_000L
             while (true) {
                 check(System.nanoTime() < until) { "took too long" }
                 if (!fed) { val i = dec.dequeueInputBuffer(2000); if (i >= 0) { val n = ex.readSampleData(dec.getInputBuffer(i)!!, 0); if (n < 0) { dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); fed = true } else { dec.queueInputBuffer(i, 0, n, ex.sampleTime, 0); ex.advance() } } }
                 if (!seen) { val i = dec.dequeueOutputBuffer(info, 2000); if (i >= 0) {
                     val us = slow.map(info.presentationTimeUs) - z; val use = info.size > 0 && info.presentationTimeUs >= c.inMs * 1000L && us - last >= 32_000; val end = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-                    dec.releaseOutputBuffer(i, use); if (use) { g.draw(us * 1000); last = us }; if (end) { seen = true; enc.signalEndOfInputStream() } } }
+                    dec.releaseOutputBuffer(i, use); if (use) { g.draw(us * 1000); last = us; drawn++ }; if (end) { seen = true; enc.signalEndOfInputStream() } } }
                 while (true) { val i = enc.dequeueOutputBuffer(info, if (seen) 5000 else 0)
                     if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = m.addTrack(enc.outputFormat); m.start(); continue }; if (i < 0) break
                     if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) m.writeSampleData(track, enc.getOutputBuffer(i)!!, info); enc.releaseOutputBuffer(i, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) { m.stop(); ok = true; return } }
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) { check(drawn > 1 && track >= 0) { "nothing to show" }; m.stop(); ok = true; return } }
             }
         } finally { runCatching { dec?.stop() }; runCatching { dec?.release() }; runCatching { enc?.stop() }; runCatching { enc?.release() }; gl?.release(); runCatching { mux?.release() }; ex.release(); if (!ok) out.delete() }
     }
