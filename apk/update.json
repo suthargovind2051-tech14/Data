@@ -1,0 +1,12 @@
+{
+  "name": "6.3.1",
+  "notes": "This is your first update from inside the app|If you can read 6.3.1 in You, updates work",
+  "phoneCode": 12,
+  "phoneUrl": "https://raw.githubusercontent.com/suthargovind2051-tech14/Data/0ba793819686fa27abe4d80622119c885d7be201/apk/CricketCoach-phone.apk",
+  "phoneSize": 33133000,
+  "phoneSha256": "189d019f8298fbc1ea817272ccbab147aa396eae6868c26c7e10ddd78ad337fb",
+  "watchCode": 10,
+  "watchUrl": "https://raw.githubusercontent.com/suthargovind2051-tech14/Data/0ba793819686fa27abe4d80622119c885d7be201/apk/CricketCoach-watch.apk",
+  "watchSize": 22922725,
+  "watchSha256": "1d5e54366b49ad8b08dfdd9bff0e3b31788ecb241560b20d73ea6b0dabad5ec9"
+}
