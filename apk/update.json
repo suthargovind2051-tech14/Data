@@ -1,12 +1,12 @@
 {
-  "name": "7.0",
-  "notes": "Your real swing in 3D, next to your best or your worst|Running speed and distance while you bat|Film every ball in slow motion, if you switch it on|Share card, and backup to Google Drive",
-  "phoneCode": 14,
-  "phoneUrl": "https://raw.githubusercontent.com/suthargovind2051-tech14/Data/d889e4b3ed47d0c0b40c7efdff6a36a246781dad/apk/CricketCoach-phone.apk",
-  "phoneSize": 16682059,
-  "phoneSha256": "0a19e2fc43d93ab564a572d963c46b03b78b30fa1dd51c3a1c374d77202ad638",
-  "watchCode": 12,
-  "watchUrl": "https://raw.githubusercontent.com/suthargovind2051-tech14/Data/d889e4b3ed47d0c0b40c7efdff6a36a246781dad/apk/CricketCoach-watch.apk",
-  "watchSize": 9205414,
-  "watchSha256": "b307918b21e80e90b5b092ab41a5726f10996c62ce715b5a57ec395e34e418a0"
+  "name": "7.1",
+  "notes": "Two new looks, Dark and Light, on phone and watch|The old green is gone",
+  "phoneCode": 15,
+  "phoneUrl": "https://raw.githubusercontent.com/suthargovind2051-tech14/Data/10f92b9355cc5109822b702dd2773aafaf09f40d/apk/CricketCoach-phone.apk",
+  "phoneSize": 16592596,
+  "phoneSha256": "3b8298f71e46e420f82bacbbb06ba20035340377fa0897da401ac4b56c5d68f1",
+  "watchCode": 13,
+  "watchUrl": "https://raw.githubusercontent.com/suthargovind2051-tech14/Data/10f92b9355cc5109822b702dd2773aafaf09f40d/apk/CricketCoach-watch.apk",
+  "watchSize": 9278260,
+  "watchSha256": "24a219f5d202e04c27d3dda005f6803d822faf9a2cd547f5d7f80811d5b7d2bc"
 }
