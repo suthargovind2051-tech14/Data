@@ -1,0 +1,30 @@
+{
+  "name": "cricfy-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CricFy server: box cricket planning, votes, cost splitting and reminders",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node dist/node.js",
+    "dev": "tsx src/node.ts",
+    "build": "node scripts/build.mjs",
+    "migrate": "tsx src/migrate-cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test --test-concurrency=4 test/*.test.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "hash-wasm": "^4.13.0",
+    "hono": "^5.0.5",
+    "postgres": "^4.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}

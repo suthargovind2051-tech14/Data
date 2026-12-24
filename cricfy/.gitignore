@@ -1,0 +1,9 @@
+node_modules/
+dist/
+server/supabase/functions/api/index.js
+.env
+*.jks
+*.keystore
+google-services.json
+android/.kotlin/
+android/local.properties

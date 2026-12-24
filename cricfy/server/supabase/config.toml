@@ -1,0 +1,6 @@
+project_id = "cricfy"
+
+# The app has its own logins, so Supabase's token check is off for this function.
+[functions.api]
+verify_jwt = false
+entrypoint = "./functions/api/index.js"
