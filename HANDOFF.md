@@ -185,10 +185,12 @@ Code: `core/.../vids/Updates.kt` (reading the folder, checks), `data/Updater.kt`
 
 ## 5. Signing key
 
-`keystore/keval.jks`; the alias and password are in `vids/build.gradle.kts`.
+The key and its passwords are not in this repo. They are in the source zips of 1.0.109 and older, which the owner keeps private: `PlayPro/keystore/keval.jks`, and the passwords in `PlayPro/vids/build.gradle.kts`.
+
+To sign a release, put the key at `keystore/keval.jks` (or set `SIGNING_KEY_FILE`) and give `SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD` as environment variables or in `secrets.properties` in the project's root. Git ignores both files. Without the key, builds are signed with a debug key: they compile and can be tested, but won't install over the owner's app.
 
 - Every update must be signed with this same key, or Android refuses to install it over the old app. If the key is lost, users have to uninstall first.
-- Vibe Music uses the same key. Anyone who has it can make a fake update for both apps, so never publish this zip or put it in a public repository.
+- Vibe Music uses the same key. Anyone who has it can make a fake update for both apps, so never commit it, even to a private repository, and never publish a source zip that holds it.
 
 Certificate SHA-256: `BC:AA:DC:86:3B:A7:81:69:73:1A:F7:2D:D9:22:24:A7:15:34:3A:62:40:06:09:A9:66:7D:3B:51:EA:92:7D:1F`
 
@@ -272,6 +274,6 @@ These were set for Vibe Music. Follow them here unless told otherwise.
 - For new designs, show mockups first (dark and light) and build only after a clear "build". Bug fixes asked for directly can be built straight away.
 - Professional interface text: no emoji and no dashes in the interface.
 - Never ask for tokens, keys or passwords in the chat.
-- Every release: send the APK and the matching source zip, and back both up to Google Drive. Do not push to GitHub or open a pull request.
+- Every release: send the APK and the matching source zip, and back both up to Google Drive. On 24 December 2026 the owner asked to move the project to Claude Code with a git repo, so the code now goes to GitHub, without the signing key.
 - **Never strip pictures from inside `res/` when making a source zip.** That is how the icons went missing.
 - Say plainly what was tested and what was not.
