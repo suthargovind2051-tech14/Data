@@ -25,6 +25,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import android.webkit.CookieManager
 import android.webkit.WebView
+import com.keval.music.core.yt.GoogleSignIn
+import com.keval.music.core.yt.GoogleSignIn.Route
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -129,7 +131,7 @@ class SignInTest {
 
     private fun tokens(answer: String?) {
         val am = AccountManager.get(app)
-        if (answer != null) am.setAuthToken(Account(EMAIL, "com.google"), com.keval.music.core.yt.GoogleSignIn.deviceToken, answer)
+        if (answer != null) am.setAuthToken(Account(EMAIL, "com.google"), GoogleSignIn.deviceToken, answer)
     }
 
     @Test fun pickingAnAccountSignsInWithoutTyping() {
@@ -191,9 +193,9 @@ class SignInTest {
         app.youTube.ended = true
         pickAccount()
         waitFor("the link") { field<WebView>("web") != null && lastUrl == LINK }
+        googleCookies()
         cookies("SID=abc", "SAPISID=sapsecret", "__Secure-3PSID=x", "LOGIN_INFO=li")
-        at("https://m.youtube.com/?app=m")
-        waitFor("the reason") { seen("Google signed you in, but YouTube didn't") }
+        everyWay("Google signed you in, but YouTube didn't", "https://m.youtube.com/?app=m")
         assertFalse(app.account.state.value.signedIn)
         shot("phone-3-failed")
         rule.onNodeWithText("Copy details").performClick()
@@ -251,9 +253,9 @@ class SignInTest {
         waitFor("the link") { field<WebView>("web") != null && lastUrl == LINK }
         shot("tv-2-working")
         app.youTube.ended = true
+        googleCookies()
         cookies("SID=abc", "SAPISID=sap", "__Secure-3PSID=x", "LOGIN_INFO=li")
-        at("https://m.youtube.com/")
-        waitFor("the reason") { seen("Google signed you in, but YouTube didn't") }
+        everyWay("Google signed you in, but YouTube didn't", "https://m.youtube.com/")
         pass(1_500)
         shot("tv-3-failed")
         rule.onNodeWithText("Show details").performClick()
@@ -269,9 +271,9 @@ class SignInTest {
         pickAccount()
         waitFor("the link") { field<WebView>("web") != null && lastUrl == LINK }
         app.youTube.ended = true
+        googleCookies()
         cookies("SID=abc", "SAPISID=sap", "__Secure-3PSID=x", "LOGIN_INFO=li")
-        at("https://m.youtube.com/")
-        waitFor("the reason") { seen("Google signed you in, but YouTube didn't") }
+        everyWay("Google signed you in, but YouTube didn't", "https://m.youtube.com/")
         shot("rear-2-failed")
     }
 
@@ -293,13 +295,125 @@ class SignInTest {
 
     @Test fun aSlowYouTubeIsAskedOnceMoreAndASessionThatWorksIsKept() {
         toForm()
-        val first = lastUrl
-        cookies("SID=abc", "SAPISID=sap", "__Secure-3PSID=x")
-        rule.runOnUiThread { web.loadUrl("about:blank") }
-        at("https://m.youtube.com/")
-        waitFor("asked once more") { field<WebView>("web") == null || lastUrl == first }
+        youTubeCookies()
+        at("https://music.youtube.com/")
+        waitFor("asked for its own part") { field<WebView>("web") == null || lastUrl == GoogleSignIn.page(Route.SITE, EMAIL) }
         // YouTube's part never comes, but YouTube knows the person: that's what counts.
         waitFor("signed in") { app.account.state.value.signedIn }
+    }
+
+    private fun googleCookies() = listOf("SID=g1", "SAPISID=g2", "__Secure-3PSID=g3").forEach { CookieManager.getInstance().setCookie("https://accounts.google.com", "$it; Domain=.google.com; Path=/; Secure") }
+    private fun youTubeCookies() = cookies("SID=abc", "SAPISID=sap", "__Secure-3PSID=x")
+    private val oops = "https://www.youtube.com/oops"
+    private fun copied(): String { rule.onNodeWithText("Copy details").performClick(); return app.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString() }
+
+    /** YouTube says no each time: the reason comes once every way was tried. */
+    private fun everyWay(reason: String, page: String) {
+        waitFor(reason) {
+            if (field<WebView>("web") != null && !seen(reason)) at(page)
+            seen(reason)
+        }
+    }
+
+    /** What happened on the owner's phone with 1.0.103: Google passed the person on, and YouTube showed its error page. */
+    @Test fun youTubesErrorPageMakesTheAppTakeTheNextWayByItself() {
+        toForm()
+        assertEquals(GoogleSignIn.page(Route.MUSIC, EMAIL), lastUrl)
+        googleCookies()
+        at(oops)
+        waitFor("the second way") { lastUrl == GoogleSignIn.page(Route.SITE, EMAIL) }
+        assertTrue("nothing to do meanwhile", seen("Finishing with YouTube"))
+        assertTrue("Google still knows the person", CookieManager.getInstance().getCookie("https://accounts.google.com").contains("SID=g1"))
+        at(oops)
+        waitFor("the third way") { lastUrl == GoogleSignIn.page(Route.YOUTUBE) }
+        youTubeCookies(); cookies("LOGIN_INFO=li")
+        at("https://www.youtube.com/")
+        waitFor("signed in") { app.account.state.value.signedIn }
+        assertEquals("Test Person", app.account.state.value.name)
+        waitFor("the first sync") { app.account.state.value.lastSync > 0 && !app.account.state.value.syncing }
+        assertNull(app.account.state.value.error)
+    }
+
+    @Test fun whenEveryWayFailsItSaysSoAndTheNextTryStartsAnotherWay() {
+        toForm()
+        googleCookies()
+        val seenWays = mutableListOf(lastUrl)
+        repeat(3) { at(oops); waitFor("way ${it + 2}") { lastUrl != seenWays.last() }; seenWays += lastUrl }
+        assertEquals(4, seenWays.toSet().size)
+        at(oops)
+        waitFor("the reason") { seen("Google signed you in, but YouTube didn't") }
+        val text = copied()
+        println(text)
+        assertTrue("YouTube showed its sign-in error page. Google: signed in" in text)
+        listOf("g1", "g2", "g3", "someone").forEach { assertFalse(it, it in text) }
+        rule.onNodeWithText("Try again").performClick()
+        waitFor("a fresh start") { seen("Pick an account") }
+        pickAccount()
+        waitFor("another way first") { lastUrl == GoogleSignIn.page(Route.SITE, EMAIL) && CookieManager.getInstance().getCookie("https://accounts.google.com") == null }
+        assertNull("and from nothing", CookieManager.getInstance().getCookie("https://accounts.google.com"))
+    }
+
+    @Test fun aSessionCountsEvenWhenThePageNeverSaysItFinished() {
+        toForm()
+        googleCookies(); youTubeCookies(); cookies("LOGIN_INFO=li")
+        waitFor("signed in") { app.account.state.value.signedIn }
+    }
+
+    @Test fun aBlockerIsNamed() {
+        toForm()
+        googleCookies()
+        app.youTube.shut += "accounts.youtube.com"
+        repeat(4) { val was = lastUrl; at(oops); if (it < 3) waitFor("next") { lastUrl != was } }
+        waitFor("the reason") { seen("Something is blocking the sign-in") }
+        assertTrue(seen("accounts.youtube.com"))
+        shot("phone-5-blocked")
+    }
+
+    @Test fun detailsAreThereWhileGooglesPageIsOpen() {
+        toForm()
+        at("https://accounts.google.com/v3/signin/challenge/pwd?TL=secret")
+        val text = copied()
+        assertTrue("Way: by YouTube Music" in text)
+        assertTrue("Page: accounts.google.com/v3/signin/challenge/pwd" in text)
+        assertFalse("secret" in text)
+    }
+
+    @Test fun googleAskingAgainDuringTheNextWayIsShown() {
+        toForm()
+        googleCookies()
+        at(oops)
+        waitFor("the second way") { seen("Finishing with YouTube") }
+        at("https://accounts.google.com/v3/signin/challenge/dp?x=1")
+        waitFor("Google's page") { seen("Google wants you to confirm") }
+    }
+
+    @Test fun ifGoogleDoesNotKnowThePersonItAsksOnceMoreOnly() {
+        toForm()
+        at(oops)
+        waitFor("the form again") { lastUrl == GoogleSignIn.page(Route.SITE, EMAIL) }
+        assertTrue(seen("Google wants you to confirm"))
+        at(oops)
+        waitFor("the reason") { seen("YouTube didn't") }
+    }
+
+    @Config(qualifiers = "w960dp-h540dp-land-television-mdpi-notouch")
+    @Test fun onATvBackOffersToGoOnOrShowTheDetails() {
+        waitFor("the choice") { seen("Choose your account") }
+        rule.onNodeWithText("Type an email").performClick()
+        waitFor("Google's page") { field<WebView>("web") != null }
+        fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(500) }
+        pass(500)
+        back()
+        assertTrue(seen("Stop signing in?"))
+        shot("tv-5-back")
+        rule.onNodeWithText("Show details").performClick()
+        waitFor("details") { seen("What happened") }
+        back()
+        assertFalse(seen("What happened"))
+        assertFalse(rule.activity.isFinishing)
+        back()
+        rule.onNodeWithText("Stop").performClick()
+        waitFor("closing") { rule.activity.isFinishing }
     }
 
     @Test fun googlesPageNotOpeningOrStoppingIsExplained() {
@@ -364,5 +478,9 @@ class SignInTest {
             assertFalse(left("https://accounts.google.com/v3/signin/challenge/pwd"))
         }
         assertTrue(seen("Your email is filled in"))
+        // Google's way back can end at the store page; the next way is taken then.
+        googleCookies()
+        rule.runOnUiThread { assertTrue(left("https://play.google.com/store/apps/details?id=x")) }
+        waitFor("the next way") { lastUrl == GoogleSignIn.page(Route.SITE, EMAIL) }
     }
 }

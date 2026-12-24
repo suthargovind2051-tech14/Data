@@ -13,14 +13,27 @@ import kotlin.test.assertTrue
 class GoogleSignInTest {
     private val google = "SID=abc; SAPISID=sap; __Secure-3PSID=x"
 
-    @Test fun startsOnGooglesPageWithTheEmailFilledIn() {
-        assertTrue(GoogleSignIn.page().startsWith("https://accounts.google.com/ServiceLogin?"))
-        assertFalse("Email=" in GoogleSignIn.page())
-        assertFalse("Email=" in GoogleSignIn.page(" "))
-        val p = GoogleSignIn.page("a.b+c@example.com")
-        assertTrue("&Email=a.b%2Bc%40example.com&login_hint=a.b%2Bc%40example.com" in p)
-        assertTrue("continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Dm" in p)
+    @Test fun everyWayStartsRightAndCarriesTheEmail() {
+        val r = GoogleSignIn.Route.entries
+        assertEquals("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com%2F&hl=en", GoogleSignIn.page(GoogleSignIn.Route.MUSIC))
+        // The same address youtube.com's own Sign in link has.
+        assertEquals(
+            "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Den%26next%3Dhttps%253A%252F%252Fwww.youtube.com%252F&hl=en",
+            GoogleSignIn.page(GoogleSignIn.Route.SITE),
+        )
+        assertEquals("https://www.youtube.com/signin", GoogleSignIn.page(GoogleSignIn.Route.YOUTUBE, "a@example.com"))
+        for (x in r - GoogleSignIn.Route.YOUTUBE) {
+            assertTrue(GoogleSignIn.page(x, "a.b+c@example.com").endsWith("&Email=a.b%2Bc%40example.com&login_hint=a.b%2Bc%40example.com"))
+            assertFalse("Email=" in GoogleSignIn.page(x, " "))
+        }
         assertTrue(GoogleSignIn.deviceToken.startsWith("weblogin:service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F"))
+    }
+
+    @Test fun eachAttemptTriesEveryWayAndStartsWithAnother() {
+        for (n in 0..5) assertEquals(GoogleSignIn.Route.entries.toSet(), GoogleSignIn.routes(n).toSet())
+        assertEquals(GoogleSignIn.Route.MUSIC, GoogleSignIn.routes(0).first())
+        assertEquals(3, (0..2).map { GoogleSignIn.routes(it).first() }.toSet().size)
+        assertTrue((0..5).none { GoogleSignIn.routes(it).first() == GoogleSignIn.Route.YOUTUBE })
     }
 
     @Test fun theEmailCannotCarryAScript() {
@@ -46,6 +59,9 @@ class GoogleSignInTest {
         assertEquals(GoogleSignIn.Place.REFUSED, at("https://accounts.google.com/v3/signin/rejected?rrk=46"))
         assertEquals(GoogleSignIn.Place.YOUTUBE, at("https://m.youtube.com/?app=m#x"))
         assertEquals(GoogleSignIn.Place.YOUTUBE, at("https://www.youtube.com/signin?a=b|c"))
+        assertEquals(GoogleSignIn.Place.OOPS, at("https://www.youtube.com/oops"))
+        assertEquals(GoogleSignIn.Place.OOPS, at("https://m.youtube.com/oops?x=1"))
+        assertEquals(GoogleSignIn.Place.OTHER, at("https://notyoutube.com/oops"))
         assertEquals(GoogleSignIn.Place.OTHER, at("https://notyoutube.com/"))
         assertEquals(GoogleSignIn.Place.OTHER, at("about:blank"))
         assertTrue(GoogleSignIn.asksWho("https://accounts.google.com/v3/signin/identifier?x"))

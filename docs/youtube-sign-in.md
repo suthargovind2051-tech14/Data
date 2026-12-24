@@ -19,7 +19,11 @@ own sign-in page, inside the app**. There is no Google Cloud setup, no test-user
 3. Google may refuse this for apps other than its own. Unskip then opens Google's page with your
    email filled in, and you confirm there (a prompt on your phone, a saved password, or the
    password). Which of these you get is Google's choice, and an app can't skip it.
-4. When YouTube has finished its part, Unskip asks YouTube who you are and only then keeps the
+4. Google then passes you on to YouTube. There is more than one way for that, and in 1.0.103 the
+   only one used ended on YouTube's page "There was an issue signing you in to YouTube". From
+   1.0.104 Unskip knows that page, and takes the next way by itself (four in all, `GoogleSignIn.Route`).
+   Google already knows you by then, so you aren't asked again.
+5. When YouTube has finished its part, Unskip asks YouTube who you are and only then keeps the
    sign-in and closes the page.
 
 **Type an email instead** opens Google's page empty. A device with no Google on it (some TV boxes
@@ -33,7 +37,9 @@ reaches YouTube signed in, the page closes by itself and the first sync starts.
 ### When it fails
 
 Unskip says which step failed and offers **Try again**, **Copy details** and **Send details** (a TV
-shows the details, to take a picture of). The details hold the app and Android versions, the device's
+shows the details, to take a picture of). **Copy details** is also at the top of Google's page the
+whole time; on a TV, press Back there. If the device can't reach one of the addresses Google needs
+(an ad blocker, VPN or private DNS can stop accounts.youtube.com), Unskip says which one. The details hold the app and Android versions, the device's
 make and model, the pages passed (without what follows the address), which parts of the session were there (by name only) and the
 error. They never hold an email, a password or a sign-in key.
 

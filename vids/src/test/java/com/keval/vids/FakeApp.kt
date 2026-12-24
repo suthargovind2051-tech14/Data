@@ -111,6 +111,8 @@ class FakeYouTube : Interceptor {
     val asked = CopyOnWriteArrayList<String>()
     @Volatile var ended = false
     @Volatile var offline = false
+    /** Hosts a blocker on the device stops. */
+    val shut = CopyOnWriteArrayList<String>()
     /** Endpoints or lists that answer with an error of YouTube's. */
     val broken = CopyOnWriteArrayList<String>()
 
@@ -164,6 +166,7 @@ class FakeYouTube : Interceptor {
         val req = chain.request()
         val body = Buffer().also { req.body?.writeTo(it) }.readUtf8()
         asked += req.url.encodedPath + " " + Regex(""""(browseId|continuation|feedbackTokens|videoId)":\[?"([^"]+)"""").find(body)?.groupValues?.get(2).orEmpty()
+        if (req.url.host in shut) throw java.net.UnknownHostException(req.url.host)
         if (offline) throw java.net.UnknownHostException("www.youtube.com")
         val code = if (ended) 401 else if (broken.any { it in asked.last() }) 500 else 200
         val text = if (req.url.host.endsWith("youtube.com") && "/youtubei/" in req.url.encodedPath) answer(req.url.encodedPath, body) else ""

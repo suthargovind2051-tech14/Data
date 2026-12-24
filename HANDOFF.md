@@ -1,11 +1,11 @@
 # Unskip (was Play Pro): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 24 December 2026, for version 1.0.103.
+Prepared 24 December 2026, for version 1.0.104.
 
 ## 1. What to attach to the new chat
 
-1. `Unskip-1.0.103-source.zip` (the full project, with this file inside)
+1. `Unskip-1.0.104-source.zip` (the full project, with this file inside)
 2. This file, `HANDOFF.md`
 
 First message you can paste:
@@ -22,7 +22,7 @@ Unskip plays YouTube videos without ads, on phones, tablets, rear seat screens t
 |---|---|
 | App name | Unskip, set once in `gradle.properties` (`appName`). It was Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.103, versionCode 103 |
+| This version | 1.0.104, versionCode 104 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -31,8 +31,15 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 ## 3. What it does today
 
+**New in 1.0.104**
+1. **More than one way from Google to YouTube.** On the owner's phone 1.0.103 ended on YouTube's error page (`youtube.com/oops`, "There was an issue while signing you in to YouTube") after Google's page. The same page shows in a clean browser when YouTube's own step (`/signin?action_handle_signin=true`) opens before YouTube has any session, whatever `app=` says. So Google had passed the phone on without giving YouTube the session; why is not known. The app now starts with the way most free YouTube apps use (back to music.youtube.com, without that step), and goes on by itself to youtube.com's own link, a sign-in started by YouTube, and YouTube's home. "Try again" starts with another one.
+2. **It follows the session, not the page.** Whether the person is signed in is read from the cookies every 0.4 seconds, since a page doesn't always say it finished. The error page, a page that goes nowhere, and links to Google Play count as failed ways.
+3. **Blockers are named.** If the device can't reach accounts.google.com, accounts.youtube.com or www.youtube.com while it can reach another, the app says so.
+4. **Copy details is on the sign-in page the whole time** (on a TV: Back).
+5. While the sign-in page is open, the hidden history page (`WatchMarker`) waits, so old cookies can't come back in the middle.
+
 **New in 1.0.103**
-1. **Sign in with an account that's on the device.** Android's own account list, then Android is asked to sign that account in on Google's page (`weblogin`, the way browsers do it, asked for openly as Unskip). Google may refuse this for apps other than its own; then Google's page opens with the email filled in and the person confirms there. It can't be tested without a real account, so expect the second way. Signing in with a code, as YouTube on TVs does, was left out: it needs the YouTube TV app's own Google credentials, and what it gives only works for TV requests.
+1. **Sign in with an account that's on the device.** Android's own account list, then Android is asked to sign that account in on Google's page (`weblogin`, the way browsers do it, asked for openly as Unskip). Google may refuse this for apps other than its own; then Google's page opens with the email filled in and the person confirms there. On the owner's phone the second way was used. Signing in with a code, as YouTube on TVs does, was left out: it needs the YouTube TV app's own Google credentials, and what it gives only works for TV requests.
 2. **The error after signing in.** The page used to close as soon as Google's cookies were there, which could be before YouTube set its own (`LOGIN_INFO`), so the first sync was answered as a visitor. The page also stayed alive behind the app and could renew the session just kept. Now it waits for YouTube's part, asks YouTube who it is before keeping anything, and closes the page first. This is the likely cause, read from the code; the owner hasn't said what the error was.
 3. **Errors that say what failed**, with Try again, Copy details and Send details (a TV shows them). A wrong clock is worked round for YouTube's own requests. One list that fails no longer stops the others. "Sign in again" shows when YouTube ends a sign-in.
 
@@ -164,13 +171,13 @@ core/src/main/kotlin/com/keval/music/core/
   everything else       Vibe Music's engine, not used by Unskip except small shared helpers
 ```
 
-## 7. State of 1.0.103
+## 7. State of 1.0.104
 
 | Check | Result |
 |---|---|
-| Release APK | Builds, signed with the same key, versionCode 103 |
-| Engine tests (`core`) | 311 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
-| App tests | 77 passed, with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, and four rear seat sizes |
+| Release APK | Builds, signed with the same key, versionCode 104 |
+| Engine tests (`core`) | 312 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
+| App tests | 85 passed, with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, and four rear seat sizes |
 | Live Google Drive | Not tested: the build machine can't open Google Drive. The folder page is read the way the owner's MoneyWise app reads it |
 | Google's sign-in page | Opens with an email in its address, checked with a made-up one. No real account was used |
 | Live YouTube | Not tested from the build machine, which can't open YouTube |

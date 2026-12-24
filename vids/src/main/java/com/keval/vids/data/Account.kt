@@ -95,7 +95,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
     var playing: () -> Boolean = { false }
     /** Add what you watch here to your YouTube history (Settings). */
     var recordHistory: () -> Boolean = { true }
-    private val marker by lazy { WatchMarker(app, vault) { playing() } }
+    private val marker by lazy { WatchMarker(app, vault) { playing() || state.value.signingIn } }
 
     init {
         library.onLike = { v, on ->
@@ -109,6 +109,17 @@ class YtAccount(private val app: Context, private val library: Library, private 
 
     fun requestSignIn() {
         _signInRequests.tryEmit(Unit)
+    }
+
+    /** The sign-in page is open: nothing else touches the in-app browser's cookies meanwhile. */
+    fun signingIn(on: Boolean) { _state.update { it.copy(signingIn = on) } }
+
+    /** Which of [hosts] this device can't reach at all, while it can reach others (any answer counts as reached). */
+    suspend fun unreachable(hosts: List<String>): List<String> = withContext(Dispatchers.IO) {
+        val quick = client.newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build()
+        val shut = hosts.map { h -> async { h.takeIf { runCatching { quick.newCall(okhttp3.Request.Builder().url("https://$h/favicon.ico").head().build()).execute().close() }.isFailure } } }.mapNotNull { it.await() }
+        // Nothing answers: that's the connection, not a blocker.
+        if (shut.size == hosts.size) emptyList() else shut
     }
 
     /** Asks YouTube who [cookies] belong to, before they're kept. Fails with YouTube's reason. */
