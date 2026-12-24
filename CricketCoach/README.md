@@ -65,6 +65,12 @@ You need **Android Studio Ladybug (2024.2) or newer**, which includes JDK 17.
 
 The coach only speaks when the balls show it: at least five balls of a shot, an average clearly outside what luck gives, and most balls agreeing. Progress is called up or down only when the change is bigger than chance.
 
+## New in 7.2
+
+- **Every ball in one list.** *Balls* now opens with the whole session, newest first: shot, timing and bat speed, with the run you took right under its ball; for bowling the length, arm speed against your usual and run-up steps. Show all, only batting, only bowling or only running, and filter shots by timing. Tap a ball for its 3D replay, video and details; back returns to the same place in the list.
+- Bowled balls are numbered in overs everywhere: 2.1 is the first ball of the third over.
+- Phone only. The watch app stays at 7.1.
+
 ## New in 7.1
 
 - **Two looks: Dark and Light.** Black, white and greys instead of the old green, on the phone, the watch, the 3D view and the share card. Choose under **You › Look**; the watch follows, also on a screen that is already open.

@@ -88,7 +88,8 @@ class MainActivity : ComponentActivity() {
             val lefty = !prof.rightHanded
             val a = remember(balls, lefty) { Analytics(balls, lefty) }
             var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
-            var open by remember(current) { mutableStateOf<BallPick?>(null) }
+            var open by remember(current) { mutableStateOf<BallPick?>(null) }; var fromToday by remember(current) { mutableStateOf(false) }; var view by remember(current) { mutableStateOf(BallView()) }; val listAt = remember(current) { androidx.compose.foundation.lazy.LazyListState() }
+            fun back() { if (fromToday) tab = Tab.TODAY; open = null }
             var recordings by remember { mutableIntStateOf(0) }
             LaunchedEffect(tab, balls.size) { recordings = withContext(Dispatchers.IO) { Recordings.count(this@MainActivity) } }
             val scope = rememberCoroutineScope()
@@ -105,7 +106,7 @@ class MainActivity : ComponentActivity() {
             fun updateWatch(again: Boolean = false) { val code = watchHas?.first ?: 0
                 if (code >= WatchUpdater.CAN_RECEIVE) WatchUpdater.go(this@MainActivity, code, again) // older ones can only be nudged
                 else scope.launch { say(if (prefs.updateWatch()) "This once, tap the notification on your watch and update there" else "Watch not connected", true) } }
-            androidx.activity.compose.BackHandler(prof.onboarded && tab != Tab.TODAY) { tab = Tab.TODAY }
+            androidx.activity.compose.BackHandler(prof.onboarded && tab != Tab.TODAY) { if (open != null) back() else tab = Tab.TODAY }
 
             CricketTheme(prof.light) {
                 val p = LocalPal.current
@@ -116,13 +117,14 @@ class MainActivity : ComponentActivity() {
                 if (card && a.all.isNotEmpty()) { androidx.activity.compose.BackHandler { card = false }; com.cricketcoach.app.ui.screens.ShareScreen(a, runs, sessions.firstOrNull { it.session.id == current }?.let { java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(it.session.startMs)) } ?: day, sample) { card = false }; return@CricketTheme }
                 val film = if (prof.video && !sample) ({ startActivity(android.content.Intent(this@MainActivity, com.cricketcoach.app.video.FilmActivity::class.java)) }) else null
                 Column(Modifier.fillMaxSize().background(p.bg)) {
-                    AnimatedContent(tab, Modifier.weight(1f), transitionSpec = { (fadeIn(tween(260)) + slideInVertically(tween(320)) { it / 24 }) togetherWith fadeOut(tween(120)) }, label = "tab") { t ->
+                    AnimatedContent(tab to open, Modifier.weight(1f), contentKey = { it.first to (it.second != null) }, transitionSpec = { (fadeIn(tween(260)) + slideInVertically(tween(320)) { it / 24 }) togetherWith fadeOut(tween(120)) }, label = "tab") { (t, o) ->
+                        if (t == Tab.BALLS && o == null) TimelineScreen(balls, runs, if (sample) "$day, sample" else day, live, prof.video, view, { view = it }, listAt) { fromToday = false; open = it } else
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 32.dp)) {
                             when (t) {
                                 Tab.TODAY -> { if (upd.offered && !live) UpdateCard(upd, { Updater.go(this@MainActivity) }, Updater::cancel, Modifier.padding(bottom = 22.dp))
                                     else if (!live && (watchNew != null || wup.step != WatchUp.Step.NONE)) WatchCard(wup, watchNew, (watchHas?.first ?: 0) >= WatchUpdater.CAN_RECEIVE, ::updateWatch, { WatchUpdater.stop(this@MainActivity) }, WatchUpdater::dismiss, Modifier.padding(bottom = 22.dp))
-                                    TodayScreen(a, sessions, current, live, sample, balls.count { it.removed }, runs, { card = true }, film, { picked = if (it == newest?.id) null else it }, { open = it; tab = Tab.BALLS }, ::fix, { e -> scope.launch { repo.setRemoved(e, true) } }, ::loadSample, { scope.launch { repo.clearSample() } }, ::watch) }
-                                Tab.BALLS -> BallsScreen(balls, open, lefty, !prof.rightArm, prof.onTopHand, day, runs, prof.video, ::fix) { e, r -> scope.launch { repo.setRemoved(e, r) } }
+                                    TodayScreen(a, sessions, current, live, sample, balls.count { it.removed }, runs, { card = true }, film, { picked = if (it == newest?.id) null else it }, { fromToday = true; open = it; tab = Tab.BALLS }, ::fix, { e -> scope.launch { repo.setRemoved(e, true) } }, ::loadSample, { scope.launch { repo.clearSample() } }, ::watch) }
+                                Tab.BALLS -> BallsScreen(balls, o, lefty, !prof.rightArm, prof.onTopHand, day, runs, prof.video, if (fromToday) "Today" else "All balls", ::back, ::fix) { e, r -> scope.launch { repo.setRemoved(e, r) } }
                                 Tab.PROGRESS -> ProgressScreen(history, sessions, lefty, sample, allRuns)
                                 Tab.YOU -> { val h = remember(history) { Analytics(if (sample) emptyList() else history) }
                                     YouScreen(prof, h.paced.lastOrNull(), h.checkedRight to h.checked.size, recordings, { f -> scope.launch { prefs.update(f) } }, { m, est -> scope.launch { say(if (prefs.calibratePace(m, est)) "Matched. New balls will use it." else "Type a speed between 30 and 170 km/h") } },

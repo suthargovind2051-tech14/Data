@@ -31,6 +31,10 @@ abstract class PhoneBase {
     protected fun shot(name: String) { val v = ui.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); java.io.File(System.getProperty("java.io.tmpdir"), "cc-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     protected fun has(t: String) = ui.onAllNodesWithText(t, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
     protected fun tab(t: String) { ui.onAllNodesWithText(t).onLast().performClick(); settle() }
+    /** opens the newest ball in the list whose spoken words contain [w] */
+    protected fun ball(w: String = "Ball ") { if (w == "km/h") ui.onAllNodesWithText("Batting ", substring = true).let { if (it.fetchSemanticsNodes().isNotEmpty()) { it.onFirst().performClick(); settle() } }
+        ui.onAllNodes(hasContentDescription(w, substring = true)).onFirst().performClick(); settle() }
+    protected fun back() { ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle() }
     protected fun watch(path: String, body: String) { val l = Robolectric.buildService(WatchListener::class.java).create().get(); l.onMessageReceived(object : MessageEvent { override fun getPath() = path; override fun getData() = body.toByteArray(); override fun getRequestId() = 1; override fun getSourceNodeId() = "w" }) }
     protected val now get() = System.currentTimeMillis()
     protected fun bat(i: Int, sid: String = "s1", contact: Boolean = true) = BallEvent().apply { id = "$sid-bat$i"; sessionId = sid; timeMs = now - 60_000 + i * 1000; kind = BallEvent.Kind.BAT; shot = BallEvent.Shot.entries[i % 6]; this.contact = contact; batSpeedKmh = 80.0 + i; timingScore = 70 + i % 25; power = 60; peakVsImpactMs = if (contact) (i * 37 % 90) - 45.0 else Double.NaN; swingPlane = .1; peakOmega = 22.0; sampleHz = 100.0; shotSure = .9; autoShot = shot; curveFromMs = -300; curve = List(50) { 20 + it * 4 }.joinToString(",") }
@@ -59,7 +63,7 @@ class PhoneTourTest : PhoneBase() {
         settle(); tap("Look around with a sample"); settle()
         for (light in listOf(false, true)) { tab("You"); tap(if (light) "Best in full sun" else "Easy on the eyes"); settle(); runBlocking { assertEquals(light, prefs.profile.first().light) }; val x = if (light) "l" else "d"; tab("Today")
             assertTrue(has("Sample session, not your data")); assertTrue("the late pulls are found", has("Your pulls are late")); shot("$x-today1"); scrollTo("Work on this"); shot("$x-today1b"); scrollTo("to check"); shot("$x-today1c"); scrollTo("What you played"); shot("$x-today2b"); scrollTo("Timing by shot"); shot("$x-today2"); scrollTo("Bat speed"); shot("$x-today3"); scrollTo("Play again"); shot("$x-today4")
-            scrollTo("Batting"); tap("Bowling"); shot("$x-bowl1"); scrollTo("See every ball"); shot("$x-bowl2"); tab("Balls"); shot("$x-balls1"); scrollTo("Your swing"); shot("$x-balls2"); scrollTo("Not a ball"); shot("$x-balls3")
+            scrollTo("Batting"); tap("Bowling"); shot("$x-bowl1"); scrollTo("See every ball"); shot("$x-bowl2"); tab("Balls"); shot("$x-list1"); assertTrue(has("Today, sample")); ui.onNodeWithText("Bowling 20").performClick(); settle(); shot("$x-list2"); ui.onNodeWithText("Running 8").performClick(); settle(); shot("$x-list3"); ui.onNodeWithText("Batting 39").performClick(); settle(); shot("$x-list4"); ball("km/h"); shot("$x-balls1"); scrollTo("Your swing"); shot("$x-balls2"); scrollTo("Not a ball"); shot("$x-balls3")
             tab("Progress"); shot("$x-prog1"); scrollTo("Personal bests"); shot("$x-prog2"); tab("You"); shot("$x-you1"); scrollTo("Make it more accurate"); shot("$x-you2"); scrollTo("App icon"); shot("$x-you3") }
         tab("Today"); tap("Remove"); settle(); assertTrue(has("Ready to play?"))
     }
@@ -73,7 +77,7 @@ class PhoneFlowTest : PhoneBase() {
         start("s1"); settle(); assertTrue("live, no balls yet", has("You're live") && has("First ball")); shot("live-empty")
         repeat(14) { watch("/cc/event", bat(it, contact = it % 5 != 4).toJson()) }; repeat(13) { watch("/cc/event", front(20 + it).toJson()) }; settle(); shot("today-bat")
         assertTrue(has("Live, stop") && has("on time")); tap("Bowling"); shot("today-bowl"); assertTrue(has("2.1") && has("overs bowled") && has("run-up steps")); assertFalse("no made-up pace", has("km/h")); assertTrue(has("can't measure pace"))
-        tab("Balls"); shot("balls-bat"); assertTrue(has("Your swing") && has("Got it wrong?")); tap("Bowling"); shot("balls-bowl"); assertFalse(has("km/h")); assertTrue(has("Your arm"))
+        tab("Balls"); shot("list-all"); assertTrue(has("Batting 14") && has("Bowling 13") && has("steps/min") && has("Learning your usual")); ball("km/h"); shot("balls-bat"); assertTrue(has("Your swing") && has("Got it wrong?")); tap("Bowling"); shot("balls-bowl"); assertFalse(has("km/h")); assertTrue(has("Your arm") && has("Ball 2.1")); tap("All balls"); assertTrue(has("Every ball") && !has("Your arm"))
         tab("Progress"); shot("progress"); assertTrue(has("Building your baseline"))
         tab("You"); shot("you"); assertTrue(has("How far to trust")); assertFalse("no speed gun box on the front arm", has("Match a speed gun")); scrollTo("Your height"); shot("you2")
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertFalse("back goes to Today, not out", ui.activity.isFinishing); assertTrue(has("Live, stop"))
@@ -93,7 +97,7 @@ class PhoneFlowTest : PhoneBase() {
         start("s1"); val odd = bat(1).apply { shot = BallEvent.Shot.CUT; autoShot = shot; shotSure = .5 }; watch("/cc/event", bat(0).toJson()); watch("/cc/event", odd.toJson()); settle()
         assertTrue(has("1 ball to check") && has("Was this a cut?")); assertTrue("not counted as a cut until you say so", Analytics(shown().second).shots.none { it.shot == BallEvent.Shot.CUT })
         tap("Yes, cut"); settle(); assertFalse(has("to check")); assertTrue(shown().second[1].verified); assertEquals(1 to 1, Analytics(shown().second).let { it.checkedRight to it.checked.size })
-        tab("Balls"); tap("Not a ball"); settle(); assertTrue(has("Removed.")); assertEquals(1, Analytics(shown().second).bat.size); tap("Undo"); settle(); assertEquals(2, Analytics(shown().second).bat.size)
+        tab("Balls"); assertTrue(has("Batting 2").not() && has("Cut")); ball("Ball 2,"); tap("Not a ball"); settle(); assertTrue(has("Removed.")); assertEquals(1, Analytics(shown().second).bat.size); tap("Undo"); settle(); assertEquals(2, Analytics(shown().second).bat.size)
         // corrections made on the watch reach the phone too, and don't wipe the length or each other
         val f = front(3); watch("/cc/event", f.toJson()); watch("/cc/update", f.copyOf().apply { length = BallEvent.Length.GOOD }.toJson()); watch("/cc/update", f.copyOf().apply { removed = true }.toJson())
         val got = shown().second.first { it.id == f.id }; assertEquals(BallEvent.Length.GOOD, got.length); assertTrue(got.removed)

@@ -1,5 +1,6 @@
 package com.cricketcoach.app.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +17,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.cricketcoach.app.analytics.Analytics
@@ -36,16 +39,19 @@ import com.cricketcoach.core.BallEvent.Timing
 import java.util.Locale
 import kotlin.math.abs
 
-/** every ball: watch it in 3D, read what was measured, put it right */
+/** one ball, opened from the list: watch it in 3D, read what was measured, put it right */
 @Composable
-fun BallsScreen(balls: List<BallEvent>, pick: BallPick?, lefty: Boolean, leftArm: Boolean, topHand: Boolean, day: String, runs: List<Run>, video: Boolean, onFix: (BallEvent, BallEvent.Shot) -> Unit, onRemove: (BallEvent, Boolean) -> Unit) {
+fun BallsScreen(balls: List<BallEvent>, pick: BallPick?, lefty: Boolean, leftArm: Boolean, topHand: Boolean, day: String, runs: List<Run>, video: Boolean, back: String, onBack: () -> Unit, onFix: (BallEvent, BallEvent.Shot) -> Unit, onRemove: (BallEvent, Boolean) -> Unit) {
     val p = LocalPal.current
     val any = balls.filter { !it.removed }
     var kind by remember(pick) { mutableStateOf(pick?.kind ?: if (any.none { it.kind == Kind.BAT } && any.isNotEmpty()) Kind.BOWL else Kind.BAT) }
     var filter by remember(pick) { mutableStateOf<Pair<String, Set<String>>?>(pick?.title?.let { it to (pick.ids ?: emptySet()) }) }
     var undo by remember { mutableStateOf<BallEvent?>(null) }
     val bat = kind == Kind.BAT; val all = any.filter { it.kind == kind }; val list = filter?.let { f -> all.filter { it.id in f.second } } ?: all
-    Title(day + ", ${all.size} " + if (bat) "faced" else "bowled", filter?.first ?: "Every ball")
+    Row(Modifier.padding(bottom = 6.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onBack).padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(20.dp)) { val s = size.width; val w = 2.4.dp.toPx(); drawLine(p.tx, Offset(s * .62f, s * .2f), Offset(s * .3f, s * .5f), w, StrokeCap.Round); drawLine(p.tx, Offset(s * .3f, s * .5f), Offset(s * .62f, s * .8f), w, StrokeCap.Round) }
+        Text(back, style = Type.strong(16), color = p.tx, modifier = Modifier.padding(start = 6.dp)) }
+    Title(day + ", ${all.size} " + if (bat) "faced" else "bowled", filter?.first ?: "Ball by ball")
     if (any.any { it.kind == Kind.BAT } && any.any { it.kind == Kind.BOWL }) Choice(listOf("Batting", "Bowling"), if (bat) 0 else 1, Modifier.padding(top = 14.dp)) { kind = if (it == 0) Kind.BAT else Kind.BOWL; filter = null }
     if (bat && all.isNotEmpty()) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pick("All ${all.size}", filter == null) { filter = null }
@@ -55,7 +61,7 @@ fun BallsScreen(balls: List<BallEvent>, pick: BallPick?, lefty: Boolean, leftArm
     }
     undo?.let { u -> Row(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.sf2).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Removed. It won't count anywhere.", style = Type.text(15), color = p.tx, modifier = Modifier.weight(1f)); Text("Undo", style = Type.strong(15), color = p.tx, modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { onRemove(u, false); undo = null }.padding(16.dp)) } }
-    if (list.isEmpty()) { Text(if (all.isEmpty()) "Nothing here yet. Play a session and every ball shows up." else "No balls left here.", style = Type.text(16), color = p.mu, modifier = Modifier.padding(top = 24.dp)); return }
+    if (list.isEmpty()) { Text(if (all.isEmpty()) "No balls here any more." else "No balls left here.", style = Type.text(16), color = p.mu, modifier = Modifier.padding(top = 24.dp)); return }
 
     // follows the newest ball until you pick one, then stays on yours while new balls arrive
     var picked by remember(pick, kind, filter) { mutableStateOf(pick?.ball) }
@@ -63,8 +69,8 @@ fun BallsScreen(balls: List<BallEvent>, pick: BallPick?, lefty: Boolean, leftArm
     val state = rememberLazyListState((idx - 2).coerceAtLeast(0)); LaunchedEffect(idx, list.size) { if (state.layoutInfo.visibleItemsInfo.none { it.index == idx }) state.animateScrollToItem((idx - 2).coerceAtLeast(0)) }
     LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
         itemsIndexed(list, key = { _, b -> b.id }) { i, b -> val on = i == idx; val c = if (bat) p.of(b.timing()) else if (p.dark) Color(0xFFDD4A36) else p.leather; val n = all.indexOf(b) + 1
-            Column(Modifier.size(50.dp, 56.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.act else p.sf).clickable(role = Role.Button) { picked = b.id }.semantics { contentDescription = "Ball $n" + if (bat) ", ${Analytics.verdict(b.timing())}" else "" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text("$n", style = Type.num(21), color = if (on) p.on else p.tx); Spacer(Modifier.height(5.dp))
+            Column(Modifier.size(50.dp, 56.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.act else p.sf).clickable(role = Role.Button) { picked = b.id }.semantics { contentDescription = "Ball ${ballNo(kind, n)}" + if (bat) ", ${Analytics.verdict(b.timing())}" else "" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                val s = ballNo(kind, n); Text(s, style = Type.num(if (s.length > 3) 18 else 21), color = if (on) p.on else p.tx); Spacer(Modifier.height(5.dp))
                 Box(Modifier.size(20.dp, 5.dp).clip(CircleShape).then(if (b.timing() == Timing.MISS && bat) Modifier.border(1.5.dp, if (on) p.on else c, CircleShape) else Modifier.background(if (on && !bat) p.on else c)))
             } }
     }
@@ -132,7 +138,7 @@ private fun timingWords(e: BallEvent) = when (e.timing()) {
 @Composable
 private fun BowlBall(e: BallEvent, no: Int) {
     val p = LocalPal.current; val red = if (p.dark) Color(0xFFDD4A36) else p.leather
-    Section(when { e.usualPct.isNaN() -> "Ball $no"; e.usualPct > 4 -> "Quicker than usual"; e.usualPct < -4 -> "Slower than usual"; else -> "Your usual ball" }, "Ball $no" + if (e.length != null) ", ${lengthLabel(e.length).lowercase()} length" else ", length not marked") {
+    val name = "Ball " + ballNo(e.kind, no); Section(when { e.usualPct.isNaN() -> name; e.usualPct > 4 -> "Quicker than usual"; e.usualPct < -4 -> "Slower than usual"; else -> "Your usual ball" }, name + if (e.length != null) ", ${lengthLabel(e.length).lowercase()} length" else ", length not marked") {
         Text(if (e.usualPct.isNaN()) "The first four balls teach the app what your usual ball looks like." else "Arm speed %+.0f%% against your usual.".format(e.usualPct), style = Type.text(16), color = p.mu2)
     }
     if (e.curveValues().size > 10) Section("Your arm", "Real readings from the watch: how fast your ${if (e.frontArm) "front" else "bowling"} arm turned") { SwingCurve(e, red, if (e.frontArm) "Arm pulls down" else "Fastest point", Modifier.fillMaxWidth().height(170.dp)) }
@@ -185,7 +191,7 @@ fun replayConfig(e: BallEvent, n: Int, light: Boolean, lefty: Boolean = false, t
         // the front arm measures rhythm, not pace: show only what was measured
         val chips = listOfNotNull(if (!e.frontArm) chip("Pace", f("%.0f", e.paceKmh), "km/h est.") else null, usual?.let { chip("Arm speed", it, "vs usual") }, steps?.let { chip("Run-up", it, "steps/min") })
         val key = if (!e.frontArm) f("%.0f km/h, estimate", e.paceKmh) else usual?.let { "Arm speed $it vs usual" } ?: ""
-        "{\"lefty\":$lefty,\"mode\":\"bowl\",\"item\":${q(item)},\"theme\":${q(th)},\"sub\":${q("Ball $n, ${lname.lowercase()}")},\"paceKmh\":${if (e.frontArm) 0 else e.paceKmh.toInt()},\"tone\":\"plain\",\"air\":${q(if (e.frontArm) "" else f("Release %.2f m, estimate", e.releaseHeightM))}," +
+        "{\"lefty\":$lefty,\"mode\":\"bowl\",\"item\":${q(item)},\"theme\":${q(th)},\"sub\":${q("Ball ${ballNo(e.kind, n)}, ${lname.lowercase()}")},\"paceKmh\":${if (e.frontArm) 0 else e.paceKmh.toInt()},\"tone\":\"plain\",\"air\":${q(if (e.frontArm) "" else f("Release %.2f m, estimate", e.releaseHeightM))}," +
             "\"lengthName\":${q(lname)},\"runUp\":${q(steps?.let { "$it steps a minute" } ?: "")},\"arriveTitle\":${q(if (e.length == null) "Bowled" else lengthLabel(e.length))},\"outcome\":${q(key)},\"badge\":\"\",\"curve\":$curve,\"chips\":[${chips.joinToString(",")}]}"
     }
 }

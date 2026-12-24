@@ -212,7 +212,7 @@ private fun Bowling(a: Analytics, onOpen: (BallPick) -> Unit) {
     FocusCard(a, Kind.BOWL, onOpen)
     if (a.compared.size >= 3) Section("Rhythm", "Arm speed against your own usual ball. Close to the line means repeatable.") {
         val v = a.compared; var sel by remember(v.size) { mutableIntStateOf(v.lastIndex) }; val e = v[sel.coerceIn(v.indices)]; val lim = maxOf(10f, v.maxOf { abs(it.usualPct) }.toFloat())
-        Row { Fact("ball ${a.bowl.indexOf(e) + 1}", "%+.0f".format(e.usualPct).replace("-0", "0").replace("+0", "0"), "%", modifier = Modifier.weight(1f)); Fact("within 5% of usual", "${a.steady} of ${v.size}", modifier = Modifier.weight(1.3f)) }
+        Row { Fact("ball " + ballNo(Kind.BOWL, a.bowl.indexOf(e) + 1), "%+.0f".format(e.usualPct).replace("-0", "0").replace("+0", "0"), "%", modifier = Modifier.weight(1f)); Fact("within 5% of usual", "${a.steady} of ${v.size}", modifier = Modifier.weight(1.3f)) }
         BallDots(v.map { it.usualPct.toFloat() }, sel, { sel = it }, if (p.dark) Color(0xFFDD4A36) else p.leather, "${a.steady} of ${v.size} balls within 5 percent of your usual arm speed", Modifier.padding(top = 12.dp).fillMaxWidth().height(130.dp), -lim, lim, 0f)
         Row(Modifier.fillMaxWidth()) { Text("First ball", style = Type.text(13), color = p.mu, modifier = Modifier.weight(1f)); Text("Last ball", style = Type.text(13), color = p.mu) }
     }

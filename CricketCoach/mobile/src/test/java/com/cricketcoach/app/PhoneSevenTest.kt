@@ -7,8 +7,7 @@ import com.cricketcoach.app.analytics.*
 import com.cricketcoach.app.backup.*
 import com.cricketcoach.app.data.*
 import com.cricketcoach.app.share.ShareCard
-import com.cricketcoach.app.ui.screens.Other
-import com.cricketcoach.app.ui.screens.replayConfig
+import com.cricketcoach.app.ui.screens.*
 import com.cricketcoach.app.ui.theme.Dark
 import com.cricketcoach.app.video.*
 import com.cricketcoach.core.*
@@ -46,7 +45,7 @@ class PhoneSevenTest : PhoneBase() {
         watch("/cc/run", run(3).apply { distanceM = 9000.0 }.toJson()); watch("/cc/run", run(4).apply { topKmh = 90.0 }.toJson()); watch("/cc/run", run(5).apply { durationMs = 1500 }.toJson()); watch("/cc/run", "rubbish"); settle()
         assertEquals("each run once, nonsense never", 2, repo.runs(false).first().size)
         scrollTo("Running"); shot("seven-running"); assertTrue(has("total distance") && has("top speed") && has("average speed") && has("Speed from GPS for 1 of 2")); assertTrue(has("2 runs after your shots"))
-        tab("Balls"); ui.onAllNodes(hasContentDescription("Ball 1,", substring = true)).onFirst().performClick(); settle(); scrollTo("Then you ran 2"); assertTrue(has("Speed from the watch's GPS")); shot("seven-ranball")
+        tab("Balls"); shot("seven-list"); assertTrue(has("Ran 2") && has("35 m, top") && has("Sprint") && has("about 18 m")); ui.onNodeWithText("Running 2").performClick(); settle(); assertTrue(has("After ball 1, cover drive") && has("Not after a shot")); ui.onNodeWithText("All").performClick(); settle(); ball("Ball 1,"); scrollTo("Then you ran 2"); assertTrue(has("Speed from the watch's GPS")); shot("seven-ranball")
         tab("You"); tap("GPS for running"); // the words aren't the switch, so nothing changed
         assertTrue(prefs.profile.first().gps); assertTrue(has("GPS or estimate"))
     }
@@ -63,6 +62,34 @@ class PhoneSevenTest : PhoneBase() {
         val e = drive(5, 1.0, 90.0).apply { path = "" }; assertFalse(Swings.has(act(), e)); assertEquals("", Swings.path(act(), e)); File(Recordings.dir(act()), "${e.id}.json").writeText("{\"id\":\"${e.id}\",\"data\":\"AAAA\"}"); assertTrue(Swings.has(act(), e)); Swings.path(act(), e) // damaged: no crash
     }
 
+    // ---- the list of every ball ----
+    @Test fun everyBallInOrder() {
+        fun at(e: BallEvent, m: Long) = e.apply { timeMs = m }
+        val l = List(8) { at(bat(it), 1000L + it * 100) } + List(7) { at(front(it), 5000L + it * 100) } + at(bat(20), 9000)
+        val r = listOf(run(1, ball = l[2].id).apply { timeMs = 1210 }, run(2).apply { timeMs = 1350 }, run(3).apply { timeMs = 5250 })
+        fun words(x: Entry) = when (x) { is Entry.Ball -> ballNo(x.e.kind, x.no) + (if (x.runs.isEmpty()) "" else "+") ; is Entry.Ran -> if (x.after == null) "run" else "run" + x.after!!.no; is Entry.Spell -> (if (x.bat) "BAT" else "BOWL") + x.n }
+        assertEquals("BAT1 9 BOWL7 1.1 0.6 0.5 0.4 run 0.3 0.2 0.1 BAT8 8 7 6 5 run 4 3+ 2 1", timeline(l.shuffled(), r, Part.ALL).joinToString(" ", transform = ::words))
+        assertEquals("run run run3", timeline(l, r, Part.RUN).joinToString(" ", transform = ::words)); assertEquals("1.1 0.6 0.5 0.4 0.3 0.2 0.1", timeline(l, r, Part.BOWL).joinToString(" ", transform = ::words))
+        val late = timeline(l, r, Part.BAT, BallEvent.Timing.LATE); assertTrue(late.isNotEmpty() && late.all { (it as Entry.Ball).e.timing() == BallEvent.Timing.LATE }); assertTrue(timeline(emptyList(), emptyList(), Part.ALL).isEmpty())
+        l[2].removed = true; val gone = timeline(l, r, Part.ALL); assertEquals("its run stays", 3, gone.count { it is Entry.Ran }); assertEquals("numbers close up", 8, gone.filterIsInstance<Entry.Ball>().count { it.e.kind == BallEvent.Kind.BAT }); assertEquals("no two lines share a key", gone.size, gone.map { it.key }.toSet().size)
+        assertEquals(listOf("0.1", "0.6", "1.1", "9.6"), listOf(1, 6, 7, 60).map { ballNo(BallEvent.Kind.BOWL, it) })
+    }
+
+    @Test fun theListComesBackAsYouLeftIt() = runBlocking<Unit> {
+        tab("Balls"); assertTrue(has("Nothing here yet")); start("s1"); repeat(400) { repo.addBall(bat(it)) }; watch("/cc/run", run(1, ball = "s1-bat399", m = 35.0).toJson()); settle(); shot("list-400"); assertTrue(has("Batting 400") && has("400"))
+        val drawn = ui.onAllNodes(hasContentDescription("Ball ", substring = true)).fetchSemanticsNodes().size; assertTrue("only what fits is drawn: $drawn", drawn in 5..25)
+        val list = { ui.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onLast() }
+        ui.onAllNodesWithText("Late", substring = true).onFirst().performClick(); settle()
+        fun firstBall() = ui.onAllNodes(hasContentDescription("Ball ", substring = true)).onFirst().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single()
+        assertTrue(firstBall(), firstBall().contains("late")); list().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, 3000f) }; settle(); val was = firstBall(); shot("list-late")
+        ball(); assertTrue(has("Got it wrong?") && has("All balls")); back(); assertEquals("same place, same filter", was, firstBall())
+        // a ball arriving while you read further down doesn't push the list away
+        val n = shown().second.size; repo.addBall(bat(401).apply { peakVsImpactMs = 44.0 }); settle(); assertEquals(n + 1, shown().second.size); assertEquals(was, firstBall())
+        back(); assertTrue("back from the list is Today", has("bat speed")); assertFalse(act().isFinishing)
+        // opened from Today, back goes to Today
+        scrollTo("Timing by shot"); ui.onAllNodesWithText("Straight drive").onFirst().performClick(); settle(); if (has("Got it wrong?")) { back(); assertFalse(has("Got it wrong?")); assertFalse(has("Tap a ball to open it")) }
+    }
+
     @Test fun shareCards() = runBlocking<Unit> {
         start("s1"); repeat(14) { watch("/cc/event", bat(it, contact = it % 5 != 4).toJson()) }; repeat(13) { watch("/cc/event", front(20 + it).toJson()) }; watch("/cc/run", run(1, m = 212.0).toJson()); end("s1"); settle()
         tap("Make a share card"); assertTrue(has("Share card") && has("Story or status")); shot("seven-card"); ui.onNodeWithText("Story or status").performClick(); settle(); shot("seven-card-story"); ui.onNodeWithText("Bowling").performClick(); settle(); shot("seven-card-bowl")
@@ -74,7 +101,7 @@ class PhoneSevenTest : PhoneBase() {
     }
 
     @Test fun sampleShowsEverything() {
-        settle(); tap("Look around with a sample"); settle(); Thread.sleep(400); settle(); scrollTo("Your best next to your worst"); shot("seven-s-pair"); scrollTo("Running"); shot("seven-s-run"); assertTrue(has("top speed")); tab("Balls"); shot("seven-s-balls"); scrollTo("Only this ball"); assertTrue(has("Next to your")); tab("Progress"); scrollTo("Personal bests"); shot("seven-s-prog"); assertTrue(has("km/h running")); tab("Today"); tap("Remove"); settle(); assertTrue(runBlocking { repo.runs(true).first() }.isEmpty())
+        settle(); tap("Look around with a sample"); settle(); Thread.sleep(400); settle(); scrollTo("Your best next to your worst"); shot("seven-s-pair"); scrollTo("Running"); shot("seven-s-run"); assertTrue(has("top speed")); tab("Balls"); ball("km/h"); shot("seven-s-balls"); scrollTo("Only this ball"); assertTrue(has("Next to your")); tab("Progress"); scrollTo("Personal bests"); shot("seven-s-prog"); assertTrue(has("km/h running")); tab("Today"); tap("Remove"); settle(); assertTrue(runBlocking { repo.runs(true).first() }.isEmpty())
     }
 
     // ---- backup ----
@@ -159,10 +186,10 @@ class PhoneVideoTest : PhoneBase() {
 
     @Test fun offMeansOff() = runBlocking<Unit> {
         val s = ClipStore.of(act()); s.clear(); start("s1"); val b = bat(0); watch("/cc/event", b.toJson()); clip(s, b.id, 40); Film.changes.value++; settle()
-        assertFalse("off unless asked for", prefs.profile.first().video); assertFalse(has("Open the camera")); tab("Balls"); assertFalse(has("3D replay")); tab("You"); scrollTo("Film every ball"); shot("seven-video-off"); assertTrue(has("1 clip is still on this phone")); assertFalse(has("Most room"))
+        assertFalse("off unless asked for", prefs.profile.first().video); assertFalse(has("Open the camera")); tab("Balls"); assertEquals(0, ui.onAllNodes(hasContentDescription("filmed", substring = true)).fetchSemanticsNodes().size); ball(); assertFalse(has("3D replay")); tab("You"); scrollTo("Film every ball"); shot("seven-video-off"); assertTrue(has("1 clip is still on this phone")); assertFalse(has("Most room"))
         org.robolectric.Robolectric.buildActivity(FilmActivity::class.java).create().use { assertTrue("the camera screen closes itself when it's off", it.get().isFinishing) }
         ui.onAllNodes(isToggleable()).fetchSemanticsNodes(); prefs.update { it.copy(video = true) }; settle(); scrollTo("Film every ball"); shot("seven-video-on"); assertTrue(has("Most room clips may take") && has("250 MB") && has("2 GB")); tap("250 MB"); settle(); assertEquals(250, prefs.profile.first().videoMb)
-        tab("Today"); assertTrue(has("Open the camera")); tab("Balls"); assertTrue(has("Video") && has("3D replay") && has("speed") && has("Keep")); shot("seven-clip"); tap("Keep"); assertTrue(s.get(b.id)!!.keep); tap("Delete"); assertTrue(has("Sure?")); tap("Sure?"); settle(); assertNull(s.get(b.id)); assertFalse(has("3D replay"))
+        tab("Today"); assertTrue(has("Open the camera")); tab("Balls"); shot("seven-list-film"); ball("filmed"); assertTrue(has("Video") && has("3D replay") && has("speed") && has("Keep")); shot("seven-clip"); tap("Keep"); assertTrue(s.get(b.id)!!.keep); tap("Delete"); assertTrue(has("Sure?")); tap("Sure?"); settle(); assertNull(s.get(b.id)); assertFalse(has("3D replay"))
         clip(s, b.id, 40); clip(s, "other", 40); repo.setRemoved(shown().second[0], true); Film.tidy(act(), repo.removed(s.all().map { it.id })); assertEquals("a removed ball takes its clip along", listOf("other"), s.all().map { it.id }); s.clear()
     }
 
