@@ -58,13 +58,16 @@ deletes it.
 
 **Unskip (YouTube)**
 - Watch history, subscriptions, Liked videos, Watch later and your playlists come in when the app
-  opens and every 5 minutes while it is open.
+  opens and every 3 minutes while it is open.
 - Like, dislike, subscribe, Watch later, save to playlist, new playlist, comments and replies
-  happen on YouTube straight away.
+  happen on YouTube straight away. A like, a subscription or a Watch later made offline waits and
+  goes out when there's a connection again, also after the app was closed.
 - Videos you watch in Unskip are added to your YouTube history, with the parts you really watched,
   and your searches go into your YouTube search history. YouTube's suggestions learn from both, as
   they do on its own site. Settings → Add to YouTube history turns this off; search results are
-  then general ones.
+  then general ones. What can't be sent waits on the device. Settings → Your videos on YouTube says
+  whether the last ones are in your YouTube history.
+- Where you stopped on another device shows as YouTube's red bar, and the video starts there.
 - Home, Shorts, Subscriptions, search, the list beside a video, Mixes and what plays next are
   YouTube's own for your account. When YouTube doesn't answer, general ones stand in and say so.
 

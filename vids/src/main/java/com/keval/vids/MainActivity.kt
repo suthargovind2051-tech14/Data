@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity(), Host {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        model = AppModel(lifecycleScope)
+        model = AppModel(lifecycleScope) { isTv }
         handle(intent)
         setContent {
             val theme by app.settings.theme.flow.collectAsState()
@@ -206,6 +206,7 @@ class MainActivity : ComponentActivity(), Host {
             }
         } else Rational(16, 9)
         val b = PictureInPictureParams.Builder().setAspectRatio(ratio)
+        com.keval.vids.ui.PictureAt.rect?.let { b.setSourceRectHint(it) }
         if (Build.VERSION.SDK_INT >= 31) {
             b.setAutoEnterEnabled(auto)
             b.setSeamlessResizeEnabled(true)
@@ -246,6 +247,7 @@ class MainActivity : ComponentActivity(), Host {
 
     override fun onStop() {
         super.onStop()
+        app.library.saveNow()
         when {
             // On a TV, leaving the app (Home on the remote) stops the video.
             isTv -> app.player.exo.pause()

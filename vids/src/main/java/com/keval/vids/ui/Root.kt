@@ -1,5 +1,10 @@
 package com.keval.vids.ui
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -11,11 +16,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +66,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +110,8 @@ class Nav {
     val stack = mutableStateListOf<Page>()
     var watchOpen by mutableStateOf(false)
     var fullscreen by mutableStateOf(false)
+    /** Goes up when you tap the tab you're on: its list goes back to the top. */
+    var again by mutableIntStateOf(0)
 
     /** [queue] is a playlist to play through; without one YouTube's own pick follows. */
     fun openVideo(v: Video, queue: List<Video>? = null, title: String = "") {
@@ -146,6 +147,7 @@ class Nav {
     }
 
     fun goTab(i: Int) {
+        if (i == tab && stack.isEmpty()) again++
         stack.clear()
         tab = i
     }
@@ -158,8 +160,18 @@ fun hitKey(h: Hit): String = when (h) {
     is Hit.S -> "s" + h.shorts.firstOrNull()?.id
 }
 
+/** The pages' memories, by where they are in the back stack. */
+class PageBook {
+    private val pages = HashMap<String, TvPage>()
+    fun page(key: String) = pages.getOrPut(key) { TvPage() }
+    fun keepOnly(keys: Collection<String>): Set<String> = (pages.keys - keys.toSet()).also { pages -= it }
+}
+
+/** Loads for a page go on, and stay, while another page is on top of it. */
+val LocalPageScope = staticCompositionLocalOf<CoroutineScope> { error("No page") }
+
 /** The app's lists, kept while you move between tabs. */
-class AppModel(val scope: CoroutineScope) {
+class AppModel(val scope: CoroutineScope, private val tv: () -> Boolean = { false }) {
     private val app = VidsApp.app
     private val feeds get() = app.feeds
 
@@ -174,13 +186,26 @@ class AppModel(val scope: CoroutineScope) {
 
     fun home(chip: String): Pager<Hit> {
         account
-        return homePagers.getOrPut(chip) { Pager(scope, ::hitKey) { feeds.home(chip) } }
+        return homePagers.getOrPut(chip) {
+            if (chip != Feeds.ALL) Pager(scope, ::hitKey) { feeds.home(chip) }
+            // The list from last time shows at once, while YouTube makes a new one. The new one takes its
+            // place only when nothing moves under your finger or the remote; else it goes on below.
+            else Pager(
+                scope, ::hitKey, seed = { feeds.lastHome(if (tv()) TV_FRESH_MS else FRESH_MS) },
+                held = { tv() || homeLists[chip]?.let { it.firstVisibleItemIndex > 0 || it.firstVisibleItemScrollOffset > 0 } == true },
+            ) { feeds.home(chip) }
+        }
     }
 
     val shorts = Pager(scope, { it.id }) { feeds.shorts() }
     val subs = Pager(scope, { it.id }) { feeds.subscriptions() }
     var subsLoadedFor = -1
     var shortsStart by mutableStateOf<String?>(null)
+
+    private companion object {
+        const val FRESH_MS = 48 * 3_600_000L
+        const val TV_FRESH_MS = 3 * 3_600_000L
+    }
 
     init {
         scope.launch {
@@ -266,9 +291,15 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
         if (wide) SideBar(nav, dark = onShorts)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Box(Modifier.weight(1f)) {
-                val target: Any = nav.stack.lastOrNull() ?: nav.tab
-                AnimatedContent(targetState = target, transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) }, label = "page") { t ->
-                    when (t) {
+                val chain = listOf("tab${nav.tab}") + nav.stack.mapIndexed { i, p -> "$i:$p" }
+                val target = PageAt(chain.last(), chain.size, nav.stack.lastOrNull(), nav.tab)
+                // Every page keeps what it loaded and where it was until you leave it for good.
+                val holder = rememberSaveableStateHolder()
+                val book = remember { PageBook() }
+                LaunchedEffect(chain) { book.keepOnly(chain + TABS.indices.map { "tab$it" }).forEach { holder.removeState(it) } }
+                AnimatedContent(targetState = target, transitionSpec = { Motion.page(this) }, contentKey = { it.key }, label = "page") { at ->
+                    val t: Any = at.page ?: at.tab
+                    val shown: @Composable () -> Unit = { when (t) {
                         Page.Search -> SearchScreen(model, nav, host)
                         is Page.ChannelOf -> ChannelScreen(t.url, t.name, nav)
                         is Page.PlaylistOf -> PlaylistScreen(t.item, nav)
@@ -280,10 +311,18 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                         2 -> SubsScreen(model, nav)
                         3 -> YouScreen(nav)
                         else -> HomeScreen(model, nav)
+                    } }
+                    val page = remember(at.key) { book.page(at.key) }
+                    CompositionLocalProvider(LocalTvPage provides page, LocalPageScope provides model.scope) {
+                        // Shorts choose their own place each time they open.
+                        if (t == 1) shown() else holder.SaveableStateProvider(at.key) { shown() }
                     }
                 }
             }
-            AnimatedVisibility(video != null && !nav.watchOpen && !onShorts) {
+            AnimatedVisibility(
+                video != null && !nav.watchOpen && !onShorts,
+                enter = expandVertically(tween(220, easing = Motion.IN), Alignment.Top), exit = shrinkVertically(tween(180), Alignment.Top),
+            ) {
                 MiniPlayer(onOpen = { nav.watchOpen = true }, onClose = { player.close() })
             }
             if (!wide) BottomBar(nav, dark = onShorts)
@@ -291,8 +330,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
         }
         AnimatedVisibility(
             nav.watchOpen && video != null,
-            enter = slideInVertically(tween(250)) { it } + fadeIn(tween(180)),
-            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(160)),
+            enter = Motion.playerIn, exit = Motion.playerOut,
         ) {
             WatchScreen(nav, host)
         }
@@ -329,7 +367,7 @@ private fun SideBar(nav: Nav, dark: Boolean) {
                     .clickable { nav.watchOpen = false; nav.goTab(i) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
-                Icon(if (on) tab.on else tab.icon, tab.label, tint = ink, modifier = Modifier.size(26.dp))
+                Icon(if (on) tab.on else tab.icon, tab.label, tint = ink, modifier = Modifier.size(26.dp).hop(on))
                 Text(tab.label, style = Type.tab.copy(fontSize = 11.sp), color = ink, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
             }
         }
@@ -351,7 +389,7 @@ private fun BottomBar(nav: Nav, dark: Boolean) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(if (on) tab.on else tab.icon, tab.label, tint = ink, modifier = Modifier.size(24.dp))
+                    Icon(if (on) tab.on else tab.icon, tab.label, tint = ink, modifier = Modifier.size(24.dp).hop(on))
                     Text(tab.label, style = Type.tab, color = ink, modifier = Modifier.padding(top = 3.dp))
                 }
             }
@@ -399,8 +437,8 @@ private fun MiniPlayer(onOpen: () -> Unit, onClose: () -> Unit) {
 
 @Composable
 fun PlaylistScreen(item: PlaylistItem, nav: Nav) {
-    val scope = rememberCoroutineScope()
-    val pager = remember(item.url) { Pager(scope, { it.id }) { VidsApp.app.feeds.playlist(item) }.also { it.load() } }
+    val scope = LocalPageScope.current
+    val pager = keep("list") { Pager(scope, { it: Video -> it.id }) { VidsApp.app.feeds.playlist(item) }.also { it.load() } }
     val state = rememberLazyListState()
     LoadMore(state, pager)
     var menu by remember { mutableStateOf<Video?>(null) }
@@ -464,8 +502,8 @@ fun SavedScreen(kind: String, nav: Nav) {
     val account = VidsApp.app.account
     val signedIn = account.state.collectAsState().value.signedIn
     // Signed in: the rest of the list comes from YouTube as you scroll past what's on the device.
-    val scope = rememberCoroutineScope()
-    val rest = remember(kind, signedIn) { if (signedIn && kind != "subs") Pager(scope, { it.id }) { account.savedFeed(kind) } else null }
+    val scope = LocalPageScope.current
+    val rest = keep("rest$signedIn") { java.util.Optional.ofNullable(if (signedIn && kind != "subs") Pager(scope, { it: Video -> it.id }) { account.savedFeed(kind) } else null) }.orElse(null)
     val list = rememberLazyListState()
     if (rest != null) LoadRest(list, rest)
     val columns = if (wideScreen) 2 else 1

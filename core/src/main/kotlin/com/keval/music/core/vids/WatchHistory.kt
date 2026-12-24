@@ -77,14 +77,34 @@ object WatchHistory {
     }
 
     /**
+     * Where you stopped, when YouTube's list says how much you watched: YouTube only gives whole
+     * percents, so a place of our own that fits it is kept as the exact one.
+     */
+    fun position(v: Video, ours: Long): Long {
+        val length = v.durationSec * 1000
+        if (v.watched < 0 || length <= 0) return ours
+        val theirs = length * v.watched / 100
+        return if (ours > 0 && kotlin.math.abs(ours - theirs) <= length * 3 / 200 + 5_000) ours else theirs
+    }
+
+    /**
      * Your history after a sync: YouTube's order, keeping where you stopped, with what only this
      * app knows kept where it was. [since] is when the last sync was.
      */
-    fun merge(here: List<Watched>, youTube: List<Video>, since: Long, hidden: HiddenHistory = HiddenHistory(), max: Int = MAX): List<Watched> {
+    fun merge(
+        here: List<Watched>, youTube: List<Video>, since: Long, hidden: HiddenHistory = HiddenHistory(), max: Int = MAX,
+        /** Watched here with YouTube not told everything yet: where you stopped here counts. */
+        unsent: Set<String> = emptySet(),
+    ): List<Watched> {
         val local = here.associateBy { it.video.id }
         val shown = visible(youTube, hidden) { it.id }.distinctBy { it.id }
         val out = ArrayList<Watched>()
-        shown.forEachIndexed { i, v -> out += local[v.id] ?: Watched(v, 0, (since - 1 - i).coerceAtLeast(1)) }
+        shown.forEachIndexed { i, v -> 
+            val old = local[v.id]
+            out += if (old == null) Watched(v, position(v, 0), (since - 1 - i).coerceAtLeast(1))
+            else if (old.at >= since || v.id in unsent) old
+            else old.copy(positionMs = position(old.video.copy(watched = v.watched, durationSec = if (old.video.durationSec > 0) old.video.durationSec else v.durationSec), old.positionMs))
+        }
         val placed = shown.mapTo(HashSet()) { it.id }
         here.forEachIndexed { i, w ->
             if (w.video.id in placed) return@forEachIndexed

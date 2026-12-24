@@ -75,6 +75,7 @@ class PlaybackService : MediaLibraryService() {
             })
             .build()
         session = s
+        app.car.changed = { id -> scope.launch { s.notifyChildrenChanged(id, Int.MAX_VALUE, null) } }
         // The Like and Watch later buttons follow the video and your account.
         scope.launch {
             combine(app.player.video, app.library.data) { v, d -> Triple(v?.id, d.liked.any { it.id == v?.id }, d.later.any { it.id == v?.id }) }
@@ -105,11 +106,13 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        VidsApp.app.library.saveNow()
         val p = session?.player
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
     }
 
     override fun onDestroy() {
+        app.car.changed = {}
         scope.cancel()
         session?.release()
         session = null
@@ -143,6 +146,7 @@ class PlaybackService : MediaLibraryService() {
             // The car may start the app without its screen: bring the account in here too.
             app.account.syncIfStale()
             keepSynced()
+            if (params?.isRecent != true) app.car.getReady()
             val extras = Bundle().apply {
                 putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
                 putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
@@ -160,6 +164,8 @@ class PlaybackService : MediaLibraryService() {
                 RECENT -> app.car.resume()?.let { q -> listOfNotNull(app.car.item(CarTree.videoId(q.from, q.videos[0].id))) }.orEmpty()
                 else -> app.car.children(parentId)
             }
+            // The pictures the car asks for next are on their way before it does.
+            com.keval.vids.car.ArtProvider.ahead(this@PlaybackService, nodes.take(10).map { it.art })
             LibraryResult.ofItemList(paged(items(nodes), page, pageSize), params)
         }
 
@@ -186,7 +192,7 @@ class PlaybackService : MediaLibraryService() {
             val only = mediaItems.singleOrNull()
                 ?: return Futures.immediateFuture(MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs))
             return later {
-                val q = runCatching { find(only) }.getOrElse { e -> fail(e.message ?: "Couldn't load this. Check your connection.") }
+                val q = runCatching { find(only) }.getOrElse { e -> fail(com.keval.music.core.vids.VidsText.problem(e, "Couldn't load this. Check your connection.")) }
                     ?: fail("Couldn't find that. Try other words.")
                 val list = q.videos.map { CarItems.video(it, CarTree.videoId(q.from, it.id)) }
                 MediaItemsWithStartPosition(list, q.index, startPositionMs)

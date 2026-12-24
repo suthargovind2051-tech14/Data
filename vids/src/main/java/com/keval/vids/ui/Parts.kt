@@ -1,5 +1,7 @@
 package com.keval.vids.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.material.icons.rounded.Sensors
 import com.keval.music.core.vids.Hit
 import androidx.compose.foundation.verticalScroll
@@ -9,10 +11,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import android.content.res.Configuration
 import android.content.Context
 import android.content.Intent
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -149,11 +147,12 @@ val cardColumns: Int
 /** Videos as full-width cards, or as a grid on a wide screen. [after] adds something under row [Int]. */
 fun LazyListScope.videoGrid(videos: List<Video>, columns: Int, prefix: String = "", after: (@Composable (Int) -> Unit)? = null, card: @Composable (Video) -> Unit) {
     if (columns <= 1) {
-        itemsIndexed(videos, key = { _, v -> prefix + v.id }) { i, v -> card(v); after?.invoke(i) }
+        // Taking one out of a list closes the gap smoothly.
+        itemsIndexed(videos, key = { _, v -> prefix + v.id }, contentType = { _, _ -> "video" }) { i, v -> Column(Modifier.animateItem(fadeInSpec = null)) { card(v); after?.invoke(i) } }
         return
     }
-    itemsIndexed(videos.chunked(columns), key = { _, row -> prefix + row.first().id }) { i, row ->
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+    itemsIndexed(videos.chunked(columns), key = { _, row -> prefix + row.first().id }, contentType = { _, _ -> "row" }) { i, row ->
+        Row(Modifier.animateItem(fadeInSpec = null).fillMaxWidth().padding(horizontal = 8.dp)) {
             row.forEach { v -> Box(Modifier.weight(1f).padding(horizontal = 6.dp)) { card(v) } }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
@@ -174,7 +173,7 @@ fun LazyListScope.hitGrid(hits: List<Hit>, columns: Int, prefix: String = "", af
     }
     if (row.isNotEmpty()) rows += row
     shelves.forEach { rows += listOf(it) }
-    itemsIndexed(rows, key = { _, r -> prefix + hitKey(r.first()) }) { i, r ->
+    itemsIndexed(rows, key = { _, r -> prefix + hitKey(r.first()) }, contentType = { _, r -> r.first().javaClass }) { i, r ->
         if (columns <= 1 || r.first() is Hit.S) card(r.first())
         else Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
             r.forEach { h -> Box(Modifier.weight(1f).padding(horizontal = 6.dp)) { card(h) } }
@@ -224,15 +223,17 @@ fun TimeBadge(text: String, modifier: Modifier = Modifier, live: Boolean = false
 /** A 16:9 thumbnail with its length (or LIVE) and how much you watched. */
 @Composable
 fun Thumb(video: Video, modifier: Modifier = Modifier, radius: Dp = 0.dp, progress: Float? = null) {
+    // What you watched here, else what YouTube says you watched on another device.
+    val done = progress ?: video.watched.takeIf { it > 0 }?.div(100f)
     Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(radius)).background(V.chip)) {
         AsyncImage(model = video.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         when {
             video.live -> TimeBadge("LIVE", Modifier.align(Alignment.BottomEnd).padding(8.dp), live = true)
             video.durationSec > 0 -> TimeBadge(VidsText.duration(video.durationSec), Modifier.align(Alignment.BottomEnd).padding(if (radius > 0.dp) 6.dp else 8.dp))
         }
-        if (progress != null && progress > 0.01f) {
+        if (done != null && done > 0.01f) {
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x99717171)))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(V.red))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(done.coerceIn(0f, 1f)).height(4.dp).background(V.red))
         }
     }
 }
@@ -295,8 +296,8 @@ fun VideoRow(video: Video, onClick: () -> Unit, onMore: (() -> Unit)? = null, pr
 fun SubscribeButton(subscribed: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, name: String = "") {
     var confirm by remember { mutableStateOf(false) }
     Row(
-        modifier.height(36.dp).clip(RoundedCornerShape(50)).background(if (subscribed) V.chip else V.on)
-            .clickable { if (subscribed) confirm = true else onToggle() }.padding(horizontal = 16.dp),
+        modifier.height(36.dp).clip(RoundedCornerShape(50)).background(animateColorAsState(if (subscribed) V.chip else V.on, tween(200), label = "subscribe").value)
+            .clickable { if (subscribed) confirm = true else onToggle() }.padding(horizontal = 16.dp).animateContentSize(tween(200, easing = Motion.IN)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (subscribed) Icon(Icons.Outlined.NotificationsNone, null, tint = V.ink, modifier = Modifier.size(20.dp).padding(end = 2.dp))
@@ -379,10 +380,12 @@ fun ChipRow(items: List<String>, selected: String, onSelect: (String) -> Unit, m
     LazyRow(modifier, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(items) { _, item ->
             val on = item == selected
+            val bg by animateColorAsState(if (on) V.on else V.chip, tween(160), label = "chip")
+            val ink by animateColorAsState(if (on) V.onInk else V.ink, tween(160), label = "chip ink")
             Box(
-                Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(if (on) V.on else V.chip).clickable { onSelect(item) }.padding(horizontal = 12.dp),
+                Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(bg).clickable { onSelect(item) }.padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(item, style = Type.chip, color = if (on) V.onInk else V.ink) }
+            ) { Text(item, style = Type.chip, color = ink) }
         }
     }
 }
@@ -400,26 +403,24 @@ fun OutlinePill(text: String, onClick: () -> Unit) {
 
 @Composable
 fun SkeletonCards(count: Int = 3, rows: Boolean = false) {
-    val t = rememberInfiniteTransition(label = "shimmer")
-    val a by t.animateFloat(0.5f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "a")
-    val block = V.chip.copy(alpha = a)
+    val light = rememberShimmer(V.chip, if (V.dark) Color(0xFF383838) else Color(0xFFFBFBFB)).block
     Column {
         repeat(count) {
             if (rows) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Box(Modifier.width(168.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(block))
+                    Box(Modifier.width(168.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).then(light))
                     Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(block))
-                        Box(Modifier.fillMaxWidth(0.5f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(block))
+                        Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(RoundedCornerShape(4.dp)).then(light))
+                        Box(Modifier.fillMaxWidth(0.5f).height(12.dp).clip(RoundedCornerShape(4.dp)).then(light))
                     }
                 }
             } else {
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(block))
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).then(light))
                 Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 22.dp)) {
-                    Box(Modifier.size(36.dp).clip(CircleShape).background(block))
+                    Box(Modifier.size(36.dp).clip(CircleShape).then(light))
                     Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(block))
-                        Box(Modifier.fillMaxWidth(0.55f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(block))
+                        Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(RoundedCornerShape(4.dp)).then(light))
+                        Box(Modifier.fillMaxWidth(0.55f).height(12.dp).clip(RoundedCornerShape(4.dp)).then(light))
                     }
                 }
             }
@@ -449,7 +450,15 @@ fun EmptyBox(title: String, line: String) {
 // ---- Lists that load page by page ---------------------------------------------------------------
 
 /** A list that loads its first page, then more as you scroll. */
-class Pager<T>(private val scope: CoroutineScope, private val key: (T) -> String, private val first: suspend () -> Feed<T>) {
+class Pager<T>(
+    private val scope: CoroutineScope, private val key: (T) -> String,
+    /** The list from last time, to show while the first page loads. */
+    private val seed: (suspend () -> List<T>)? = null,
+    /** True when you're somewhere in that list already, so it must not change under you. */
+    private val held: () -> Boolean = { false },
+    private val first: suspend () -> Feed<T>,
+) {
+    private var seeded = false
     var items by mutableStateOf<List<T>>(emptyList()); private set
     var loading by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
@@ -475,17 +484,25 @@ class Pager<T>(private val scope: CoroutineScope, private val key: (T) -> String
         error = null
         job = scope.launch {
             try {
+                if (seed != null && !loaded && !seeded && items.isEmpty()) {
+                    val old = withContext(Dispatchers.IO) { runCatching { seed.invoke() }.getOrDefault(emptyList()) }
+                    if (me == token && old.isNotEmpty()) { items = old.distinctBy(key); seeded = true; loading = false }
+                }
                 val f = withContext(Dispatchers.IO) { first() }
                 if (me != token) return@launch
                 feed = f
-                items = f.items.distinctBy(key)
+                items = (if (seeded && !refresh && held()) items + f.items else f.items).distinctBy(key)
+                seeded = false
                 total = f.total
                 note = f.note
                 loaded = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (me == token) error = e.message ?: "Something went wrong."
+                if (me == token) {
+                    error = VidsText.problem(e, "Something went wrong.")
+                    if (seeded) note = "YouTube can't be reached right now, so this is your list from last time."
+                }
             } finally {
                 if (me == token) { loading = false; refreshing = false }
             }

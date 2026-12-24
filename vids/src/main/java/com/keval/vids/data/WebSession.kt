@@ -81,52 +81,48 @@ class SessionVault(context: Context, private val name: String) {
  * watching on youtube.com. It only runs while nothing plays in the app (so it never interrupts
  * you); videos wait in line until then.
  */
-class WatchMarker(private val app: Context, private val vault: SessionVault, private val busy: () -> Boolean) {
+class WatchMarker(
+    private val app: Context, private val vault: SessionVault, private val busy: () -> Boolean,
+    /** The next one waiting, as its key and video id. */
+    private val next: () -> Pair<Long, String>?,
+    private val done: (Long) -> Unit,
+) {
     private val main = Handler(Looper.getMainLooper())
-    private val waiting = ArrayDeque<String>()
     private var web: WebView? = null
     private var running = false
     private var scheduled = false
 
-    fun add(videoId: String) = main.post {
-        if (videoId !in waiting) waiting.addLast(videoId)
-        while (waiting.size > 30) waiting.removeFirst()
-        next()
-    }
+    /** Something may be waiting: does it now if nothing plays. */
+    fun wake() = main.post { go() }
 
-    /** You cleared your YouTube history: what was waiting to go into it doesn't any more. */
-    fun forget() = main.post { waiting.clear() }
-
-    private fun next() {
+    private fun go() {
         if (running) return
-        if (waiting.isEmpty()) { close(); return }
+        val (key, id) = next() ?: run { close(); return }
         if (busy()) { later(); return }
-        val id = waiting.removeFirst()
         running = true
-        restore(vault)
-        val w = web ?: create().also { web = it }
+        val w = runCatching { restore(vault); web ?: create().also { web = it } }.getOrElse { running = false; return }
         w.loadUrl("https://m.youtube.com/watch?v=$id")
-        watch(w, id, 0)
+        watch(w, key, 0)
     }
 
-    /** One try again in a minute (however many songs are waiting). */
+    /** One try again in a minute (however many are waiting). */
     private fun later() {
         if (scheduled) return
         scheduled = true
-        main.postDelayed({ scheduled = false; next() }, 60_000)
+        main.postDelayed({ scheduled = false; go() }, 60_000)
     }
 
     /** Checks every second; you started playing something: the page stops at once and waits. */
-    private fun watch(w: WebView, id: String, second: Int) {
+    private fun watch(w: WebView, key: Long, second: Int) {
         main.postDelayed({
             when {
                 busy() -> {
+                    // It stays first in line.
                     stop(w)
-                    waiting.addFirst(id)
                     later()
                 }
-                second + 1 >= SECONDS -> { stop(w); next() }
-                else -> watch(w, id, second + 1)
+                second + 1 >= SECONDS -> { stop(w); done(key); go() }
+                else -> watch(w, key, second + 1)
             }
         }, 1_000)
     }

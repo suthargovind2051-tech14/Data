@@ -31,7 +31,7 @@ import kotlinx.coroutines.sync.withPermit
  * what you watched and what's popular. When YouTube doesn't answer for your account the lists
  * made here stand in, and say so ([Feed.note]).
  */
-class Feeds(private val catalog: VideoCatalog, private val library: Library, private val account: YtAccount) {
+class Feeds(private val catalog: VideoCatalog, private val library: Library, private val account: YtAccount, private val last: LastHome? = null) {
     private val _topics = MutableStateFlow(TOPICS)
     /** The topics above Home: YouTube's own for you when signed in. */
     val topics: StateFlow<List<String>> = _topics.asStateFlow()
@@ -45,6 +45,16 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
         chips = emptyList()
         homeShorts = emptyList()
         _topics.value = TOPICS
+        last?.clear()
+    }
+
+    private val who get() = account.state.value.let { if (it.signedIn) it.handle.ifBlank { it.name } else "" }
+
+    /** Home as it was last time, when that's no older than [maxAgeMs]. */
+    fun lastHome(maxAgeMs: Long): List<Hit> {
+        val p = last?.load(who, maxAgeMs) ?: return emptyList()
+        if (chips.isEmpty() && p.topics.isNotEmpty()) _topics.value = p.topics
+        return p.hits
     }
 
     private fun searchVideos(q: String): Feed<Video> =
@@ -79,8 +89,10 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
 
     /** Home for a topic ("All" is your suggestions). */
     suspend fun home(topic: String): Feed<Hit> {
-        if (topic == ALL) return suggestions()
+        if (topic == ALL) return suggestions().also { f -> if (f.note.isBlank()) last?.save(who, _topics.value, f.items) }
         var why: Throwable? = null
+        // The topics came from last time's list: how to ask for one comes with a new one.
+        if (chips.isEmpty() && signedIn && topic !in TOPICS) runCatching { account.home() }.onFailure { why = it }.getOrNull()?.let { chips = it.chips }
         chips.firstOrNull { it.title == topic }?.let { c ->
             runCatching { account.topicFeed(c.token) }.onFailure { why = it }.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }
         }

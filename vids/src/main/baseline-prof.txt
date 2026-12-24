@@ -1,0 +1,9 @@
+# What Android compiles ahead of time after installing, so the first start and the first scroll
+# don't wait for it. The libraries bring their own lists; this is the app's.
+HSPLcom/keval/vids/**->**(**)**
+HSPLcom/keval/music/core/vids/**->**(**)**
+HSPLcom/keval/music/core/yt/**->**(**)**
+Lcom/keval/vids/**;
+Lcom/keval/music/core/vids/**;
+Lcom/keval/music/core/yt/**;
+SPLorg/schabi/newpipe/extractor/services/youtube/**->**(**)**

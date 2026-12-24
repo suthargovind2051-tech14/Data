@@ -18,6 +18,8 @@ data class Video(
     val live: Boolean = false,
     val short: Boolean = false,
     val verified: Boolean = false,
+    /** How much of it you watched on any device, in percent, when YouTube says. */
+    val watched: Int = -1,
 ) {
     val url: String get() = "https://www.youtube.com/watch?v=$id"
     /** The thumbnail, or YouTube's standard one for the id. */

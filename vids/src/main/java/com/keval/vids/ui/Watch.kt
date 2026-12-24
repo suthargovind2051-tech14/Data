@@ -1,5 +1,10 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -184,6 +189,13 @@ fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: Boolean =
     )
 }
 
+/** Where the picture is on the screen, so that picture-in-picture shrinks from there. */
+object PictureAt {
+    var rect: android.graphics.Rect? = null
+        private set
+    fun set(r: androidx.compose.ui.geometry.Rect) { if (!r.isEmpty) rect = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()) }
+}
+
 private fun time(ms: Long): String = VidsText.duration(ms / 1000).ifBlank { "0:00" }
 
 @Composable
@@ -235,13 +247,14 @@ fun WatchScreen(nav: Nav, host: Host) {
     } else {
         Column(
             Modifier.fillMaxSize()
-                .graphicsLayer { translationY = drag.value; alpha = (1f - drag.value / (size.height.coerceAtLeast(1f) * 1.4f)).coerceIn(0.4f, 1f) }
+                // Only moved, never faded: fading would black out the picture while it's dragged.
+                .graphicsLayer { translationY = drag.value }
                 .background(V.bg),
         ) {
             Box(
                 Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding().pointerInput(Unit) {
                     detectVerticalDragGestures(
-                        onDragEnd = { scope.launch { if (drag.value > closeAt) nav.watchOpen = false else drag.animateTo(0f, tween(180)) } },
+                        onDragEnd = { scope.launch { if (drag.value > closeAt) nav.watchOpen = false else drag.animateTo(0f, tween(260, easing = Motion.IN)) } },
                         onDragCancel = { scope.launch { drag.animateTo(0f) } },
                     ) { change, dy ->
                         change.consume()
@@ -274,7 +287,7 @@ private fun QueuePanel(nav: Nav) {
     val up by VidsApp.app.player.upNext.collectAsState()
     if (up.title.isBlank() || up.place <= 0 || up.queue.size < 2) return
     var open by remember(up.title) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(V.chip)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(V.chip).animateContentSize(tween(260, easing = Motion.IN))) {
         Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(up.left.firstOrNull()?.let { "Next: " + it.title } ?: up.title, style = Type.rowTitle, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -374,7 +387,7 @@ private fun PlayerBox(
     }
 
     Box(
-        modifier.background(Color.Black).pointerInput(skipSec) {
+        modifier.background(Color.Black).onGloballyPositioned { PictureAt.set(it.boundsInWindow()) }.pointerInput(skipSec) {
             detectTapGestures(
                 onTap = { if (seekSide != 0) { seek(if (it.x < size.width / 2f) -1 else 1) } else { controls = !controls; poke++ } },
                 onDoubleTap = { o ->
@@ -389,8 +402,16 @@ private fun PlayerBox(
     ) {
         val showPicture = watch != null && error == null
         if (showPicture) PlayerSurface(exo, Modifier.fillMaxSize(), zoom = zoom && fullscreen)
-        if (!showPicture || (loading && source == null && watch?.hls.isNullOrBlank())) video?.let {
-            AsyncImage(it.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        // The video's picture stays until its first moment is drawn, and then fades into it.
+        var drawn by remember(video?.id) { mutableStateOf(!player.loading.value && exo.playbackState == Player.STATE_READY) }
+        DisposableEffect(video?.id) {
+            val l = object : Player.Listener { override fun onRenderedFirstFrame() { drawn = true } }
+            exo.addListener(l); onDispose { exo.removeListener(l) }
+        }
+        val poster = !showPicture || (loading && source == null && watch?.hls.isNullOrBlank()) || !drawn
+        val shade by animateFloatAsState(if (poster) 1f else 0f, tween(if (poster) 0 else 220), label = "poster")
+        if (shade > 0f) video?.let {
+            AsyncImage(it.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shade })
         }
         if ((loading || buffering) && error == null && !controls) {
             CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.align(Alignment.Center).size(44.dp))
@@ -496,7 +517,7 @@ private fun AutoplaySwitch(on: Boolean, onToggle: () -> Unit) {
     Box(Modifier.size(width = 48.dp, height = 40.dp).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
         Box(Modifier.size(width = 34.dp, height = 14.dp).clip(RoundedCornerShape(50)).background(Color(0x66FFFFFF)))
         Box(
-            Modifier.offset(x = if (on) 9.dp else (-9).dp).size(20.dp).clip(CircleShape).background(if (on) Color.White else Color(0xFF717171)),
+            Modifier.offset(x = animateDpAsState(if (on) 9.dp else (-9).dp, tween(180, easing = Motion.IN), label = "autoplay").value).size(20.dp).clip(CircleShape).background(if (on) Color.White else Color(0xFF717171)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(if (on) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (on) "Autoplay is on" else "Autoplay is off", tint = if (on) Color.Black else Color.White, modifier = Modifier.size(14.dp))
@@ -603,13 +624,13 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
                 item {
                     Row(Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(V.chip), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.fillMaxHeight().clickable { lib.toggleLiked(v) }.padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, "Like", tint = V.ink, modifier = Modifier.size(20.dp))
+                            Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, "Like", tint = V.ink, modifier = Modifier.size(20.dp).hop(liked))
                             val count = w?.likes?.takeIf { it >= 0 }?.let { VidsText.count(it + if (liked) 1 else 0) }
                             if (count != null) Text(count, style = Type.button, color = V.ink, modifier = Modifier.padding(start = 8.dp))
                         }
                         Box(Modifier.width(1.dp).height(24.dp).background(V.line))
                         Box(Modifier.fillMaxHeight().clickable { account.dislike(v, !disliked) }.padding(start = 12.dp, end = 14.dp), contentAlignment = Alignment.Center) {
-                            Icon(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, "Dislike", tint = V.ink, modifier = Modifier.size(20.dp))
+                            Icon(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, "Dislike", tint = V.ink, modifier = Modifier.size(20.dp).hop(disliked))
                         }
                     }
                 }

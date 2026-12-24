@@ -146,7 +146,7 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
                 time.end()
                 exo.stop()
                 exo.clearMediaItems()
-                val w = cache[v.id] ?: withContext(Dispatchers.IO) { runCatching { app.catalog.watch(v.id) }.getOrNull() }?.also { cache[v.id] = it }
+                val w = cache[v.id] ?: runCatching { app.player.details.get(v.id) }.getOrNull()?.also { cache[v.id] = it }
                 if (w != null && state.currentPage == page) withContext(Dispatchers.Main) {
                     val picture = Quality.pick(w.sources, 1080, upright = true, rank = Codecs::rank) { Codecs.canPlay(it, upright = true) }
                     exo.setMediaSource(Sources.build(app.player.dataSources, w, picture, null))
@@ -158,8 +158,9 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
                     }
                     app.library.watched(w.video.copy(short = true))
                 }
-                pager.items.getOrNull(page + 1)?.let { n ->
-                    if (cache[n.id] == null) launch(Dispatchers.IO) { runCatching { app.catalog.watch(n.id) }.getOrNull()?.let { cache[n.id] = it } }
+                // The next two are ready before you swipe to them.
+                listOfNotNull(pager.items.getOrNull(page + 1), pager.items.getOrNull(page + 2)).forEach { n ->
+                    if (cache[n.id] == null) launch { runCatching { app.player.details.get(n.id) }.getOrNull()?.let { cache[n.id] = it } }
                 }
             }
             VerticalPager(state = state, key = { pager.items[it].id }, modifier = Modifier.fillMaxSize()) { page ->
@@ -235,8 +236,8 @@ private fun ShortInfo(v: Video, likes: Long, onChannel: () -> Unit, onComments: 
             Text(v.title, color = Color.White, style = Type.body.merge(shadowText), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Column(Modifier.padding(start = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Rail(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (likes > 0) VidsText.count(likes + if (liked) 1 else 0) else "Like") { lib.toggleLiked(v) }
-            Rail(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, "Dislike") { VidsApp.app.account.dislike(v, !disliked) }
+            Rail(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (likes > 0) VidsText.count(likes + if (liked) 1 else 0) else "Like", on = liked) { lib.toggleLiked(v) }
+            Rail(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, "Dislike", on = disliked) { VidsApp.app.account.dislike(v, !disliked) }
             Rail(Icons.Outlined.Comment, "Comments") { onComments() }
             Rail(Icons.AutoMirrored.Outlined.Reply, "Share", mirror = true) { share(ctx, v.title, "https://www.youtube.com/shorts/${v.id}") }
             Avatar(v.channelAvatar, v.channel, 36.dp, Modifier.clickable(onClick = onChannel), shape = RoundedCornerShape(8.dp))
@@ -245,10 +246,10 @@ private fun ShortInfo(v: Video, likes: Long, onChannel: () -> Unit, onComments: 
 }
 
 @Composable
-private fun Rail(icon: ImageVector, label: String, mirror: Boolean = false, onClick: () -> Unit) {
+private fun Rail(icon: ImageVector, label: String, mirror: Boolean = false, on: Boolean = false, onClick: () -> Unit) {
     Column(Modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0x1FFFFFFF)), contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = Color.White, modifier = Modifier.size(26.dp).graphicsLayer { scaleX = if (mirror) -1f else 1f })
+            Icon(icon, label, tint = Color.White, modifier = Modifier.size(26.dp).hop(on).graphicsLayer { scaleX = if (mirror) -1f else 1f })
         }
         Text(label, color = Color.White, style = Type.meta.copy(fontWeight = FontWeight.Medium).merge(shadowText), modifier = Modifier.padding(top = 4.dp))
     }

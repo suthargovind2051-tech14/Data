@@ -3,6 +3,12 @@ package com.keval.vids.data
 import android.content.Context
 import android.webkit.CookieManager
 import android.widget.Toast
+import com.keval.music.core.vids.Change
+import com.keval.music.core.vids.Outbox
+import com.keval.music.core.vids.OutboxData
+import com.keval.music.core.vids.Reached
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import com.keval.music.core.vids.Channel
 import com.keval.music.core.vids.Feed
 import com.keval.music.core.vids.Hit
@@ -30,7 +36,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel as Queue
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,7 +74,7 @@ data class AccountState(
  * apps like Metrolist and SimpMusic do: your watch history, subscriptions, Liked videos, Watch
  * later and playlists come in when the app opens and every few minutes; liking, disliking,
  * subscribing, saving, Watch later and comments happen on YouTube at once; and what you watch
- * here is added to your YouTube history.
+ * here is added to your YouTube history. What can't be sent right away waits in the [Outbox].
  */
 class YtAccount(private val app: Context, private val library: Library, private val client: OkHttpClient, private val country: String = "IN") {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -101,15 +106,26 @@ class YtAccount(private val app: Context, private val library: Library, private 
     var playing: () -> Boolean = { false }
     /** Add what you watch here to your YouTube history (Settings). */
     var recordHistory: () -> Boolean = { true }
-    private val marker by lazy { WatchMarker(app, vault) { playing() || state.value.signingIn } }
+    /** What YouTube still has to hear, and how what you watched lately got there. */
+    val outbox = Outbox(java.io.File(app.filesDir, "outbox.json"))
+    private val _sent = MutableStateFlow(outbox.data).also { f -> outbox.onChange = { f.value = it } }
+    /** The same, for the screens that show it. */
+    val sent: StateFlow<OutboxData> = _sent.asStateFlow()
+    /** The video open now, whose place here is newer than YouTube's. */
+    var watching: () -> String? = { null }
+    private val marker by lazy {
+        WatchMarker(app, vault, busy = { playing() || state.value.signingIn || !state.value.signedIn }, next = { outbox.nextPage()?.let { it.key to it.id } }, done = { outbox.pageDone(it); checkSoon() })
+    }
 
     init {
         library.onLike = { v, on ->
             if (on) _disliked.update { s -> s - v.id }
-            if (state.value.signedIn) push { if (on) like(v.id) else removeRating(v.id) }
+            change(Change.RATING, v.id, if (on) Change.LIKE else Change.NONE)
         }
-        library.onSub = { c, on -> if (state.value.signedIn) pushSub(c, on) }
-        library.onLater = { v, on -> if (state.value.signedIn) push { if (on) addToPlaylist("WL", v.id) else removeFromPlaylist("WL", v.id) } }
+        library.onSub = { c, on -> YtAccountApi.channelId(c.url)?.let { change(Change.SUB, it, if (on) Change.ON else Change.OFF) } }
+        library.onLater = { v, on -> change(Change.LATER, v.id, if (on) Change.ON else Change.OFF) }
+        // A connection came back: what was waiting goes now.
+        Network.onBack(app) { flush() }
     }
 
     fun requestSignIn() {
@@ -134,6 +150,8 @@ class YtAccount(private val app: Context, private val library: Library, private 
     fun onWebSignIn(cookies: String, me: WebAccount? = null) {
         val kept = vault.save(cookies)
         val first = !prefs.getBoolean("signedIn", false)
+        // Someone else's account: nothing that waited for the other one goes into it.
+        if (me != null && (prefs.getString("email", "").orEmpty() to prefs.getString("handle", "").orEmpty()).let { (e, h) -> e.isNotBlank() && me.email.isNotBlank() && e != me.email || h.isNotBlank() && me.handle.isNotBlank() && h != me.handle }) outbox.clear()
         prefs.edit().putBoolean("signedIn", true).putBoolean("merged", !first && prefs.getBoolean("merged", false)).apply()
         if (me != null) saveMe(me)
         _state.update { it.copy(signedIn = true, signingIn = false, error = null, ended = false, details = "", signIns = it.signIns + 1) }
@@ -159,6 +177,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
         prefs.edit().clear().apply()
         _disliked.value = emptySet()
         asked = null
+        outbox.clear()
         library.clearYouTube()
         _state.value = AccountState()
     }
@@ -173,37 +192,152 @@ class YtAccount(private val app: Context, private val library: Library, private 
         }
     }
 
-    /** Sends a change to YouTube; tells you if it didn't work. */
-    private fun push(onFail: (() -> Unit)? = null, block: YtWeb.() -> Unit) {
-        scope.launch {
+    // ---- What waits to go to YouTube ----
+
+    private fun change(kind: String, id: String, value: String) {
+        if (!state.value.signedIn) return
+        outbox.changed(kind, id, value)
+        flush()
+    }
+
+    private val flushLock = Mutex()
+    private var again = false
+    private var retry: Job? = null
+    /** The links YouTube gave out for a viewing, while they work. */
+    private val links = HashMap<Long, WebViewing>()
+
+    /** Sends what's waiting, in the order it happened. */
+    fun flush() {
+        if (!state.value.signedIn) return
+        scope.launch { send() }
+    }
+
+    /** Sends all that's waiting; true when nothing is left. Whatever fails stays for the next time. */
+    suspend fun send(): Boolean {
+        if (!state.value.signedIn) return !outbox.waiting
+        if (!flushLock.tryLock()) { again = true; return !outbox.waiting }
+        try {
+            do {
+                again = false
+                try {
+                    sendChanges(); sendSeen()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // No connection, or YouTube is busy or signed you out: everything left waits.
+                    if (!again) retryLater()
+                }
+            } while (again)
+        } finally {
+            flushLock.unlock()
+        }
+        HistoryJob.plan(app, outbox.waiting)
+        return !outbox.waiting
+    }
+
+    private fun retryLater() {
+        if (retry?.isActive == true || state.value.ended) return
+        retry = scope.launch { delay(60_000); send() }
+    }
+
+    private suspend fun sendChanges() {
+        while (true) {
+            val c = outbox.nextChange() ?: return
             try {
-                call(block)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                onFail?.invoke()
+                call {
+                    when (c.kind) {
+                        Change.RATING -> when (c.value) { Change.LIKE -> like(c.id); Change.DISLIKE -> dislike(c.id); else -> removeRating(c.id) }
+                        Change.SUB -> if (c.value == Change.ON) subscribe(c.id) else unsubscribe(c.id)
+                        else -> if (c.value == Change.ON) addToPlaylist("WL", c.id) else removeFromPlaylist("WL", c.id)
+                    }
+                }
+                outbox.changeDone(c)
+            } catch (e: YtWebException) {
+                if (e.passing) throw e
+                // YouTube said no: put it back the way YouTube has it, and say so.
+                outbox.changeRefused(c)
+                undo(c)
                 toast(e.message ?: "Couldn't update YouTube.")
             }
         }
     }
 
-    private fun pushSub(c: Channel, on: Boolean) {
-        val id = YtAccountApi.channelId(c.url) ?: return
-        push(onFail = { library.setSub(c, !on) }) { if (on) subscribe(id) else unsubscribe(id) }
+    private fun undo(c: Change) {
+        val on = c.value == Change.ON || c.value == Change.LIKE
+        when (c.kind) {
+            Change.RATING -> { _disliked.update { it - c.id }; if (on) library.setLiked(Video(c.id, ""), false) }
+            Change.SUB -> library.data.value.subs.firstOrNull { YtAccountApi.channelId(it.url) == c.id }?.let { if (on) library.setSub(it, false) }
+            else -> if (on) library.setLater(Video(c.id, ""), false)
+        }
+    }
+
+    private suspend fun sendSeen() {
+        if (!recordHistory()) { outbox.forget(); return }
+        while (true) {
+            val s = outbox.data.seen.firstOrNull { it.unsent } ?: break
+            val known = links[s.key]
+            val l = known ?: call { viewing(s.id) }?.also { links[s.key] = it }
+            // YouTube didn't take it from the app: its own page will (when nothing's playing).
+            if (l == null) { outbox.needsPage(s.key); marker.wake(); continue }
+            try {
+                if (!s.told || known == null) { call { viewingStarted(l, s.parts.firstOrNull()?.from ?: s.start) }; outbox.startTold(s.key) }
+                val p = outbox.data.seen.firstOrNull { it.key == s.key }?.parts?.firstOrNull()
+                if (p != null) { call { viewingWatched(l, p.from, p.to, s.seconds) }; outbox.partTold(s.key, p) }
+            } catch (e: YtWebException) {
+                links.remove(s.key)
+                if (e.passing) throw e
+                // The links had run out: once more with new ones, then YouTube's own page.
+                if (known == null) { outbox.needsPage(s.key); marker.wake() }
+            }
+        }
+        links.keys.retainAll(outbox.data.seen.takeLast(5).map { it.key }.toSet())
+        checkSoon()
+    }
+
+    /** Passes by itself: no connection to speak of, YouTube busy, or a sign-in that ended. */
+    private val YtWebException.passing get() = signedOut || code == 429 || code >= 500
+
+    private var check: Job? = null
+
+    /** A little later, looks in your YouTube history whether what you watched arrived. */
+    private fun checkSoon() {
+        if (outbox.data.seen.none { it.state == Reached.SENT && !it.unsent }) return
+        if (check?.isActive == true) return
+        check = scope.launch { delay(45_000); checkHistory() }
+    }
+
+    /** Sends what's waiting and looks whether it arrived, because you asked. */
+    fun checkNow() {
+        scope.launch {
+            send()
+            if (!checkHistory()) toast("Couldn't reach YouTube. Check the internet connection, then try again.")
+        }
+    }
+
+    /** Looks in your YouTube history now. */
+    suspend fun checkHistory(): Boolean {
+        val at = System.currentTimeMillis()
+        val h = runCatching { call { watchHistory(60) } }.getOrElse { if (it is CancellationException) throw it; return false }
+        outbox.listed(h.videos.map { it.id }, h.paused, at)
+        marker.wake()
+        return true
     }
 
     /** Dislike (or take the dislike back) on YouTube. */
     fun dislike(v: Video, on: Boolean) {
         _disliked.update { if (on) it + v.id else it - v.id }
         if (on && library.isLiked(v.id)) library.setLiked(v, false)
-        if (state.value.signedIn) push(onFail = { _disliked.update { it - v.id } }) { if (on) dislike(v.id) else removeRating(v.id) }
+        change(Change.RATING, v.id, if (on) Change.DISLIKE else Change.NONE)
     }
 
     /** How you rated a video on YouTube; fills in likes and dislikes made elsewhere. */
     fun checkRating(v: Video) {
         if (!state.value.signedIn) return
         scope.launch {
+            val asked = System.currentTimeMillis()
             val rating = next(v.id)?.rating ?: return@launch
+            // A tap of yours that's still on its way counts more than what YouTube knew.
+            if (v.id in outbox.pending(Change.RATING, asked - 60_000)) return@launch
             when (rating) {
                 "LIKE" -> if (!library.isLiked(v.id)) library.setLiked(v, true)
                 "DISLIKE" -> { _disliked.update { it + v.id }; if (library.isLiked(v.id)) library.setLiked(v, false) }
@@ -213,25 +347,12 @@ class YtAccount(private val app: Context, private val library: Library, private 
     }
 
     /** One video being watched here: it goes into your YouTube history, with the parts you really saw. */
-    inner class Viewing internal constructor(private val v: Video, at: Double) {
-        private val parts = Queue<YtWeb.(WebViewing) -> Unit>(Queue.UNLIMITED)
-
-        init {
-            scope.launch {
-                val links = runCatching { call { viewing(v.id)?.also { viewingStarted(it, at) } } }.getOrNull()
-                // YouTube didn't take it from the app: its own page will (when nothing's playing).
-                if (links == null) { parts.close(); marker.add(v.id); return@launch }
-                for (tell in parts) runCatching { call { tell(links) } }
-            }
-        }
+    inner class Viewing internal constructor(v: Video, at: Double) {
+        private val key = outbox.opened(v.id, v.title, v.durationSec, at)
+        init { flush() }
 
         /** You watched from [from] to [to] seconds. */
-        fun part(from: Double, to: Double, last: Boolean) {
-            parts.trySend { viewingWatched(it, from, to, v.durationSec, last) }
-            if (last) close()
-        }
-
-        fun close() { parts.close() }
+        fun part(from: Double, to: Double) { outbox.part(key, from, to); flush() }
     }
 
     /** You opened [v] at [at] seconds; null when it doesn't go into your YouTube history. */
@@ -245,6 +366,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
         try {
             // Your name failing to load is no reason to leave the lists out; an ended sign-in is.
             try { saveMe(call { account() }) } catch (e: YtWebException) { if (e.signedOut) throw e }
+            val asked = System.currentTimeMillis()
             var failure: Throwable? = null
             fun <T> kept(r: Result<T>): T? = r.onFailure { if (it is CancellationException) throw it; failure = failure ?: it }.getOrNull()
             coroutineScope {
@@ -252,30 +374,40 @@ class YtAccount(private val app: Context, private val library: Library, private 
                 val liked = async { kept(runCatching { call { liked(300) } }) }
                 val later = async { kept(runCatching { call { watchLater(300) } }) }
                 val lists = async { kept(runCatching { call { playlists() } }) }
-                val history = async { kept(runCatching { call { history(200) } }) }
+                val history = async { kept(runCatching { call { watchHistory(200) } }) }
                 if (listOf(subs, liked, later, lists, history).map { it.await() }.all { it == null }) throw failure ?: IllegalStateException("Couldn't sync with YouTube.")
                 val merge = !prefs.getBoolean("merged", false)
+                history.await()?.let { h -> outbox.listed(h.videos.map { it.id }, h.paused, asked) }
+                // What you changed here that YouTube's lists don't know yet stays as you left it.
+                val ratings = outbox.pending(Change.RATING, asked); val subbed = outbox.pending(Change.SUB, asked); val saved = outbox.pending(Change.LATER, asked)
+                val lib = library.data.value
+                val soon = outbox.data.seen.filter { it.unsent || asked - it.sentAt < Outbox.PATIENCE_MS }.mapTo(HashSet()) { it.id }.also { s -> watching()?.let(s::add) }
                 library.fromYouTube(
-                    subs = subs.await()?.map { YtSub(it.id, Channel("https://www.youtube.com/channel/${it.id}", it.name, it.avatar)) },
-                    liked = liked.await()?.map { it.toVideo() },
+                    subs = subs.await()?.map { YtSub(it.id, Channel("https://www.youtube.com/channel/${it.id}", it.name, it.avatar)) }?.let { l ->
+                        lib.subs.mapNotNull { c -> YtAccountApi.channelId(c.url)?.takeIf { id -> subbed[id] == Change.ON && l.none { it.id == id } }?.let { YtSub(it, c) } } + l.filter { subbed[it.id] != Change.OFF }
+                    },
+                    liked = liked.await()?.map { it.toVideo() }?.let { l -> lib.liked.filter { ratings[it.id] == Change.LIKE && l.none { x -> x.id == it.id } } + l.filter { (ratings[it.id] ?: Change.LIKE) == Change.LIKE } },
                     playlists = lists.await()?.map { PlaylistItem("https://www.youtube.com/playlist?list=${it.id}", it.title, it.thumb, it.count.toLong()) },
                     merge = merge,
-                    later = later.await()?.map { it.toVideo() },
-                    history = history.await()?.map { it.toVideo() },
+                    later = later.await()?.map { it.toVideo() }?.let { l -> lib.later.filter { saved[it.id] == Change.ON && l.none { x -> x.id == it.id } } + l.filter { saved[it.id] != Change.OFF } },
+                    history = history.await()?.videos?.map { it.toVideo() },
+                    unsent = soon,
                     since = state.value.lastSync,
                 )
                 if (merge && liked.await() != null && subs.await() != null) {
                     // What you had in the app before signing in goes to YouTube too.
                     val ytLiked = liked.await()?.map { it.id }?.toSet().orEmpty()
                     val ytSubs = subs.await()?.map { it.id }?.toSet().orEmpty()
-                    library.data.value.liked.filter { it.id !in ytLiked }.forEach { v -> push { like(v.id) } }
-                    library.data.value.subs.filter { YtAccountApi.channelId(it.url) !in ytSubs }.forEach { c -> pushSub(c, true) }
+                    library.data.value.liked.filter { it.id !in ytLiked }.forEach { v -> change(Change.RATING, v.id, Change.LIKE) }
+                    library.data.value.subs.filter { YtAccountApi.channelId(it.url) !in ytSubs }.forEach { c -> YtAccountApi.channelId(c.url)?.let { change(Change.SUB, it, Change.ON) } }
                     prefs.edit().putBoolean("merged", true).apply()
                 }
             }
             val now = System.currentTimeMillis()
             prefs.edit().putLong("lastSync", now).apply()
             _state.update { it.copy(syncing = false, lastSync = now, error = null, ended = false, details = "") }
+            flush()
+            marker.wake()
         } catch (e: CancellationException) {
             throw e
         } catch (e: YtWebException) {
@@ -393,7 +525,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
         scope.launch {
             try {
                 call { clearHistory() }
-                marker.forget()
+                outbox.forget()
                 library.clearHistory()
                 toast("Watch history cleared here and on YouTube")
             } catch (e: CancellationException) {
@@ -407,6 +539,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
     /** Takes one video out of your history here, and on YouTube too when [onYouTube]. */
     fun removeFromHistory(v: Video, onYouTube: Boolean) {
         library.removeHistory(v.id)
+        if (onYouTube) outbox.forget(v.id)
         if (!onYouTube || !state.value.signedIn) return
         scope.launch {
             val done = runCatching { call { removeFromHistory(v.id) } }.getOrDefault(false)
@@ -438,7 +571,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
 
     companion object {
         /** Sync this often while the app is open. */
-        const val EVERY_MS = 5 * 60_000L
+        const val EVERY_MS = 3 * 60_000L
         private const val ENDED = "Your YouTube sign-in ended. Sign in again to keep syncing."
     }
 }

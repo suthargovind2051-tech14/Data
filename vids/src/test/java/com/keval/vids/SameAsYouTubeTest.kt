@@ -49,7 +49,7 @@ class SameAsYouTubeTest {
         assertEquals("the car too", "Mix - Evening drive", car[2].title)
         val songs = app.car.children(car[2].id)
         assertEquals("mixhome____", songs[0].video?.id)
-        assertTrue("a Mix has no end: ${songs.size}", songs.size >= 50)
+        until("a Mix has no end") { app.car.children(car[2].id).size >= 50 }
     }
 
     @Test fun aListThatIsntYouTubesSaysSoAndOneThatIsDoesNot() {
@@ -149,14 +149,18 @@ class SameAsYouTubeTest {
         p.at(50_000); p.jump(50_000, 300_000)          // 42 to 50, then a jump
         p.at(305_000); p.play(false)                   // 300 to 305
         p.at(305_000); time.end()
-        until("told") { yt.pings.size == 4 }
+        until("told") { yt.pings.any { it.queryParameter("et") == "305.000" } }
         assertEquals("/api/stats/playback", yt.pings[0].encodedPath)
-        assertEquals(listOf("30.000-42.000", "42.000-50.000", "300.000-305.000"), yt.pings.drop(1).map { it.queryParameter("st") + "-" + it.queryParameter("et") })
+        // The first two stretches follow each other, so they may go as one.
+        val told = yt.pings.drop(1).map { it.queryParameter("st")!!.toDouble() to it.queryParameter("et")!!.toDouble() }
+        assertEquals(25.0, told.sumOf { it.second - it.first }, 0.01)
+        assertEquals(30.0, told.first().first, 0.01); assertEquals(300.0 to 305.0, told.last())
+        val sent = yt.pings.size
         assertEquals("600", yt.pings[1].queryParameter("len"))
         app.settings.ytHistory.value = false
         time.begin(video("w2"), 0); p.play(true); p.at(20_000); time.end()
         Thread.sleep(300)
-        assertEquals("switched off, nothing is told", 4, yt.pings.size)
+        assertEquals("switched off, nothing is told", sent, yt.pings.size)
         app.settings.ytHistory.value = true
     }
 
@@ -169,7 +173,7 @@ class SameAsYouTubeTest {
 }
 
 /** A player that is wherever the test says. */
-private class FakePlayer {
+class FakePlayer {
     private var position = 0L
     private var playing = false
     private val listeners = ArrayList<Player.Listener>()

@@ -2,6 +2,8 @@
 
 package com.keval.vids.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import com.keval.music.core.vids.Hit
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -269,9 +271,11 @@ fun TvVideoCard(
                 v.live -> TimeBadge("LIVE", Modifier.align(Alignment.BottomEnd).padding(8.dp), live = true)
                 v.durationSec > 0 -> TimeBadge(VidsText.duration(v.durationSec), Modifier.align(Alignment.BottomEnd).padding(8.dp))
             }
-            if (progress != null && progress > 0.01f) {
+            // What you watched here, else what YouTube says you watched on another device.
+            val done = progress ?: v.watched.takeIf { it > 0 }?.div(100f)
+            if (done != null && done > 0.01f) {
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x99717171)))
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress.coerceIn(0f, 1f)).height(5.dp).background(V.red))
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(done.coerceIn(0f, 1f)).height(5.dp).background(V.red))
             }
         }
         Text(v.title, color = if (focused) Color.White else Color(0xFFE2E2E2), fontSize = 15.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
@@ -346,7 +350,7 @@ fun TvButton(text: String, icon: ImageVector? = null, fr: FocusRequester? = null
     var focused by remember { mutableStateOf(false) }
     Row(
         Modifier.height(44.dp).clip(RoundedCornerShape(22.dp))
-            .background(if (focused) Color.White else if (on) Color(0x4DFFFFFF) else TvColors.card)
+            .background(animateColorAsState(if (focused) Color.White else if (on) Color(0x4DFFFFFF) else TvColors.card, tween(110), label = "button").value)
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .tvSpot(spot)
             .onFocusChanged { focused = it.isFocused }
@@ -434,10 +438,11 @@ fun TvShelf(
 fun TvPagerShelf(title: String, pager: Pager<Hit>, nav: Nav, name: String = title, fr: FocusRequester? = null, onFocus: ((Video) -> Unit)? = null) {
     LaunchedEffect(pager) { pager.ensure() }
     if (pager.loading && pager.items.isEmpty()) {
+        val light = rememberShimmer(Color(0xFF1E1E1E), Color(0xFF2E2E2E)).block
         Column {
             TvRowTitle(title)
             Row(Modifier.padding(start = TV_START, top = 12.dp, bottom = 58.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                repeat(4) { Box(Modifier.width(TV_CARD).aspectRatio(16f / 9f).clip(CARD).background(Color(0xFF1E1E1E))) }
+                repeat(4) { Box(Modifier.width(TV_CARD).aspectRatio(16f / 9f).clip(CARD).then(light)) }
             }
         }
         return
@@ -525,9 +530,10 @@ fun TvFooter(pager: Pager<*>) {
 fun TvPanelBox(onBack: () -> Unit, content: LazyListScope.() -> Unit) {
     BackHandler { onBack() }
     Dim()
-    Box(Modifier.fillMaxSize().zIndex(5f).background(Color(0x80000000))) {
+    Box(Modifier.fillMaxSize().zIndex(5f)) {
+        Box(Modifier.fillMaxSize().arrive(ms = 180).background(Color(0x80000000)))
         LazyColumn(
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(410.dp).background(TvColors.panel).tvStay(),
+            Modifier.align(Alignment.CenterEnd).arrive(x = 70.dp, ms = 240).fillMaxHeight().width(410.dp).background(TvColors.panel).tvStay(),
             contentPadding = PaddingValues(start = 20.dp, end = TV_END - 12.dp, top = 34.dp, bottom = 34.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             content = content,
@@ -548,7 +554,7 @@ fun TvPanelRow(title: String, sub: String = "", selected: Boolean = false, more:
     var focused by remember { mutableStateOf(false) }
     val ink = if (focused) Color.Black else Color.White
     Row(
-        Modifier.fillMaxWidth().clip(CARD).background(if (focused) Color.White else Color.Transparent)
+        Modifier.fillMaxWidth().clip(CARD).background(animateColorAsState(if (focused) Color.White else Color(0x00FFFFFF), tween(110), label = "row").value)
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .tvClick(onClick)
@@ -572,8 +578,9 @@ fun TvAsk(title: String, text: String, buttons: List<Pair<String, () -> Unit>>, 
     BackHandler { onBack() }
     Dim()
     FocusOnce(first)
-    Box(Modifier.fillMaxSize().zIndex(6f).background(Color(0xB3000000)).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
-        Column(Modifier.width(540.dp).clip(RoundedCornerShape(20.dp)).background(TvColors.panel).padding(32.dp)) {
+    Box(Modifier.fillMaxSize().zIndex(6f).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().arrive(ms = 180).background(Color(0xB3000000)))
+        Column(Modifier.arrive(from = 0.94f, ms = 240).width(540.dp).clip(RoundedCornerShape(20.dp)).background(TvColors.panel).padding(32.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (picture != null) Box(Modifier.padding(end = 18.dp)) { picture() }
                 Column {

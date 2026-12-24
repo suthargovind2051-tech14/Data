@@ -106,10 +106,17 @@ object Sources {
         return if (parts.size == 1) parts[0] else MergingMediaSource(true, true, *parts.toTypedArray())
     }
 
+    private fun smallMemory(context: Context): Boolean =
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).let { it.isLowRamDevice || it.memoryClass <= 192 }
+
     fun newPlayer(context: Context, ds: DataSource.Factory, focus: Boolean): ExoPlayer =
         ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
             .setMediaSourceFactory(DefaultMediaSourceFactory(ds))
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 900, 2_000).build())
+            .setLoadControl(
+                DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 500, 1_500)
+                    // A TV box with little memory holds less of a 4K video, instead of running out of it.
+                    .apply { if (smallMemory(context)) setTargetBufferBytes(40 * 1024 * 1024) }.build(),
+            )
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 focus,
@@ -153,7 +160,10 @@ class VidsPlayer(
     private val account: YtAccount,
 ) {
     private val scope = MainScope()
-    val dataSources: DataSource.Factory = Sources.dataSources(context)
+    val details = Details(scope, catalog)
+    /** Whether the connection keeps up with the size playing (in Auto). */
+    private val pace: Pace = Pace({ exo.isLoading && exo.totalBufferedDuration < 10_000 }) { stalled() }
+    val dataSources: DataSource.Factory = pace.counting(Sources.dataSources(context))
     val exo: ExoPlayer = Sources.newPlayer(context, dataSources, focus = true)
 
     private val _video = MutableStateFlow<Video?>(null)
@@ -220,6 +230,7 @@ class VidsPlayer(
     private var controller: ListenableFuture<MediaController>? = null
 
     init {
+        com.keval.vids.data.Network.onBack(context) { backOnline() }
         exo.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _playing.value = isPlaying
@@ -228,12 +239,21 @@ class VidsPlayer(
 
             override fun onPlaybackStateChanged(state: Int) {
                 _buffering.value = state == Player.STATE_BUFFERING
+                pace.state(state, exo.playWhenReady)
                 if (state == Player.STATE_READY) _error.value = null
                 if (state == Player.STATE_ENDED) ended()
             }
 
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) pace.jumped() }
+
             override fun onPlayerError(error: PlaybackException) = failed(error)
         })
+        scope.launch {
+            while (true) {
+                delay(500)
+                if (exo.isLoading) pace.sample()
+            }
+        }
         scope.launch {
             while (true) {
                 delay(5_000)
@@ -241,6 +261,7 @@ class VidsPlayer(
                     savePosition()
                     time.tick()
                     checkSmooth()
+                    getNextReady()
                 }
             }
         }
@@ -258,6 +279,7 @@ class VidsPlayer(
         waitingForNext = false
         mixJob?.cancel()
         growMix()
+        waiting = false
         val same = _video.value?.id == v.id
         if (same && _watch.value != null && _error.value == null) {
             if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
@@ -281,6 +303,7 @@ class VidsPlayer(
         decoderFallbacks = 0
         moreRelated = null
         slow = 0
+        pace.fresh()
         suggest(v.id)
         exo.stop()
         exo.clearMediaItems()
@@ -289,15 +312,16 @@ class VidsPlayer(
         ensureSession()
         openJob = scope.launch {
             try {
-                val w = withContext(Dispatchers.IO) { catalog.watch(v.id) }
+                val w = details.get(v.id)
                 val full = w.copy(video = w.video.copy(thumb = w.video.thumb.ifBlank { v.thumb }))
                 _video.value = full.video
                 _watch.value = full
                 _upNext.value = _upNext.value.fill(full.video)
                 if (!account.state.value.signedIn) general(full, "")
                 library.watched(full.video)
-                val saved = library.position(v.id)
                 val durMs = full.video.durationSec * 1000
+                // Where you stopped here, else where YouTube says you stopped on another device.
+                val saved = library.position(v.id).takeIf { it > 0 } ?: v.watched.takeIf { it in 1..94 }?.let { durMs * it / 100 } ?: 0L
                 val resume = saved.takeIf { it > 5_000 && (durMs == 0L || it < durMs - 15_000) } ?: 0L
                 val start = startMs ?: if (full.video.live) 0 else resume
                 time.begin(full.video, start)
@@ -305,7 +329,8 @@ class VidsPlayer(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _error.value = e.message ?: "Couldn't play this video."
+                _error.value = com.keval.music.core.vids.VidsText.problem(e, "Couldn't play this video.")
+                waitForNetwork(e)
                 if (!account.state.value.signedIn) _side.value = Side()
             } finally {
                 _loading.value = false
@@ -349,6 +374,14 @@ class VidsPlayer(
 
     /** Asks YouTube again for your own suggestions beside this video. */
     fun reloadSide() { _video.value?.let { suggest(it.id, fresh = true) } }
+
+    /** What plays next starts at once: its details are asked for while this one plays. */
+    private fun getNextReady() {
+        if (_loop.value || !settings.autoplay.value && _upNext.value.left.isEmpty()) return
+        val next = _upNext.value.next() ?: return
+        // Once it's clear this one is being watched, not skipped through.
+        if (exo.currentPosition > 10_000 || exo.duration in 1..30_000) details.ahead(next.id)
+    }
 
     /** Loads more suggestions beside the video, when there are more. */
     fun loadMoreRelated() {
@@ -451,11 +484,20 @@ class VidsPlayer(
     /** The biggest size step to play now. */
     fun cap(): Int = when (_mode.value) {
         QualityMode.AUTO -> (if (metered()) 720 else maxOf(720, screenStep())).let { c ->
-            settings.smoothStep.value.takeIf { it > 0 }?.let { minOf(it, c) } ?: c
+            listOfNotNull(c, settings.smoothStep.value.takeIf { it > 0 }, pace.cap.takeIf { it > 0 }).min()
         }
         QualityMode.HIGHER -> Int.MAX_VALUE
         QualityMode.SAVER -> if (metered()) 360 else 480
         QualityMode.ADVANCED -> _manual.value.takeIf { it > 0 } ?: 1080
+    }
+
+    /** The connection doesn't keep up: the next smaller size, at once, instead of stopping again and again. */
+    private fun stalled() {
+        val w = _watch.value ?: return
+        val now = _source.value ?: return
+        if (_mode.value != QualityMode.AUTO || now.muxed && w.sources.size == 1) return
+        pace.slower(Quality.step(now.height, upright(w)))
+        if (choose(w) != now) reload()
     }
 
     private var slow = 0
@@ -490,7 +532,10 @@ class VidsPlayer(
 
     private fun choose(w: Watch): VideoSource? {
         val up = upright(w)
-        return Quality.pick(w.sources, cap(), up, ::rank) { playable(it, up) }
+        val best = Quality.pick(w.sources, cap(), up, ::rank) { playable(it, up) } ?: return null
+        if (_mode.value != QualityMode.AUTO || pace.fits(best)) return best
+        // Auto: the biggest size the connection was measured to carry, never under 360p.
+        return Quality.pick(w.sources, cap(), up, ::rank) { playable(it, up) && (pace.fits(it) || Quality.step(it.height, up) <= 360) } ?: best
     }
 
     /**
@@ -533,6 +578,7 @@ class VidsPlayer(
     fun setMode(m: QualityMode, step: Int = 0, hdr: Boolean = false) {
         // Picking a quality yourself starts Auto afresh on this device.
         settings.smoothStep.value = 0
+        pace.reset()
         _mode.value = m
         _manual.value = step
         _manualHdr.value = hdr
@@ -615,7 +661,8 @@ class VidsPlayer(
 
     private fun ended() {
         val w = _watch.value ?: return
-        library.savePosition(w.video.id, 0)
+        // Watched to the end: its red bar is full, and it starts from the beginning next time.
+        library.savePosition(w.video.id, w.video.durationSec * 1000)
         if (settings.autoplay.value && !_loop.value) next()
     }
 
@@ -632,6 +679,9 @@ class VidsPlayer(
         if (w != null && decoder && decoderFallbacks < 3) {
             // This phone can't decode that size after all: try the next smaller one.
             decoderFallbacks++
+            // First the same size in the format every device decodes, for this and the videos after it.
+            val failed = _source.value
+            if (failed != null && Codecs.avoid(failed.codec)) { play(w, at, true); return }
             val up = upright(w)
             val now = _source.value?.let { Quality.step(it.height, up) } ?: 1080
             _mode.value = QualityMode.ADVANCED
@@ -644,18 +694,26 @@ class VidsPlayer(
             // The links expired: fetch fresh ones and carry on from here.
             refetched = true
             scope.launch {
-                runCatching { withContext(Dispatchers.IO) { catalog.watch(w.video.id) } }
+                details.forget(w.video.id)
+                runCatching { details.get(w.video.id) }
                     .onSuccess { fresh -> _watch.value = fresh; play(fresh, at, true) }
-                    .onFailure { _error.value = it.message ?: "Couldn't play this video." }
+                    .onFailure { _error.value = com.keval.music.core.vids.VidsText.problem(it, "Couldn't play this video."); waitForNetwork(it) }
             }
             return
         }
         _error.value = when (e.errorCode) {
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Couldn't connect. Check your internet connection."
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> { waiting = exo.playWhenReady; "The connection was lost. The video goes on once it's back." }
             else -> "Couldn't play this video. Tap to try again."
         }
     }
+
+    /** It stopped for want of a connection (a tunnel, a garage) and goes on by itself once there's one. */
+    private var waiting = false
+
+    private fun waitForNetwork(e: Throwable) { if (generateSequence(e) { it.cause }.take(5).any { it is java.net.UnknownHostException || it is java.net.SocketException || it is java.net.SocketTimeoutException }) waiting = exo.playWhenReady }
+
+    fun backOnline() { if (waiting && _error.value != null && _video.value != null) { waiting = false; retry() } }
 
     /** Connects to the playback service, which shows the notification and keeps playing in the background. */
     private fun ensureSession() {

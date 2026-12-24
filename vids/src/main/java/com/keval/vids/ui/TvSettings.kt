@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import com.keval.music.core.vids.Outbox
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,12 +67,14 @@ fun TvSettings(nav: Nav) {
     var choice by remember { mutableStateOf<Choice?>(null) }
     var signOut by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
+    var reached by remember { mutableStateOf(false) }
+    val sent by app.account.sent.collectAsState()
     val scope = LocalTvScope.current
     val page = LocalTvPage.current
     var back by remember { mutableStateOf<FocusRequester?>(null) }
     TvFocus(first)
     // Closing a list of choices goes back to the row it came from.
-    fun closed() { choice = null; signOut = false; details = false; val b = back; scope { delay(60); runCatching { b?.requestFocus() } } }
+    fun closed() { choice = null; signOut = false; details = false; reached = false; val b = back; scope { delay(60); runCatching { b?.requestFocus() } } }
 
     Row(Modifier.fillMaxSize()) {
         TvPin(200.dp) {
@@ -86,6 +89,7 @@ fun TvSettings(nav: Nav) {
                 if (st.ended) item { TvSetting("Sign in again", "YouTube ended this sign-in") { app.account.requestSignIn() } }
                 if (st.error != null && st.details.isNotBlank()) item { TvSetting("What went wrong", "Details you can take a picture of") { back = it; details = true } }
                 if (st.signedIn) item { TvSetting("Add to YouTube history", "What you watch and search for here goes into your YouTube history", on = ytHistory) { s.ytHistory.value = !ytHistory } }
+                if (st.signedIn) item { TvSetting("Your videos on YouTube", Outbox.line(sent)) { back = it; reached = true } }
                 item { TvGroup("Playing") }
                 item { TvSetting("Autoplay next video", "When a video ends, play the next one", on = autoplay) { s.autoplay.value = !autoplay } }
                 item { TvSetting("Video quality", MODES[wifi.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality", "", MODES, wifi) { m -> s.wifiMode.value = m } } }
@@ -107,6 +111,15 @@ fun TvSettings(nav: Nav) {
                 "Plays videos from YouTube without ads. It isn't made by YouTube or Google. Your sign-in stays on this device and is only sent to YouTube.",
                 color = TvColors.ink2, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 18.dp),
             )
+        }
+    }
+    if (reached) {
+        val on = remember { FocusRequester() }
+        FocusOnce(on)
+        TvPanelBox(onBack = ::closed) {
+            item { TvPanelTitle("Your videos on YouTube", Outbox.line(sent)) }
+            item { TvPanelRow("Check now", if (sent.checkedAt > 0) "Checked ${ago(sent.checkedAt)}" else "", fr = on) { app.account.checkNow() } }
+            sent.seen.takeLast(20).reversed().forEach { v -> item(key = v.key) { TvPanelRow(v.title, Outbox.word(v)) {} } }
         }
     }
     if (details) TvDetails(st.details) { closed() }

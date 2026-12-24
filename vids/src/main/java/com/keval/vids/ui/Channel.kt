@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,20 +52,21 @@ fun ChannelScreen(url: String, name: String, nav: Nav) {
     val app = VidsApp.app
     val lib = app.library
     val data by lib.data.collectAsState()
-    val scope = rememberCoroutineScope()
-    var page by remember(url) { mutableStateOf<ChannelPage?>(null) }
+    val scope = LocalPageScope.current
+    var page by keep("page") { mutableStateOf<ChannelPage?>(null) }
     var error by remember(url) { mutableStateOf<String?>(null) }
     var attempt by remember(url) { mutableIntStateOf(0) }
-    var tab by remember(url) { mutableStateOf(ChannelTab.VIDEOS) }
+    var tab by keep("tab") { mutableStateOf(ChannelTab.VIDEOS) }
     var menu by remember { mutableStateOf<Video?>(null) }
     var more by remember(url) { mutableStateOf(false) }
-    val pagers = remember(url) { HashMap<String, Pager<Hit>>() }
+    val pagers = keep("pagers") { HashMap<String, Pager<Hit>>() }
 
     LaunchedEffect(url, attempt) {
+        if (page != null) return@LaunchedEffect
         error = null
         runCatching { withContext(Dispatchers.IO) { app.catalog.channel(url) } }
             .onSuccess { p -> page = p; if (tab !in p.tabs) tab = p.tabs.firstOrNull() ?: ChannelTab.VIDEOS }
-            .onFailure { error = it.message ?: "Couldn't open this channel." }
+            .onFailure { error = VidsText.problem(it, "Couldn't open this channel.") }
     }
     val p = page
     val pager = p?.let { cp -> pagers.getOrPut(tab) { Pager(scope, ::hitKey) { app.catalog.channelTab(cp, tab) } } }

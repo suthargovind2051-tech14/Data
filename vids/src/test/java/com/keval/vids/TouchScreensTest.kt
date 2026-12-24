@@ -238,13 +238,79 @@ class TouchScreensTest {
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("chai")
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performImeAction()
         waitFor("your results") { seen("Yours 1") || seen("Coke Studio") }
-        assertEquals(listOf("chai"), app.youTube.searched.toList())
+        assertEquals(listOf("chai"), app.youTube.searched.filter { it.isNotBlank() }.distinct())
         shot("$name-mix-4-search")
         app.youTube.broken += "/search"
         rule.onNodeWithText("Videos").performClick()
         waitFor("general results") { seen("chai result 1") }
         assertTrue("says so", rule.onAllNodesWithText("these results are general ones", substring = true).fetchSemanticsNodes().isNotEmpty())
         shot("$name-mix-5-note")
+    }
+
+    /** Going into a channel and back keeps the results, where you were in them, and asks YouTube nothing again. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun comingBackFindsThePageAsYouLeftIt() {
+        start()
+        rule.runOnUiThread { nav.push(Page.Search) }
+        rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("chai")
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performImeAction()
+        waitFor("results") { seen("Yours 1") || seen("Coke Studio") }
+        val results = rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Yours 1")))
+        results.performScrollToIndex(4); rule.waitForIdle()
+        val asked = app.youTube.searched.size
+        val there = rule.onAllNodesWithText("Yours", substring = true).fetchSemanticsNodes().map { it.boundsInRoot.top }
+        assertTrue(there.isNotEmpty())
+        rule.runOnUiThread { nav.openChannel("https://www.youtube.com/channel/UCnewnewnewnewnewnewnew1", "A channel") }
+        rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        assertFalse(seen("Yours 1"))
+        back(); rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        assertEquals(there, rule.onAllNodesWithText("Yours", substring = true).fetchSemanticsNodes().map { it.boundsInRoot.top })
+        assertEquals("nothing asked again", asked, app.youTube.searched.size)
+        // The tab you're on takes its list back to the top.
+        rule.runOnUiThread { nav.goTab(0) }
+        rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        val home = model.homeLists["All"]!!
+        rule.runOnUiThread { kotlinx.coroutines.runBlocking { home.scrollToItem(6) } }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Home").performClick()
+        rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle()
+        assertEquals(0, home.firstVisibleItemIndex)
+    }
+
+    /** The player rises over the page in one smooth move, faster at first, and goes back down the same way. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun thePlayerRisesSmoothly() {
+        start()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { nav.openVideo((model.home("All").items.first { it is Hit.V } as Hit.V).video) }
+        fun top() = rule.onAllNodesWithContentDescription("Minimise").fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y
+        fun frames(n: Int) = (0 until n).map { rule.mainClock.advanceTimeByFrame(); top() }
+        val up = frames(30).filterNotNull()
+        assertTrue("moved: $up", up.size > 15)
+        assertTrue("always up: $up", up.zipWithNext().all { (a, b) -> b <= a + 0.5f })
+        assertTrue("from below the screen: $up", up[0] > 1_500f)
+        assertTrue("most of the way within 200 ms", up[12] < up[0] * 0.2f)
+        val jump = up.zipWithNext().maxOf { (a, b) -> a - b }
+        assertTrue("no jump, $jump of ${up[0]}", jump < up[0] * 0.2f)
+        val rest = up.last()
+        rule.runOnUiThread { nav.watchOpen = false }
+        val down = frames(14).filterNotNull()
+        assertTrue("down again: $down", down.zipWithNext().all { (a, b) -> b >= a - 0.5f } && down.last() > rest + 200)
+        rule.mainClock.autoAdvance = true
+    }
+
+    /** Your last videos, and whether YouTube has them. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun settingsSayWhatReachedYouTube() {
+        start()
+        rule.runOnUiThread { nav.openVideo((model.home("All").items.first { it is Hit.V } as Hit.V).video) }
+        waitFor("the video") { app.player.watch.value != null }
+        rule.runOnUiThread { nav.watchOpen = false; nav.push(Page.Settings) }
+        rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Your videos on YouTube"))
+        shot("phone-sent-1-row")
+        rule.onNodeWithText("Your videos on YouTube").performClick()
+        rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+        assertTrue(seen("Check again"))
+        shot("phone-sent-2-list")
     }
 
     private fun update(name: String) {

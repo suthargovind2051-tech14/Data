@@ -54,6 +54,8 @@ fun HomeScreen(model: AppModel, nav: Nav) {
     LaunchedEffect(pager) { pager.ensure() }
     val columns = cardColumns
     LaunchedEffect(Unit) { model.shorts.ensure() }
+    val again = remember { nav.again }
+    LaunchedEffect(nav.again) { if (nav.again != again) { if (state.firstVisibleItemIndex > 8) state.scrollToItem(8); state.animateScrollToItem(0) } }
     LoadMore(state, pager)
     val data by VidsApp.app.library.data.collectAsState()
     val progressOf = remember(data.history) {

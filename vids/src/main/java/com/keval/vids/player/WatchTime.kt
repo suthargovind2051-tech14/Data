@@ -27,7 +27,7 @@ class WatchTime(private val player: Player, private val account: YtAccount) : Pl
 
     /** You left the video. */
     fun end() {
-        tell(player.currentPosition, last = true)
+        tell(player.currentPosition)
         viewing = null
         from = -1
     }
@@ -53,9 +53,9 @@ class WatchTime(private val player: Player, private val account: YtAccount) : Pl
         from = new.positionMs
     }
 
-    private fun tell(to: Long, last: Boolean = false) {
+    private fun tell(to: Long) {
         val v = viewing ?: return
-        if (from in 0..to - LEAST_MS) v.part(from / 1000.0, to / 1000.0, last) else if (last) v.close()
+        if (from in 0..to - LEAST_MS) v.part(from / 1000.0, to / 1000.0)
     }
 
     private companion object {

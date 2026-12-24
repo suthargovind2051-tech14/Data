@@ -13,6 +13,16 @@ object Codecs {
     }
     private val cache = ConcurrentHashMap<String, Boolean>()
 
+    private val broken: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** This device says it decodes [codec] but failed at it: H.264 from now on. False when that's what failed. */
+    fun avoid(codec: String): Boolean {
+        val m = mime(codec) ?: return false
+        return m != "video/avc" && broken.add(m)
+    }
+
+    fun warm() { runCatching { listOf("avc1", "vp9", "av01").forEach { hasHardware(it) } } }
+
     fun mime(codec: String): String? {
         val c = codec.lowercase()
         return when {
@@ -58,6 +68,7 @@ object Codecs {
     fun canPlay(s: VideoSource, upright: Boolean = false): Boolean {
         if (s.muxed) return true
         val mime = mime(s.codec) ?: return s.height <= (if (upright) 1920 else 1080)
+        if (mime in broken) return false
         val key = "$mime ${s.height} ${s.fps} $upright"
         return cache.getOrPut(key) {
             val h = s.height

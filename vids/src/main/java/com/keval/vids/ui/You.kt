@@ -1,5 +1,10 @@
 package com.keval.vids.ui
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Check
+import com.keval.music.core.vids.Reached
+import com.keval.music.core.vids.Outbox
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
@@ -328,6 +333,7 @@ fun SettingsScreen(nav: Nav) {
         TopBar("Settings", onBack = { nav.pop() })
         val account = app.account
         val st by account.state.collectAsState()
+        val sent by account.sent.collectAsState()
         LazyColumn(Modifier.weight(1f)) {
             item { Group("Account") }
             if (st.signedIn) {
@@ -340,6 +346,7 @@ fun SettingsScreen(nav: Nav) {
                     ) { account.syncNow() }
                 }
                 item { SwitchRow("Add to YouTube history", "What you watch and search for here goes into your YouTube history", ytHistory) { s.ytHistory.value = it } }
+                item { ValueRow("Your videos on YouTube", Outbox.line(sent)) { pick = "sent" } }
                 item { ValueRow("Sign out", "Your likes and subscriptions stay in $APP_NAME") { account.signOut() } }
             } else {
                 item { ValueRow("Sign in to YouTube", "Sync your history, likes, Watch later, playlists and subscriptions, and comment") { account.requestSignIn() } }
@@ -385,6 +392,36 @@ fun SettingsScreen(nav: Nav) {
         "layout" -> Picker("Screen layout", LAYOUTS, layout, onDismiss = { pick = null }) { s.layout.value = it }
         "theme" -> Picker("Appearance", listOf(Triple(0, "Use device theme", ""), Triple(1, "Light theme", ""), Triple(2, "Dark theme", "")), theme, onDismiss = { pick = null }) { s.theme.value = it }
         "clearHistory" -> ClearHistorySheet(onDismiss = { pick = null })
+        "sent" -> SentSheet(onDismiss = { pick = null })
+    }
+}
+
+/** What you watched here lately and whether it's in your YouTube history, looked up there. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SentSheet(onDismiss: () -> Unit) {
+    val account = VidsApp.app.account
+    val sent by account.sent.collectAsState()
+    LaunchedEffect(Unit) { if (sent.seen.isNotEmpty()) account.checkNow() }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = V.sheet) {
+        LazyColumn(Modifier.padding(bottom = 18.dp)) {
+            item {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Your videos on YouTube", style = Type.header, color = V.ink)
+                    Text(Outbox.line(sent) + if (sent.checkedAt > 0) " · checked ${ago(sent.checkedAt)}" else "", style = Type.meta, color = V.ink2)
+                }
+            }
+            items(sent.seen.takeLast(20).reversed(), key = { it.key }) { v ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(v.title.ifBlank { "Video" }, style = Type.body.copy(fontSize = 15.sp), color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(Outbox.word(v), style = Type.meta, color = V.ink2)
+                    }
+                    if (v.state == Reached.LISTED) Icon(Icons.Rounded.Check, null, tint = V.ink, modifier = Modifier.padding(start = 12.dp).size(20.dp))
+                }
+            }
+            item { SheetRow(Icons.Rounded.Refresh, "Check again") { account.checkNow() } }
+        }
     }
 }
 

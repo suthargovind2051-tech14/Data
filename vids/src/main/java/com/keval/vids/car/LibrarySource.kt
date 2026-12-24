@@ -34,6 +34,7 @@ class LibrarySource(
     override val topics get() = feeds.topics.value.filter { it != Feeds.ALL }
 
     override fun suggestions(): Feed<Hit> = runBlocking { feeds.home(Feeds.ALL) }
+    override fun lastSuggestions(): List<Hit> = feeds.lastHome(12 * 3_600_000L)
     override fun subscriptions(): Feed<Video> = runBlocking { feeds.subscriptions() }
     override fun topic(name: String): Feed<Hit> = runBlocking { feeds.home(name) }
     override fun playlist(item: PlaylistItem): Feed<Video> = feeds.playlist(item)

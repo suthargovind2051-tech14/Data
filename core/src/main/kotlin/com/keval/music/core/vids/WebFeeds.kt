@@ -10,7 +10,7 @@ fun WebVideo.toVideo(now: Long = System.currentTimeMillis()) = Video(
     id = id, title = title, channel = channel,
     channelUrl = if (channelId.isNotBlank()) "https://www.youtube.com/channel/$channelId" else "",
     channelAvatar = avatar, thumb = thumb, durationSec = seconds, views = VidsText.number(views),
-    uploaded = published, uploadedAt = VidsText.time(published, now), live = live, short = short,
+    uploaded = published, uploadedAt = VidsText.time(published, now), live = live, short = short, watched = watched,
 )
 
 fun WebPlaylist.toItem() = PlaylistItem(PlaylistItem.url(id, first), title, thumb, count.toLong(), owner)

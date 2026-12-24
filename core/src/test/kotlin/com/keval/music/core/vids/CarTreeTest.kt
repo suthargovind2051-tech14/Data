@@ -19,6 +19,8 @@ private class FakeSource : CarSource {
     override val topics = listOf("Music", "News")
     var offline = false
     var homeLoads = 0
+    var last: List<Hit> = emptyList()
+    override fun lastSuggestions() = last
     fun pages(name: String, n: Int, of: Int): Feed<Video> = Feed((0 until 30).map { v("$name${n * 30 + it}") }, if (n + 1 < of) { { net(); pages(name, n + 1, of) } } else null)
     private fun net() { if (offline) throw VidsException("Check your internet connection.") }
     var home: () -> Feed<Hit> = { pages("s", 0, 6).mapItems { Hit.V(it) } }
@@ -192,5 +194,65 @@ class CarTreeTest {
         assertNull(tree.voice(CarAsk.Search("nothing")))
         src.history = emptyList()
         assertEquals("s0", assertNotNull(tree.voice(CarAsk.Anything)).videos.single().id)
+    }
+
+    // ---- With work beside the car's own requests ----
+
+    private val waiting = ArrayDeque<() -> Unit>()
+    private val told = ArrayList<String>()
+    private fun quick() = CarTree(src, beside = { waiting.addLast(it) }) { now }.also { it.changed = { id -> told += id } }
+    private fun work() { while (waiting.isNotEmpty()) waiting.removeFirst()() }
+
+    @Test fun aScreenfulComesAtOnceAndTheRestFollows() {
+        val t = quick()
+        val first = t.children(CarTree.HOME).filter { it.id.startsWith("v|home|") }
+        assertEquals(30, first.size, "one page from YouTube, not a wait for more")
+        work()
+        assertEquals(listOf(CarTree.HOME), told)
+        assertEquals(50, t.children(CarTree.HOME).count { it.id.startsWith("v|home|") })
+        work()
+        assertEquals(1, told.size, "told once")
+    }
+
+    @Test fun anOldListShowsAtOnceWhileANewOneLoads() {
+        val t = quick()
+        val old = t.children(CarTree.HOME); work(); told.clear()
+        now += 11 * 60_000
+        src.home = { Feed(listOf(Hit.V(FakeSource.v("new1")), Hit.V(FakeSource.v("new2")))) }
+        assertEquals(old[1].id, t.children(CarTree.HOME)[1].id, "no wait")
+        assertEquals(1, src.homeLoads)
+        work()
+        assertEquals(2, src.homeLoads)
+        assertEquals(listOf(CarTree.HOME), told)
+        assertEquals("v|home|new1", t.children(CarTree.HOME)[1].id)
+        // A row from the list before, tapped at that very moment, still has its name.
+        assertEquals("Title s0", t.item("v|home|s0")?.title)
+        assertEquals("Title s0", t.queue("v|home|s0")!!.videos.single().title)
+    }
+
+    @Test fun offlineTheListFromBeforeStays() {
+        for (t in listOf(quick(), CarTree(src) { now })) {
+            src.offline = false
+            t.children(CarTree.SUBS); work()
+            now += 7 * 3_600_000L
+            src.offline = true
+            assertEquals("New videos", t.children(CarTree.SUBS)[1].group)
+        }
+    }
+
+    @Test fun theLastSuggestionsAreThereBeforeYouTubeAnswers() {
+        src.last = listOf(Hit.V(FakeSource.v("last1")))
+        val t = quick()
+        t.getReady()
+        assertEquals("v|home|last1", t.children(CarTree.HOME)[1].id)
+        work()
+        assertEquals("v|home|s0", t.children(CarTree.HOME)[1].id)
+        assertTrue(CarTree.HOME in told)
+        assertEquals(1, src.homeLoads, "asked once, by whoever came first")
+    }
+
+    @Test fun offlineInPlainWords() {
+        assertEquals("You're offline. Check your internet connection.", VidsText.problem(java.net.UnknownHostException("www.youtube.com"), ""))
+        assertEquals("No such list.", VidsText.problem(VidsException("No such list."), ""))
     }
 }

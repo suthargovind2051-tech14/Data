@@ -16,6 +16,8 @@ interface CarSource {
     val topics: List<String>
     /** YouTube's suggestions (your own when signed in). */
     fun suggestions(): Feed<Hit>
+    /** The suggestions from last time, already on the phone, or nothing. */
+    fun lastSuggestions(): List<Hit> = emptyList()
     fun subscriptions(): Feed<Video>
     fun topic(name: String): Feed<Hit>
     fun playlist(item: PlaylistItem): Feed<Video>
@@ -50,20 +52,31 @@ data class CarQueue(val videos: List<Video>, val index: Int, val from: String)
  * The app's menus in the car: Home, Subscriptions, Library and Explore, search and voice. The
  * car asks for whole lists at once, so long ones come in parts with a "More" folder at the end.
  */
-class CarTree(private val src: CarSource, private val clock: () -> Long = System::currentTimeMillis) {
+class CarTree(
+    private val src: CarSource,
+    /** Runs something beside the car's own request. Without it every request waits for the whole list. */
+    private val beside: ((() -> Unit) -> Unit)? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    /** Called with a folder whose rows changed since the car read them. */
+    @Volatile var changed: (String) -> Unit = {}
+
     private class Kept(val at: Long, var feed: Feed<Hit>) {
         val note = feed.note
+        @Volatile var growing = false
         /** Videos, and the Mixes and playlists between them, in YouTube's order. */
-        val rows = ArrayList<Hit>()
+        @Volatile var rows: List<Hit> = emptyList()
         val videos: List<Video> get() = rows.mapNotNull { (it as? Hit.V)?.video }
         val playlists: List<PlaylistItem> get() = rows.mapNotNull { (it as? Hit.P)?.playlist }
         private val seen = HashSet<String>()
         init { add(feed.items) }
-        fun add(l: List<Hit>) = l.forEach {
-            when (it) {
-                is Hit.V -> if (!it.video.short && seen.add(it.video.id)) rows += it
-                is Hit.P -> if (seen.add(it.playlist.url)) rows += it
-                else -> Unit
+        fun add(l: List<Hit>) {
+            rows = rows + l.filter {
+                when (it) {
+                    is Hit.V -> !it.video.short && seen.add(it.video.id)
+                    is Hit.P -> seen.add(it.playlist.url)
+                    else -> false
+                }
             }
         }
 
@@ -80,6 +93,10 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
     }
 
     private val kept = ConcurrentHashMap<String, Kept>()
+    /** The list before the newest one: a row picked from it is still known. */
+    private val before = ConcurrentHashMap<String, Kept>()
+    private val refreshing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val locks = ConcurrentHashMap<String, Any>()
     private val searches = ConcurrentHashMap<String, List<Hit>>()
 
     /** The tabs along the car's screen. */
@@ -91,7 +108,10 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
     ).take(limit.coerceAtLeast(1))
 
     /** Lists read again next time (you signed in, or pulled to refresh). */
-    fun forget() { kept.clear(); searches.clear() }
+    fun forget() { kept.clear(); before.clear(); searches.clear() }
+
+    /** The car just connected: the first two tabs are read before anyone opens them. */
+    fun getReady() { val b = beside ?: return; b { runCatching { open(HOME) } }; b { runCatching { open(SUBS) } } }
 
     /** What's in the folder [id]; when it can't be loaded, a row that says so and tries again. */
     fun children(id: String): List<CarNode> {
@@ -102,7 +122,7 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
             throw e
         } catch (e: Exception) {
             val start = if (real == HOME) keepWatching() else emptyList()
-            start + CarNode(RETRY + real, "Try again", e.message ?: "Couldn't load this. Check your connection.", icon = CarIcon.INFO)
+            start + CarNode(RETRY + real, "Try again", VidsText.problem(e, "Couldn't load this. Check your connection."), icon = CarIcon.INFO)
         }
     }
 
@@ -153,7 +173,14 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
     /** Part [n] of a long list, with a folder for the next part. */
     private fun part(base: String, n: Int, group: String = ""): List<CarNode> {
         val k = list(base)
-        k.fill(n * PART)
+        if (n == 1 && beside != null && base !in MINE) {
+            // A screenful comes at once; the rest of this part follows by itself.
+            k.fill(FIRST)
+            if (k.rows.size < PART && k.feed.hasMore && !k.growing) {
+                k.growing = true
+                beside.invoke { val had = k.rows.size; runCatching { k.fill(PART) }; if (k.rows.size > had && kept[base] === k) changed(base) }
+            }
+        } else k.fill(n * PART)
         val from = (n - 1) * PART
         val here = k.rows.drop(from).take(PART)
         val done = src.history.associate { it.video.id to progress(it) }
@@ -169,14 +196,44 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
 
     private fun list(base: String): Kept {
         // What's on the phone is always read fresh; YouTube's lists are kept a few minutes.
-        val mine = base in setOf(HISTORY, LIKED, LATER, KEEP)
-        kept[base]?.let { k -> if (clock() - k.at < (if (mine) 30_000 else KEEP_MS)) return k }
+        val mine = base in MINE
+        fun fresh() = kept[base]?.takeIf { clock() - it.at < (if (mine) 30_000 else KEEP_MS) }
+        fresh()?.let { return it }
+        return synchronized(locks.computeIfAbsent(base) { Any() }) {
+            fresh()?.let { return it }
+            var old = kept[base]
+            if (old == null && base == HOME && beside != null) {
+                old = src.lastSuggestions().takeIf { it.isNotEmpty() }?.let { Kept(clock() - KEEP_MS, Feed(it)) }?.also { kept[base] = it }
+            }
+            if (old != null && beside != null && !mine && clock() - old.at < OLD_MS) { refresh(base, old); return old }
+            // Offline, the list from before is better than none.
+            try { read(base).also { kept[base] = it } } catch (e: InterruptedException) { throw e } catch (e: Exception) { old?.takeIf { it.rows.isNotEmpty() } ?: throw e }
+        }
+    }
+
+    /** Shows what's there and reads the list again beside it; the car hears when it's different. */
+    private fun refresh(base: String, old: Kept) {
+        if (!refreshing.add(base)) return
+        beside?.invoke {
+            try {
+                val new = read(base).also { it.fill(FIRST) }
+                before[base] = old
+                kept[base] = new
+                if (new.rows != old.rows) changed(base)
+            } catch (_: Exception) {
+            } finally {
+                refreshing.remove(base)
+            }
+        }
+    }
+
+    private fun read(base: String): Kept {
         val feed: Feed<Hit> = when {
             base == HOME -> src.suggestions()
             base.startsWith(TOPIC) -> src.topic(base.removePrefix(TOPIC))
             else -> videos(base).mapItems { Hit.V(it) }
         }
-        return Kept(clock(), feed).also { kept[base] = it }
+        return Kept(clock(), feed)
     }
 
     private fun videos(base: String): Feed<Video> =
@@ -225,6 +282,7 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
 
     private fun known(from: String, vid: String): Video? =
         kept[split(from).first]?.videos?.firstOrNull { it.id == vid }
+            ?: before[split(from).first]?.videos?.firstOrNull { it.id == vid }
             ?: (src.history.asSequence().map { it.video } + src.liked + src.later).firstOrNull { it.id == vid }
 
     /** You picked the row [id]: the list it was in, starting there. */
@@ -305,7 +363,11 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
         private const val RETRY = "retry:"
         private const val SEP = "~#"
         const val PART = 50
+        /** About what a car's screen shows before you scroll. */
+        private const val FIRST = 18
         private const val KEEP_MS = 10 * 60_000L
+        private const val OLD_MS = 6 * 3_600_000L
+        private val MINE = setOf(HISTORY, LIKED, LATER, KEEP)
 
         /** A row's id: the folder it's in and the video. */
         fun videoId(from: String, id: String) = "v|$from|$id"

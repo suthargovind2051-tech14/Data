@@ -95,6 +95,14 @@ object VidsText {
         return plain.replace(Regex("\n{3,}"), "\n\n").trim()
     }
 
+    /** What to say about [e] by itself: a missing connection in plain words, else its own message. */
+    fun problem(e: Throwable, otherwise: String): String = when (e) {
+        is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException -> "You're offline. Check your internet connection."
+        is java.net.SocketTimeoutException, is java.net.SocketException -> "The connection is too slow or was cut off. Try again."
+        is java.io.IOException -> "Couldn't connect. " + reason(e)
+        else -> e.message ?: otherwise
+    }
+
     /** A short reason from an error, for the line under "Couldn't ...". */
     fun reason(e: Throwable): String {
         val m = (e.message ?: e.javaClass.simpleName).lineSequence().first().trim()

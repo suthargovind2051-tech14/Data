@@ -1,11 +1,11 @@
 # Unskip (was Play Pro): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 24 December 2026, for version 1.0.105.
+Prepared 24 December 2026, for version 1.0.106.
 
 ## 1. What to attach to the new chat
 
-1. `Unskip-1.0.105-source.zip` (the full project, with this file inside)
+1. `Unskip-1.0.106-source.zip` (the full project, with this file inside)
 2. This file, `HANDOFF.md`
 
 First message you can paste:
@@ -22,7 +22,7 @@ Unskip plays YouTube videos without ads, on phones, tablets, rear seat screens t
 |---|---|
 | App name | Unskip, set once in `gradle.properties` (`appName`). It was Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.105, versionCode 105 |
+| This version | 1.0.106, versionCode 106 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -30,6 +30,20 @@ Unskip plays YouTube videos without ads, on phones, tablets, rear seat screens t
 It started inside the Vibe Music project and shares that project's `core` engine. This zip is standalone and no longer needs Vibe Music.
 
 ## 3. What it does today
+
+**New in 1.0.106: full sync with YouTube, faster, smoother**
+The owner asked for the app "completely in sync with youtube", "flawless in tv and android auto", "absolute smooth and fast". A video watched in 1.0.105 on their phone showed in their real YouTube history (their word, 24 December 2026), so that path was kept and the effort went into the cases around it.
+1. **Nothing watched gets lost.** Every video, and every part really watched, goes through an outbox on the disk (`core/vids/Outbox.kt`, `filesDir/outbox.json`) before it's sent. Offline, with the app closed in the middle, or when YouTube doesn't answer, it waits and goes out when the connection is back: from the running app (`Network.onBack`) or from a job Android starts (`HistoryJob`). Likes, subscriptions and Watch later wait the same way, and what you did last isn't undone by a sync in between. Signing out, or signing in as someone else, empties it.
+2. **Settings says whether YouTube has them:** "Your videos on YouTube", with the last 20. The app looks them up in the account's own history page, so "in your YouTube history" means it was seen there. It also says so when history is paused on YouTube itself.
+3. **Where you stopped, both ways.** YouTube's red bar from another device shows on videos here, and a video starts from there when this device has no place of its own. The account syncs every 3 minutes while the app is open (5 before).
+4. **A smaller, compiled app.** Release shrinking (R8) is on: the APK went from 18.9 MB to about 7.7 MB and its code from 56 MB to about 13 MB. The app's own code, the extractor and the JavaScript engine are kept whole (`vids/proguard-rules.pro`). `vids/src/main/baseline-prof.txt` has Android compile the app's code when it installs, instead of while you scroll.
+5. **Home shows at once.** The last first page (`data/LastHome.kt`) shows while YouTube makes a new one, on phone, TV and in the car. The new one takes its place only if you haven't started scrolling; on TV it goes on below, so nothing moves under the remote. It belongs to one account and goes when you sign out.
+6. **Videos start and change faster.** The details of what plays next are fetched after 10 seconds of the video before it (`player/Details.kt`), a video you go back to starts from what's known, playback starts with half a second loaded instead of 0.9, and Shorts are two ahead.
+7. **Auto quality follows the connection** (`player/Pace.kt`): it measures the speed while a video loads, picks a size that fits, and goes one size down when a video stops to load twice in a minute or once for 6 seconds. A decoder that fails steps aside for H.264 at the same size. If the connection is lost, the video goes on by itself when it's back.
+8. **Motion** (`ui/Motion.kt`): the player rises and goes back down in one move, pages slide in and out by how deep they are, tabs fade through, lists close gaps, a like hops, buttons on TV fade between states, panels slide in, and loading blocks have a light running over them. All of it follows Android's "remove animations", and only moves what's already drawn, for slow TV boxes. Pages keep their place and what they loaded when you come back to them.
+9. **Android Auto:** Home and Subscriptions are read when the car connects; a screenful comes at once and the rest follows; a list from before shows while a new one loads, and stays when offline; the first pictures are fetched before the car asks. Still sound only.
+
+Measured on the build machine: APK and code size; the car's Home needs 1 answer from YouTube instead of 2 for its first screenful; the player's move frame by frame (no frame moves more than a fifth of the way). Not measured: start time, frame rate or loading time on a real phone, TV or car, because this machine can't run Android.
 
 **New in 1.0.105: signed in, the lists are YouTube's own**
 The owner asked for "same content" as YouTube in suggestions, what plays next and autoplay. Signing in with 1.0.104 worked on the owner's phone (their word, 24 December 2026), so the sign-in was left as it is.
@@ -157,6 +171,8 @@ vids/src/main/java/com/keval/vids/
   VidsApp.kt            creates the catalog, library, settings, account and the one player
   MainActivity.kt       phone or TV choice, incoming links, picture-in-picture, voice search
   player/VidsPlayer.kt  opening videos, picking quality, expired links, decoder fallback, next video
+  player/Details.kt     details of videos, fetched ahead for what plays next
+  player/Pace.kt        the connection's speed, and what size fits it
   player/WatchTime.kt   which parts were really watched, for YouTube's suggestions
   player/Codecs.kt      what the device can decode
   player/PlaybackService.kt   background play, notification, and the Android Auto service (lists, search, voice)
@@ -165,6 +181,8 @@ vids/src/main/java/com/keval/vids/
   data/Store.kt         library.json (history, likes, later, subscriptions, searches) and Settings
   data/Account.kt       YouTube account: sync, actions, its own lists, clearing history
   data/Feeds.kt         what fills Home, Shorts, Subscriptions and search, signed in or out
+  data/LastHome.kt      the last Home page, shown while a new one loads
+  data/Network.kt       connection back, and the job that sends what waits for YouTube
   data/Country.kt       the country YouTube is asked as
   data/SignInReport.kt  the details behind Copy details: no email, password, link or key in them
   data/WebSession.kt    encrypted cookies; the hidden page that records history
@@ -174,26 +192,28 @@ vids/src/main/java/com/keval/vids/
   Screen.kt             what kind of device this is (the rule is Screens in core Updates.kt)
   ui/Tv*.kt             the TV app: Tv (menu, home, lists), TvKit (cards, rows, focus, panels), TvSearch, TvSettings, TvWatch (player, Shorts)
   ui/Update.kt          the update page and question, and the question about the layout
+  ui/Motion.kt          every animation in one place
   ui/Parts.kt, Theme.kt shared pieces, colours and text sizes
 core/src/main/kotlin/com/keval/music/core/
   vids/VideoCatalog.kt  search, watch, channels, playlists, comments (through NewPipeExtractor)
   vids/WatchHistory.kt  merging and clearing history; UpNext, CarTree, CarVoice: queue, car lists, voice words
   vids/YtAccount.kt     channel and playlist id helpers, plus an older Google API client that is not used
+  vids/Outbox.kt        what was watched or changed and still has to reach YouTube
   yt/YtWeb.kt           signed-in YouTube calls
   yt/GoogleSignIn.kt    addresses and rules of the sign-in: which page is which, when YouTube has finished
   everything else       Vibe Music's engine, not used by Unskip except small shared helpers
 ```
 
-## 7. State of 1.0.105
+## 7. State of 1.0.106
 
 | Check | Result |
 |---|---|
-| Release APK | Builds, signed with the same key, versionCode 105 |
-| Engine tests (`core`) | 322 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
-| App tests | 97 passed, with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, search, Mixes and what plays next, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, and four rear seat sizes |
+| Release APK | Builds, signed with the same key, versionCode 106, about 7.7 MB |
+| Engine tests (`core`) | 333 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
+| App tests | 112 passed, on the code as written and again on the code after R8 (both sign-in ways, sync, the car and every screen), with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, search, Mixes and what plays next, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, and four rear seat sizes |
 | Live Google Drive | Not tested: the build machine can't open Google Drive. The folder page is read the way the owner's MoneyWise app reads it |
 | Google's sign-in page | Opens with an email in its address, checked with a made-up one. No real account was used |
-| Live YouTube | Not tested from the build machine, which can't open YouTube |
+| Live YouTube | Not tested from the build machine, which can't open YouTube. On the owner's phone signing in (1.0.104) and the YouTube history (1.0.105) work |
 | Android's installer, a real TV, TV box, phone, car or rear seat screen | Not tested |
 
 **Android Auto and video (checked 23 December 2026).** Google's list of parked app types for Android Auto has only games open to all apps. Its page on video apps says video is coming to Android Auto in beta, with an early access form for partners. So Unskip declares sound only and shows no picture on the car's front screen, parked or moving. On a rear seat screen that runs Android the app is installed on that screen itself, where Android Auto plays no part.
@@ -208,7 +228,7 @@ Design and wording choices in these versions were left to the builder ("Do whate
 2. **Two trending lists came back empty** in the check of 1.0.100 (`trending_music`, `trending_movies_and_shows`). This matters only signed out.
 3. **The extractor is behind.** The app uses NewPipeExtractor v0.26.5; v0.27.2 is out. When videos stop opening, updating it is the first thing to try. v0.27.2 brings in Kotlin 2.5.0 and does not compile with this project's 2.2.0, so Kotlin has to go up with it.
 4. **"Confirm you're not a bot" on cloud machines** is YouTube blocking the machine's address. Check on a phone.
-5. **The APK is about 18 MB** because release shrinking is off (`isMinifyEnabled = false`). Turning it on needs keep rules and careful testing.
+5. **Release shrinking is on since 1.0.106.** A library that finds its classes by name can break in the release build only. After changing a library, test the release APK itself; add what's missing to `vids/proguard-rules.pro`.
 6. **Sign-in needs the system WebView.** A rear seat screen without one shows a message; videos still play signed out. Google may also refuse sign-in on a very old WebView.
 7. **A wrong clock stops everything.** Car screens can lose the date, and then no secure site opens. The app says to check the date and time.
 8. **Terms.** The app uses YouTube without its official API, so YouTube can break it at any time, and it would not be accepted on Google Play.

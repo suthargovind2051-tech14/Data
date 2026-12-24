@@ -1,5 +1,9 @@
 package com.keval.vids
 
+import com.keval.vids.data.LastHome
+import okio.Path.Companion.toOkioPath
+import coil3.request.crossfade
+import coil3.request.allowRgb565
 import android.app.Application
 import com.keval.music.core.vids.CarTree
 import com.keval.music.core.vids.VideoCatalog
@@ -22,6 +26,9 @@ open class VidsApp : Application() {
         private set
     lateinit var settings: Settings
         private set
+    /** One pool of connections for everything. */
+    lateinit var http: OkHttpClient
+        private set
     /** Your YouTube account: likes, playlists, subscriptions and comments. */
     lateinit var account: YtAccount
         private set
@@ -43,7 +50,7 @@ open class VidsApp : Application() {
     override fun onCreate() {
         super.onCreate()
         app = this
-        val http = client()
+        http = client()
         val country = country(this)
         catalog = catalog(http, country)
         library = Library(File(filesDir, "library.json"))
@@ -51,10 +58,35 @@ open class VidsApp : Application() {
         account = YtAccount(this, library, http, country).also { a ->
             a.playing = { player.playing.value }
             a.recordHistory = { settings.ytHistory.value }
+            a.watching = { player.video.value?.id }
         }
-        feeds = Feeds(catalog, library, account)
+        feeds = Feeds(catalog, library, account, LastHome(File(filesDir, "home.json")))
+        pictures(http)
+        // Asking Android which videos it can decode takes a moment the first time: done before the first video needs it.
+        kotlin.concurrent.thread(name = "warm-up", priority = Thread.MIN_PRIORITY) { com.keval.vids.player.Codecs.warm() }
         updater = Updater(this, settings, http)
-        car = CarTree(LibrarySource(catalog, library, account, feeds))
+        val beside = java.util.concurrent.Executors.newFixedThreadPool(3) { r -> Thread(r, "car").apply { isDaemon = true } }
+        car = CarTree(LibrarySource(catalog, library, account, feeds), beside = { work -> beside.execute(work) })
+    }
+
+    /**
+     * Pictures share the app's connections, stay in memory and on disk (so lists you've seen draw at
+     * once, also offline), and fade in unless animations are off or the device is a slow one.
+     */
+    private fun pictures(http: OkHttpClient) {
+        val slow = (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
+        coil3.SingletonImageLoader.setSafe { ctx ->
+            coil3.ImageLoader.Builder(ctx)
+                .components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { http })) }
+                .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(ctx, if (slow) 0.12 else 0.22).build() }
+                .diskCache { coil3.disk.DiskCache.Builder().directory(File(cacheDir, "pictures").toOkioPath()).maxSizeBytes(160L * 1024 * 1024).build() }
+                .apply {
+                    val still = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+                    if (!slow && !still) crossfade(160)
+                    if (slow) allowRgb565(true)
+                }
+                .build()
+        }
     }
 
     /** The connection to YouTube (tests put a stand-in here). */

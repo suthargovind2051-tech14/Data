@@ -223,7 +223,7 @@ fun TvWatch(nav: Nav) {
     ) {
         if (watch != null && error == null) PlayerSurface(exo, Modifier.fillMaxSize())
         // The video's picture until the first moments of it play, instead of a black screen.
-        if (!started && error == null) {
+        AnimatedVisibility(!started && error == null, enter = fadeIn(tween(0)), exit = fadeOut(tween(260))) {
             AsyncImage(v.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Color(0x59000000)))
         }

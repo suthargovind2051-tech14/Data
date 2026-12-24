@@ -109,6 +109,9 @@
             </intent-filter>
         </receiver>
 
+        <!-- Sends what you watched to your YouTube history once there's a connection again. -->
+        <service android:name=".data.HistoryJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Hands a downloaded update to Android's installer, and nothing else. -->
         <provider
             android:name="androidx.core.content.FileProvider"

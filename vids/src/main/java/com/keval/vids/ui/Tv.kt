@@ -2,6 +2,10 @@
 
 package com.keval.vids.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
@@ -89,13 +93,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** The screens' memories, by where they are in the back stack. */
-private class TvBook {
-    private val pages = HashMap<String, TvPage>()
-    fun page(key: String) = pages.getOrPut(key) { TvPage() }
-    fun keepOnly(keys: Collection<String>): Set<String> = (pages.keys - keys.toSet()).also { pages -= it }
-}
-
 /** The TV layout: a left menu, rows of cards and a player, all driven by a remote and read from a sofa. */
 @Composable
 fun TvRoot(nav: Nav, model: AppModel, host: Host) = TvScale {
@@ -105,7 +102,7 @@ fun TvRoot(nav: Nav, model: AppModel, host: Host) = TvScale {
     val playing by player.playing.collectAsState()
     val offer by updater.offer.collectAsState()
     val holder = rememberSaveableStateHolder()
-    val book = remember { TvBook() }
+    val book = remember { PageBook() }
     val rail = remember { FocusRequester() }
     var inRail by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<TvMenuFor?>(null) }
@@ -117,7 +114,7 @@ fun TvRoot(nav: Nav, model: AppModel, host: Host) = TvScale {
     // On Home, Back goes to the menu first; from there it leaves the app.
     BackHandler(enabled = !nav.watchOpen && nav.stack.isEmpty() && nav.tab == 0 && !inRail) { runCatching { rail.requestFocus() } }
     if (nav.watchOpen && video != null) {
-        TvWatch(nav)
+        Box(Modifier.fillMaxSize().background(Color.Black)) { Box(Modifier.fillMaxSize().arrive(ms = 220)) { TvWatch(nav) } }
         return@TvScale
     }
     val key = chain.last()
@@ -126,7 +123,8 @@ fun TvRoot(nav: Nav, model: AppModel, host: Host) = TvScale {
             val page = remember(key) { book.page(key) }
             val back = remember(key) { TvReturn(page.spot) }
             CompositionLocalProvider(LocalTvPage provides page, LocalTvReturn provides back, LocalTvMenu provides { menu = it }) {
-                Box(Modifier.fillMaxSize().padding(start = TV_RAIL)) {
+                // The new page settles into place; nothing of the old one is drawn along, so slow boxes keep up.
+                Box(Modifier.fillMaxSize().padding(start = TV_RAIL).arrive(key, x = if (chain.size > 1) 28.dp else 0.dp, y = if (chain.size > 1) 0.dp else 10.dp, ms = 260)) {
                     when (val p = nav.stack.lastOrNull()) {
                         Page.Search -> TvSearch(model, nav, host)
                         is Page.ChannelOf -> TvChannel(p.url, model, nav)
@@ -157,13 +155,13 @@ fun TvRoot(nav: Nav, model: AppModel, host: Host) = TvScale {
 @Composable
 private fun TvRail(nav: Nav, selected: FocusRequester, onFocus: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val width by animateDpAsState(if (open) 270.dp else TV_RAIL, label = "rail")
+    val width by animateDpAsState(if (open) 270.dp else TV_RAIL, animationSpec = tween(200, easing = Motion.IN), label = "rail")
     val page = nav.stack.lastOrNull()
     val st by VidsApp.app.account.state.collectAsState()
     val update by VidsApp.app.updater.state.collectAsState()
     val at = when (page) { Page.Search -> 4; Page.Settings, Page.Update, Page.Notifications -> 5; else -> nav.tab }
     // A shade over the page while the menu is open, so its words read well over any picture.
-    if (open) Box(Modifier.fillMaxSize().zIndex(1f).background(Brush.horizontalGradient(0f to TvColors.bg, 0.26f to TvColors.bg, 0.42f to Color(0xB30F0F0F), 1f to Color(0x660F0F0F))))
+    AnimatedVisibility(open, Modifier.zIndex(1f), enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) { Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to TvColors.bg, 0.26f to TvColors.bg, 0.42f to Color(0xB30F0F0F), 1f to Color(0x660F0F0F)))) }
     Column(
         Modifier.fillMaxHeight().width(width).zIndex(2f).alpha(if (LocalTvDim.current.intValue > 0) 0.4f else 1f)
             .onFocusChanged { open = it.hasFocus; onFocus(it.hasFocus) }
@@ -195,7 +193,7 @@ private fun RailItem(icon: ImageVector, iconOn: ImageVector, label: String, sele
     val ink = if (focused) Color.Black else TvColors.ink
     Row(
         Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
-            .background(if (focused) Color.White else if (selected) Color(0x2EFFFFFF) else Color.Transparent)
+            .background(animateColorAsState(if (focused) Color.White else if (selected) Color(0x2EFFFFFF) else Color(0x00FFFFFF), tween(110), label = "rail item").value)
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .tvClick(onClick)
@@ -554,7 +552,7 @@ private fun TvChannel(url: String, model: AppModel, nav: Nav) {
         if (page != null) return@LaunchedEffect
         runCatching { withContext(Dispatchers.IO) { app.catalog.channel(url) } }
             .onSuccess { p -> page = p; if (tab !in p.tabs) tab = p.tabs.firstOrNull() ?: ChannelTab.VIDEOS }
-            .onFailure { error = it.message ?: "Couldn't open this channel." }
+            .onFailure { error = VidsText.problem(it, "Couldn't open this channel.") }
     }
     val p = page
     if (p == null) {

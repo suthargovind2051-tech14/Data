@@ -11,6 +11,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -70,7 +71,12 @@ data class WebVideo(
     val short: Boolean = false,
     /** A premiere or stream that hasn't started. */
     val upcoming: Boolean = false,
+    /** How much of it you watched, in percent, when YouTube shows that. */
+    val watched: Int = -1,
 )
+
+/** Your watch history, and whether your account has it paused. */
+data class WebHistory(val videos: List<WebVideo>, val paused: Boolean)
 
 /** One of the topics YouTube shows above its home ("Music", "Live", ones picked for you). */
 data class WebChip(val title: String, val token: String)
@@ -248,6 +254,12 @@ class YtWeb(
     fun history(max: Int = 200): List<WebVideo> =
         if (site == YtSite.MUSIC) pages(browse("FEmusic_history"), max, YtParse::songs) { it.id }
         else pages(browse("FEhistory"), max, YtParse::videos) { it.id }
+
+    /** Your YouTube watch history, newest first, and whether it's switched on. */
+    fun watchHistory(max: Int = 200): WebHistory {
+        val first = browse("FEhistory")
+        return WebHistory(pages(first, max, { (YtParse.items(it)).flatMap { i -> when (i) { is WebItem.V -> listOf(i.video); is WebItem.S -> i.shorts; else -> emptyList() } } }) { it.id }, YtParse.historyPaused(first))
+    }
 
     /** A playlist's videos or songs ("LL" Liked videos, "WL" Watch later, "LM" Liked music...). */
     fun playlistItems(playlistId: String, max: Int = 500): List<WebVideo> {
@@ -459,20 +471,32 @@ class YtWeb(
     }
 
     /** The video began at [at] seconds: it goes into your history. */
-    fun viewingStarted(v: WebViewing, at: Double = 0.0) = ping(v.playback, v, at, "")
+    fun viewingStarted(v: WebViewing, at: Double = 0.0) = ping(v.playback, v, at, emptyMap())
 
     /** You watched from [from] to [to] seconds: what YouTube's suggestions learn from. [last]: you left the video. */
     fun viewingWatched(v: WebViewing, from: Double, to: Double, length: Long, last: Boolean = false) {
         val url = v.watchtime ?: return
-        ping(url, v, to, "&st=${sec(from)}&et=${sec(to)}" + (if (length > 0) "&len=$length" else "") + "&state=" + if (last) "paused&final=1" else "playing")
+        ping(url, v, to, buildMap {
+            put("st", sec(from)); put("et", sec(to))
+            if (length > 0) put("len", length.toString())
+            put("state", if (last) "paused" else "playing")
+            if (last) put("final", "1")
+        })
     }
 
     private fun sec(s: Double) = String.format(java.util.Locale.US, "%.3f", s.coerceAtLeast(0.0))
 
-    private fun ping(url: String, v: WebViewing, at: Double, extra: String) {
-        val c = cookies() ?: return
-        val full = url + (if ('?' in url) "&" else "?") + "ver=2&cpn=${v.key}&cmt=${sec(at)}&el=detailpage$extra"
-        http.newCall(Request.Builder().url(full).header("Cookie", c).header("User-Agent", USER_AGENT).header("Referer", site.origin + "/").build()).execute().close()
+    /**
+     * Calls one of the links. What they already carry is replaced, not repeated: the link itself
+     * says it's for a Short, or gives another length, and YouTube goes by the first it reads.
+     */
+    private fun ping(url: String, v: WebViewing, at: Double, extra: Map<String, String>) {
+        val c = cookies() ?: throw YtWebException(401, "Sign in to YouTube first.")
+        val b = url.toHttpUrl().newBuilder()
+        (mapOf("ver" to "2", "cpn" to v.key, "cmt" to sec(at), "el" to "detailpage") + extra).forEach { (k, x) -> b.setQueryParameter(k, x) }
+        http.newCall(Request.Builder().url(b.build()).header("Cookie", c).header("User-Agent", USER_AGENT).header("Referer", site.origin + "/").header("Origin", site.origin).build()).execute().use { r ->
+            if (!r.isSuccessful) throw YtWebException(r.code, explain(r.code), "watched: ${r.code}")
+        }
     }
 
     /**
@@ -698,6 +722,26 @@ object YtParse {
     /** The key behind "Clear all watch history" on the history page (never the one that pauses it). */
     fun clearHistoryToken(page: JsonElement): String? = labelled(page) { "clear" in it && "history" in it && "pause" !in it && "turn" !in it }
 
+    /** Your account has its watch history switched off: the history page offers to turn it on. */
+    fun historyPaused(page: JsonElement): Boolean {
+        var paused = false
+        walk(page) { key, value ->
+            val o = value as? JsonObject ?: return@walk !paused
+            if (key in BUTTONS) {
+                val words = listOf(text(o["text"]), text(o["title"]), text(o["accessibilityText"])).map { it.lowercase() }
+                if (words.any { "turn on" in it && "watch history" in it }) paused = true
+                return@walk false
+            }
+            !paused
+        }
+        return paused
+    }
+
+    /** How much of a video you watched, from the red line under its picture. */
+    private fun watched(o: JsonObject): Int =
+        (firstObject(o, "thumbnailOverlayResumePlaybackRenderer")?.str("percentDurationWatched") ?: firstObject(o, "thumbnailOverlayProgressBarViewModel")?.str("startPercent"))
+            ?.toDoubleOrNull()?.toInt()?.coerceIn(0, 100) ?: -1
+
     /** The key behind "Remove from watch history" on a card. */
     fun removeHistoryToken(card: JsonObject): String? = labelled(card) { "remove from watch history" in it }
 
@@ -742,6 +786,7 @@ object YtParse {
             avatar = thumb(o["channelThumbnailSupportedRenderers"] ?: o["channelThumbnail"]),
             live = all(o, "style").any { (it as? JsonPrimitive)?.contentOrNull.let { s -> s == "LIVE" || s == "BADGE_STYLE_TYPE_LIVE_NOW" } },
             upcoming = "upcomingEventData" in o,
+            watched = watched(o),
             short = all(o, "thumbnailOverlayTimeStatusRenderer").any { (it as? JsonObject)?.str("style") == "SHORTS" },
         )
     }
@@ -791,6 +836,7 @@ object YtParse {
             published = second.firstOrNull { it.contains("ago", ignoreCase = true) || it.contains("Streamed") }.orEmpty(),
             avatar = thumb(meta?.get("image")),
             live = badges.any { it.equals("LIVE", ignoreCase = true) },
+            watched = watched(o),
             upcoming = badges.any { it.equals("UPCOMING", ignoreCase = true) || it.equals("PREMIERE", ignoreCase = true) },
         )
     }

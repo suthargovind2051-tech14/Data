@@ -130,6 +130,15 @@ class FakeYouTube : Interceptor {
     val pings = CopyOnWriteArrayList<okhttp3.HttpUrl>()
     /** YouTube hands out the links for them. */
     @Volatile var tracking = false
+    /** Watch history is switched off in the account. */
+    @Volatile var paused = false
+    /** The code the links answer with, when they don't work. */
+    @Volatile var refuse = 0
+    /** How much of each video the account watched, as YouTube's red bar shows it. */
+    val percent = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    val liked = CopyOnWriteArrayList((1..20).map { "like1$it".padEnd(11, '_') })
+    /** Likes, subscriptions and Watch later changes it got. */
+    val changes = CopyOnWriteArrayList<String>()
     /** Lets answers about what's beside a video wait. */
     @Volatile var slow = 0L
 
@@ -138,7 +147,8 @@ class FakeYouTube : Interceptor {
         "rendererContext":{"commandContext":{"onTap":{"innertubeCommand":{"watchEndpoint":{"videoId":"$first","playlistId":"RD$first"}}}}}}}"""
     private fun panel(id: String) = """{"playlistPanelVideoRenderer":{"videoId":"$id","title":{"simpleText":"${Samples.title(id, "Mix song $id")}"},"longBylineText":{"runs":[{"text":"${Samples.channel(id, "Coke Studio")}"}]},"lengthText":{"simpleText":"4:05"}}}"""
     private fun next(token: String) = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
-    private fun menu(id: String) = ""","menu":{"menuRenderer":{"items":[{"menuServiceItemRenderer":{"text":{"simpleText":"Remove from watch history"},"serviceEndpoint":{"feedbackEndpoint":{"feedbackToken":"RM:$id"}}}}]}}"""
+    private fun bar(id: String) = percent[id]?.let { ""","thumbnailOverlays":[{"thumbnailOverlayResumePlaybackRenderer":{"percentDurationWatched":$it}}]""" }.orEmpty()
+    private fun menu(id: String) = bar(id) + ""","menu":{"menuRenderer":{"items":[{"menuServiceItemRenderer":{"text":{"simpleText":"Remove from watch history"},"serviceEndpoint":{"feedbackEndpoint":{"feedbackToken":"RM:$id"}}}}]}}"""
 
     private fun list(name: String, title: String, page: Int, pages: Int, extra: (Int) -> String = { "" }) =
         """{"x":[${(1..20).joinToString(",") { extra(it) + item("$name$page$it".padEnd(11, '_'), "$title ${(page - 1) * 20 + it}") }}${if (page < pages) "," + next("$name:${page + 1}") else ""}]}"""
@@ -147,12 +157,14 @@ class FakeYouTube : Interceptor {
         val part = history.drop(from).take(50)
         val more = history.size > from + 50
         return """{"x":[${(part.map { item(it, "Watched $it", menu(it)) } + listOfNotNull(if (more) next("history:${from + 50}") else null)).joinToString(",")}],
-          "side":{"buttonRenderer":{"text":{"simpleText":"Clear all watch history"},"navigationEndpoint":{"feedbackEndpoint":{"feedbackToken":"CLEAR"}}}}}"""
+          "side":{"buttonRenderer":{"text":{"simpleText":"Clear all watch history"},"navigationEndpoint":{"feedbackEndpoint":{"feedbackToken":"CLEAR"}}}},
+          "pause":{"buttonRenderer":{"text":{"simpleText":"${if (paused) "Turn on" else "Pause"} watch history"}}}}"""
     }
 
     private fun answer(path: String, body: String): String {
         val id = Regex(""""browseId":"([^"]+)"""").find(body)?.groupValues?.get(1)
         val token = Regex(""""continuation":"([^"]+)"""").find(body)?.groupValues?.get(1)
+        val vid = Regex(""""(?:videoId|addedVideoId|removedVideoId)":"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
         return when {
             path.endsWith("account_menu") -> """{"activeAccountHeaderRenderer":{"accountName":{"simpleText":"Test Person"},"channelHandle":{"simpleText":"@test"}}}"""
             path.endsWith("feedback") -> {
@@ -171,9 +183,12 @@ class FakeYouTube : Interceptor {
             }
             path.endsWith("/next") && token != null -> list("more", "More beside", token.substringAfter(':').toInt(), 3)
             path.endsWith("/next") -> """{"secondaryResults":${list("mine", "Picked for you", 1, 1) { if (mixes && it == 2) mix("mixbeside__") + "," else "" }.dropLast(2)},${next("beside:1")}]},"likeStatus":"INDIFFERENT","autoplayVideo":{"watchEndpoint":{"videoId":"${pick ?: "mine13".padEnd(11, '_')}"}}}"""
+            "/like/" in path -> { changes += path.substringAfterLast('/') + " " + vid; liked.remove(vid); if (path.endsWith("like/like")) liked.add(0, vid); "{}" }
+            "/subscription/" in path -> { changes += path.substringAfterLast('/') + " " + Regex(""""channelIds":\["([^"]+)"""").find(body)?.groupValues?.get(1); "{}" }
+            path.endsWith("edit_playlist") -> { changes += (if ("ACTION_ADD" in body) "later " else "notlater ") + vid; "{}" }
             path.endsWith("reel_item_watch") -> """{"sequenceContinuation":"S1"}"""
             path.endsWith("reel_watch_sequence") -> """{"entries":[${(1..6).joinToString(",") { """{"reelWatchEndpoint":{"videoId":"${"short$it".padEnd(11, '_')}"}}""" }}]}"""
-            path.endsWith("/player") -> if (tracking) """{"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"https://s.youtube.com/api/stats/playback?docid=x"},"videostatsWatchtimeUrl":{"baseUrl":"https://s.youtube.com/api/stats/watchtime?docid=x"}}}""" else "{}"
+            path.endsWith("/player") -> if (tracking) """{"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"https://s.youtube.com/api/stats/playback?docid=$vid&el=shorts&len=9"},"videostatsWatchtimeUrl":{"baseUrl":"https://s.youtube.com/api/stats/watchtime?docid=$vid&el=shorts&len=9"}}}""" else "{}"
             token?.startsWith("history:") == true -> historyPage(token.substringAfter(':').toInt())
             token?.startsWith("home:") == true -> list("home", "Suggested", token.substringAfter(':').toInt(), 5)
             token == "TOPIC" -> list("topic", "Bollywood", 1, 1)
@@ -183,7 +198,7 @@ class FakeYouTube : Interceptor {
             id == "FEhistory" -> historyPage(0)
             id == "FEchannels" -> """{"x":[{"channelRenderer":{"channelId":"UCcoke","title":{"simpleText":"Coke Studio"}}}]}"""
             id == "FEplaylist_aggregation" -> """{"x":[{"gridPlaylistRenderer":{"playlistId":"PLtrip","title":{"simpleText":"Road Trip"},"videoCountText":{"simpleText":"20 videos"}}}]}"""
-            id == "VLLL" -> list("like", "Liked", 1, 1)
+            id == "VLLL" -> """{"x":[${liked.joinToString(",") { v -> item(v, "Liked " + v.removePrefix("like1").trimEnd('_')) }}]}"""
             id == "VLWL" -> list("later", "Saved", 1, 1)
             id == "VLPLtrip" -> list("trip", "Road song", 1, 1)
             else -> "{}"
@@ -193,12 +208,19 @@ class FakeYouTube : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val req = chain.request()
         val body = Buffer().also { req.body?.writeTo(it) }.readUtf8()
-        asked += req.url.encodedPath + " " + Regex(""""(browseId|continuation|feedbackTokens|videoId)":\[?"([^"]+)"""").find(body)?.groupValues?.get(2).orEmpty()
+        val line = req.url.encodedPath + " " + Regex(""""(browseId|continuation|feedbackTokens|videoId)":\[?"([^"]+)"""").find(body)?.groupValues?.get(2).orEmpty()
+        asked += line
         if (req.url.host in shut) throw java.net.UnknownHostException(req.url.host)
         if (offline) throw java.net.UnknownHostException("www.youtube.com")
-        if ("/api/stats/" in req.url.encodedPath) pings += req.url
+        if ("/api/stats/" in req.url.encodedPath && !offline) {
+            if (refuse > 0) return Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(refuse).message("x").body("".toResponseBody(null)).build()
+            pings += req.url
+            // What its player tells it goes into the account's history, unless that's paused.
+            if (req.url.encodedPath.endsWith("playback") && !paused) req.url.queryParameter("docid")!!.let { id -> history.remove(id); history.add(0, id) }
+            else if (!paused) req.url.queryParameter("docid")?.let { id -> percent[id] = (req.url.queryParameter("et")!!.toDouble() * 100 / (req.url.queryParameter("len")?.toDouble() ?: 245.0)).toInt() }
+        }
         if (slow > 0 && req.url.encodedPath.endsWith("/next")) Thread.sleep(slow)
-        val code = if (ended) 401 else if (broken.any { it in asked.last() }) 500 else 200
+        val code = if (ended) 401 else if (broken.any { it in line }) 500 else 200
         val text = if (req.url.host.endsWith("youtube.com") && "/youtubei/" in req.url.encodedPath) answer(req.url.encodedPath, body) else ""
         return Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("x").body(text.toResponseBody("application/json".toMediaType())).build()
     }

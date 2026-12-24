@@ -28,6 +28,7 @@ class LayoutTest {
     @get:Rule val rule = createEmptyComposeRule()
     private val app get() = ApplicationProvider.getApplicationContext<FakeApp>()
     private lateinit var on: ActivityScenario<MainActivity>
+    @org.junit.Before fun pictures() = Pictures.install(app)
     @After fun stop() { on.close() }
 
     private fun open(vararg features: Pair<String, Boolean>) {

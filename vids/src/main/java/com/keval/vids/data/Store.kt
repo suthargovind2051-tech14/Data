@@ -49,11 +49,21 @@ class Library(private val file: File) {
     private fun load(): LibraryData =
         runCatching { json.decodeFromString(LibraryData.serializer(), file.readText()) }.getOrDefault(LibraryData())
 
-    private fun change(f: (LibraryData) -> LibraryData) {
+    private var due = Long.MAX_VALUE
+
+    /** Changes the library now and writes it down within [ms]. */
+    @Synchronized
+    private fun change(ms: Long = 1_500, f: (LibraryData) -> LibraryData) {
         _data.update(f)
+        val at = System.currentTimeMillis() + ms
+        if (pending?.isActive == true && due <= at) return
+        due = at
         pending?.cancel()
-        pending = scope.launch { delay(1_500); save() }
+        pending = scope.launch { delay(ms); save() }
     }
+
+    /** Writes down what's waiting now: the app may be closed any moment. */
+    fun saveNow() { if (pending?.isActive == true) { pending?.cancel(); scope.launch { save() } } }
 
     @Synchronized
     private fun save() {
@@ -80,7 +90,8 @@ class Library(private val file: File) {
 
     fun savePosition(id: String, ms: Long) {
         if (data.value.history.none { it.video.id == id && it.positionMs != ms }) return
-        change { d -> d.copy(history = d.history.map { if (it.video.id == id) it.copy(positionMs = ms) else it }) }
+        // Called every few seconds while playing: writing the whole library that often would wear and slow a TV box.
+        change(PLACE_MS) { d -> d.copy(history = d.history.map { if (it.video.id == id) it.copy(positionMs = ms) else it }) }
     }
 
     /** Takes a video out of History here, and keeps a sync from putting it back. */
@@ -126,6 +137,9 @@ class Library(private val file: File) {
         return on
     }
 
+    /** Saves for later or takes it out here only (no YouTube call). */
+    fun setLater(v: Video, on: Boolean) = change { d -> d.copy(later = if (on) listOf(v) + d.later.filter { it.id != v.id } else d.later.filter { it.id != v.id }) }
+
     // Subscriptions.
     fun isSubscribed(url: String) = url.isNotBlank() && data.value.subs.any { same(it.url, url) }
     fun toggleSub(c: Channel): Boolean {
@@ -155,6 +169,8 @@ class Library(private val file: File) {
         history: List<Video>? = null,
         /** When the last sync was: what you watched here since then stays on top until YouTube lists it. */
         since: Long = 0,
+        /** Watched here with YouTube not knowing all of it yet: where you stopped here counts. */
+        unsent: Set<String> = emptySet(),
     ) = change { d ->
         val ytSubs = subs?.map { s ->
             val old = d.subs.firstOrNull { same(it.url, s.channel.url) }
@@ -175,7 +191,7 @@ class Library(private val file: File) {
             merge -> later + d.later.filter { local -> later.none { it.id == local.id } }
             else -> later
         }
-        val newHistory = if (history == null) d.history else WatchHistory.merge(d.history, history, since, d.hidden, MAX_HISTORY)
+        val newHistory = if (history == null) d.history else WatchHistory.merge(d.history, history, since, d.hidden, MAX_HISTORY, unsent)
         d.copy(
             subs = newSubs,
             subIds = subs?.mapNotNull { s -> YtAccountApi.channelId(s.channel.url)?.let { it to s.id } }?.toMap() ?: d.subIds,
@@ -199,6 +215,7 @@ class Library(private val file: File) {
     fun clearSearches() = change { it.copy(searches = emptyList()) }
 
     companion object {
+        private const val PLACE_MS = 30_000L
         const val MAX_HISTORY = WatchHistory.MAX
     }
 }
