@@ -12,7 +12,7 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 /**
- * Says "Okay, playing ... on Vidzee" with the device's own voice, after something was asked for
+ * Says "Okay, playing ... on Vidzy" with the device's own voice, after something was asked for
  * with the app's microphone. What's playing gets quieter meanwhile. Requests through Google's
  * assistant aren't answered here: it speaks for itself. Without a voice on the device, nothing happens.
  */

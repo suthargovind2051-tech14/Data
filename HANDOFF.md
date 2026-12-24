@@ -1,4 +1,4 @@
-# Vidzee (was Unskip, and Play Pro before): handoff
+# Vidzy (was Vidzee, Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
 Prepared 24 December 2026, for version 1.0.110.
@@ -10,17 +10,17 @@ Prepared 24 December 2026, for version 1.0.110.
 
 First message you can paste:
 
-> This is my Android app Vidzee. Unzip the source, read HANDOFF.md first, set up the Android SDK, and confirm you can build it before changing anything. Then wait for my instructions.
+> This is my Android app Vidzy. Unzip the source, read HANDOFF.md first, set up the Android SDK, and confirm you can build it before changing anything. Then wait for my instructions.
 
 **Keep the zip private.** It holds the app's signing key and its password (section 5).
 
 ## 2. What the app is
 
-Vidzee plays YouTube videos without ads, on phones, tablets, rear seat screens that run Android, and Android TV / Google TV. In Android Auto it plays sound, with search and voice; no video on the car's own screen (see section 7). One APK covers all of them; it picks the layout by itself.
+Vidzy plays YouTube videos without ads, on phones, tablets, rear seat screens that run Android, and Android TV / Google TV. In Android Auto it plays sound, with search and voice; no video on the car's own screen (see section 7). One APK covers all of them; it picks the layout by itself.
 
 | | |
 |---|---|
-| App name | Vidzee, set once in `gradle.properties` (`appName`). It was Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
+| App name | Vidzy, set once in `gradle.properties` (`appName`). It was Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
 | This version | 1.0.110, versionCode 110 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
@@ -40,7 +40,8 @@ The owner: "leave video playing in android auto remove from the settings of app 
 5. **New transitions on touch screens:** a tapped picture grows into the player, the player follows the finger down, pages slide, buttons give under the finger (`ui/Fly.kt`, `ui/Motion.kt`), and the screen's fastest refresh rate is asked for.
 6. **A Music side** (the owner agreed to the drawings on 24 December 2026). "Video | Music" at the top of Home turns the whole app into a YouTube Music: Home with moods, Explore, Library, search, albums, artists, playlists, and a song player with Up next, Lyrics and Related. A song can switch to its video and back. On TV the switch is at the top right of Home, and music plays on while you browse. Engine: `core/vids/Music.kt`; app: `data/Songs.kt`, `ui/Music.kt`, `ui/Song.kt`, `ui/TvMusic.kt`. A song is a `Video`; it is a song while the queue's mix starts with `RDAMVM` (its radio).
 7. **Lyrics** are looked up at lrclib.net by title and singer (for timed lines), then on YouTube Music.
-8. **Logo:** eight drawings were sent to the owner; none picked yet.
+8. **Name and logo (24 December 2026):** the owner chose the name Vidzy and logo 6, a play button made of four sound bars. `node tools/logo/draw.js` draws the launcher icons, `brand_mark.png` and the TV banner; the one-colour icon and the notification icon are vectors in `res/drawable`. Voice still answers to Vidzee and Unskip (`CarVoice.VIDZY`). Older parts of this file say Vidzee.
+9. **Updates under the new name:** 1.0.108 and 1.0.109 look only for `Vidzee-<version>.json` and `Unskip-<version>.json`, so `tools/release.py` now writes the description three times. Upload all three.
 
 **New in 1.0.108: the name Vidzee and a red icon**
 The owner: "Change the Name to Vidzee and use the cureent icon with red color instead of yellow and build" (24 December 2026). The app was Unskip from 1.0.101 to 1.0.107, and Play Pro before; older parts of this file use those names. Package and signing key are the same, so it installs over them and keeps everything.
@@ -177,7 +178,7 @@ The app reads the public Drive folder set as `updatesFolder` in `gradle.properti
    python3 tools/release.py vids/build/outputs/apk/release/vids-release.apk out \
      --code 103 --date 2026-12-31 --note "First thing that is new" --note "Second thing"
    ```
-   It writes `Vidzee-1.0.103.apk.part1`, `.part2` and so on (5 MB at most each), `Vidzee-1.0.103.json`, and the same json as `Unskip-1.0.103.json` for versions up to 1.0.107.
+   It writes `Vidzy-1.0.103.apk.part1`, `.part2` and so on (5 MB at most each), `Vidzy-1.0.103.json`, and the same json as `Unskip-1.0.103.json` and `Vidzee-1.0.103.json` for the versions with those names.
 3. Upload all the parts to the folder first, and the two json files last. Keep the file names exactly as they are.
 
 **Drive ids are not needed.** The json lists the parts by file name, and the app finds their ids in the folder's own list. (A part may also carry an `id`, which then wins.) A version whose parts are not all there yet is skipped, so a half finished upload does no harm. Old versions can stay or go.

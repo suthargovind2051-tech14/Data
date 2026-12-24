@@ -65,7 +65,7 @@ class CarTest {
 
     @Test fun browsing() {
         val root = get(car.getLibraryRoot(null)).value!!
-        assertEquals("Vidzee", root.mediaMetadata.title.toString())
+        assertEquals("Vidzy", root.mediaMetadata.title.toString())
         assertEquals(listOf("Home", "Subscriptions", "Library", "Explore"), titles(root.mediaId))
         val home = rows("home")
         assertEquals("Suggested 1", home[0].mediaMetadata.title.toString())
@@ -119,13 +119,13 @@ class CarTest {
     }
 
     @Test fun searchAndVoice() {
-        get(car.search("lofi beats on Vidzee", null))
-        val found = get(car.getSearchResult("lofi beats on Vidzee", 0, 50, null)).value!!
+        get(car.search("lofi beats on Vidzy", null))
+        val found = get(car.getSearchResult("lofi beats on Vidzy", 0, 50, null)).value!!
         assertEquals("your own results", "Yours 1", found[0].mediaMetadata.title.toString())
         assertEquals("Playlists", found.last().mediaMetadata.extras!!.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE))
 
         fun say(words: String) { car.setMediaItem(MediaItem.Builder().setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery(words).build()).build()); car.play() }
-        say("play kesariya on vidzee")
+        say("play kesariya on vidzy")
         until("a search") { app.youTube.searched.contains("kesariya") && app.player.video.value?.id?.startsWith("found11") == true }
         until("then YouTube's pick") { app.player.upNext.value.next()?.id?.startsWith("mine13") == true }
         say("play my watch later")
@@ -141,14 +141,14 @@ class CarTest {
 
     /** Nothing open, the owner's own sentence, and what the car then shows. */
     @Test fun kalHoNaHoInTheCar() {
-        say("play kal ho na ho in vidzee")
+        say("play kal ho na ho in vidzy")
         until("found and shown") { app.youTube.searched.lastOrNull() == "kal ho na ho" && app.player.video.value?.id?.startsWith("found11") == true && title()?.contains("found11") == true }
         assertTrue(car.playWhenReady)
         assertNull("the assistant does the talking", app.speaker.last)
     }
 
     @Test fun hindiAndMixedRequests() {
-        say("Vidzee par kesariya chalao")
+        say("Vidzy par kesariya chalao")
         until("a request in Hindi") { app.youTube.searched.contains("kesariya") && app.player.video.value?.id?.startsWith("found11") == true }
         say("मेरे liked videos चलाओ")
         until("your likes") { app.player.video.value!!.id.startsWith("like11") }
@@ -199,7 +199,7 @@ class CarTest {
         until("the car says so") { title() == "Looking for kesariya" && car.playbackState == Player.STATE_BUFFERING }
         app.player.look(null)
         until("and stops saying it") { car.mediaItemCount == 0 }
-        say("play kesariya on vidzee")
+        say("play kesariya on vidzy")
         until("found") { app.player.video.value != null && title()?.contains("found11") == true }
         val now = app.player.video.value!!.id
         say("nothing at all")

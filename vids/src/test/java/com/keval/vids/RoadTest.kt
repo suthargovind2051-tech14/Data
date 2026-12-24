@@ -88,6 +88,8 @@ class RoadTest {
     @Test fun onlySoundLoadsFarAhead() {
         play("long1")
         soon("playing") { exo.playbackState == Player.STATE_READY }
+        // The test's clock can run through the video faster than it's looked at, until less than this is left of it.
+        exo.pause()
         runCatching { soon("minutes of it in hand") { exo.totalBufferedDuration > 240_000 } }.onFailure { error("only ${exo.totalBufferedDuration} loading ${exo.isLoading} at ${exo.currentPosition}") }
     }
 

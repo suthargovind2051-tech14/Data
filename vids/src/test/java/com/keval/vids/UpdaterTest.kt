@@ -83,7 +83,7 @@ class UpdaterTest {
     @Test fun carriesOnAfterTheLineIsCut() {
         app.drive.publish(103, apk)
         check()
-        app.drive.cut["Vidzee-1.0.103.apk.part2"] = 150_000
+        app.drive.cut["Vidzy-1.0.103.apk.part2"] = 150_000
         load()
         assertEquals(now.message, UpdatePhase.READY, now.phase)
         assertTrue("asked only for the rest", app.drive.asked.any { "part2" in it && "bytes=" in it && !it.endsWith("bytes=0-") })
@@ -93,11 +93,11 @@ class UpdaterTest {
     @Test fun offlineHalfwayThenTryAgain() {
         app.drive.publish(103, apk)
         check()
-        val second = app.drive.files.remove("Vidzee-1.0.103.apk.part2")!!
+        val second = app.drive.files.remove("Vidzy-1.0.103.apk.part2")!!
         load()
         assertEquals(UpdatePhase.FAILED, now.phase)
         assertTrue(now.message!!, now.message!!.contains("Google Drive"))
-        app.drive.files["Vidzee-1.0.103.apk.part2"] = second
+        app.drive.files["Vidzy-1.0.103.apk.part2"] = second
         load()
         assertEquals(UpdatePhase.READY, now.phase)
         assertEquals("the first piece wasn't fetched again", 1, app.drive.asked.count { "part1" in it })
@@ -118,7 +118,7 @@ class UpdaterTest {
     @Test fun refusesAnotherApp() = refused("different app") { up.read = { ApkFacts("com.other", 103, key) } }
     @Test fun refusesAnOlderApp() = refused("newer") { up.read = { ApkFacts("com.keval.vids", 90, key) } }
     @Test fun refusesWhatIsntAnApp() = refused("isn't an app") { up.read = { null } }
-    @Test fun refusesADamagedPiece() = refused("damaged") { app.drive.files["Vidzee-1.0.103.apk.part3"] = ByteArray(200_000) }
+    @Test fun refusesADamagedPiece() = refused("damaged") { app.drive.files["Vidzy-1.0.103.apk.part3"] = ByteArray(200_000) }
 
     @Test fun newestAlready() {
         app.drive.publish(102, ByteArray(10))
@@ -130,7 +130,7 @@ class UpdaterTest {
     @Test fun aHalfUploadedVersionIsSkipped() {
         app.drive.publish(103, apk)
         app.drive.publish(104, apk)
-        app.drive.files.remove("Vidzee-1.0.104.apk.part3")
+        app.drive.files.remove("Vidzy-1.0.104.apk.part3")
         check()
         assertEquals(103, now.update!!.versionCode)
     }
