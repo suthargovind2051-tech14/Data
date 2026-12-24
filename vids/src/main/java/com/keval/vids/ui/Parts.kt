@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.material.icons.rounded.Sensors
@@ -231,7 +232,7 @@ fun Avatar(url: String, name: String, size: Dp, modifier: Modifier = Modifier, s
 fun TimeBadge(text: String, modifier: Modifier = Modifier, live: Boolean = false) {
     Text(
         text, color = Color.White, style = Type.badge,
-        modifier = modifier.clip(RoundedCornerShape(4.dp)).background(if (live) V.red else Color(0xCC000000)).padding(horizontal = 4.dp, vertical = 1.dp),
+        modifier = modifier.clip(RoundedCornerShape(7.dp)).background(if (live) V.red else Color(0xB3000000)).padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }
 
@@ -243,12 +244,12 @@ fun Thumb(video: Video, modifier: Modifier = Modifier, radius: Dp = 0.dp, progre
     Box(modifier.aspectRatio(16f / 9f).flies(video.id, video.image, radius).clip(RoundedCornerShape(radius)).background(V.chip)) {
         AsyncImage(model = video.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         when {
-            video.live -> TimeBadge("LIVE", Modifier.align(Alignment.BottomEnd).padding(8.dp), live = true)
-            video.durationSec > 0 -> TimeBadge(VidsText.duration(video.durationSec), Modifier.align(Alignment.BottomEnd).padding(if (radius > 0.dp) 6.dp else 8.dp))
+            video.live -> TimeBadge("LIVE", Modifier.align(Alignment.BottomEnd).padding(if (radius >= ROUND) 10.dp else 6.dp), live = true)
+            video.durationSec > 0 -> TimeBadge(VidsText.duration(video.durationSec), Modifier.align(if (done != null && done > 0.01f) Alignment.TopEnd else Alignment.BottomEnd).padding(if (radius >= ROUND) 10.dp else 6.dp))
         }
         if (done != null && done > 0.01f) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x99717171)))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(done.coerceIn(0f, 1f)).height(4.dp).background(V.red))
+            val red = V.red
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(if (radius >= ROUND) 12.dp else 8.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x8CFFFFFF)).drawBehind { drawRect(red, size = size.copy(width = size.width * done.coerceIn(0f, 1f))) })
         }
     }
 }
@@ -257,6 +258,9 @@ fun Thumb(video: Video, modifier: Modifier = Modifier, radius: Dp = 0.dp, progre
 fun Verified(size: Dp = 13.dp) {
     Icon(Icons.Rounded.CheckCircle, "Verified", tint = V.ink2, modifier = Modifier.padding(start = 4.dp).size(size))
 }
+
+/** The corner of the big cards. */
+val ROUND = 22.dp
 
 /** The feed card: full-width thumbnail, then channel picture, title and details. */
 @Composable
@@ -268,9 +272,9 @@ fun VideoCard(
     progress: Float? = null,
 ) {
     val wide = wideScreen
-    Column(Modifier.fillMaxWidth().press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(if (wide) 10.dp else 0.dp))) {
-        Thumb(video, Modifier.fillMaxWidth(), radius = if (wide) 10.dp else 0.dp, progress = progress)
-        Row(Modifier.padding(start = if (wide) 4.dp else 12.dp, top = 12.dp, bottom = 22.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 0.dp else 14.dp).press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(ROUND))) {
+        Thumb(video, Modifier.fillMaxWidth(), radius = ROUND, progress = progress)
+        Row(Modifier.padding(start = 4.dp, top = 12.dp, bottom = 24.dp)) {
             Avatar(video.channelAvatar, video.channel, 36.dp, Modifier.clickable(enabled = onChannel != null) { onChannel?.invoke() })
             Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(video.title, style = Type.cardTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -293,7 +297,7 @@ fun MoreButton(onMore: (() -> Unit)?, tint: Color = V.ink) {
 @Composable
 fun VideoRow(video: Video, onClick: () -> Unit, onMore: (() -> Unit)? = null, progress: Float? = null, showChannel: Boolean = true, thumb: Dp = 168.dp) {
     Row(Modifier.fillMaxWidth().press(to = 0.98f, onClick = onClick).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
-        Thumb(video, Modifier.width(thumb), radius = 8.dp, progress = progress)
+        Thumb(video, Modifier.width(thumb), radius = 14.dp, progress = progress)
         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(video.title, style = Type.rowTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (showChannel && video.channel.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -351,7 +355,7 @@ fun ChannelRow(channel: Channel, subscribed: Boolean, onClick: () -> Unit, onSub
 /** "Mix", or how many videos a playlist has. */
 @Composable
 private fun ListBadge(p: PlaylistItem, modifier: Modifier) {
-    Row(modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xCC000000)).padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.clip(RoundedCornerShape(7.dp)).background(Color(0xB3000000)).padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (p.mix) Icons.Rounded.Sensors else Icons.AutoMirrored.Outlined.PlaylistAdd, null, tint = Color.White, modifier = Modifier.size(14.dp))
         Text(if (p.mix) " Mix" else if (p.count >= 0) " ${p.count} videos" else " Playlist", color = Color.White, style = Type.badge)
     }
@@ -360,15 +364,15 @@ private fun ListBadge(p: PlaylistItem, modifier: Modifier) {
 /** A Mix or playlist among the videos of a feed: a full-width picture on a small stack. */
 @Composable
 fun ListCard(p: PlaylistItem, onClick: () -> Unit) {
-    val r = if (wideScreen) 10.dp else 0.dp
-    Column(Modifier.fillMaxWidth().press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(r)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth(0.92f).height(4.dp).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(V.ink2.copy(alpha = 0.45f)))
+    val r = ROUND
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (wideScreen) 0.dp else 14.dp).press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(r)), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth(0.84f).height(5.dp).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(V.ink2.copy(alpha = 0.45f)))
         Spacer(Modifier.height(2.dp))
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(r)).background(V.chip)) {
             AsyncImage(model = p.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             ListBadge(p, Modifier.align(Alignment.BottomEnd).padding(8.dp))
         }
-        Column(Modifier.fillMaxWidth().padding(start = if (wideScreen) 4.dp else 12.dp, end = 12.dp, top = 12.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(p.name, style = Type.cardTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(p.by.ifBlank { if (p.mix) "Mix" else "Playlist" }, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -392,13 +396,13 @@ fun PlaylistRow(p: PlaylistItem, thumb: Dp = 168.dp, onClick: () -> Unit) {
 /** The filter chips under the top bar. */
 @Composable
 fun ChipRow(items: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
-    LazyRow(modifier, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(modifier, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(items) { _, item ->
             val on = item == selected
             val bg by animateColorAsState(if (on) V.on else V.chip, tween(160), label = "chip")
             val ink by animateColorAsState(if (on) V.onInk else V.ink, tween(160), label = "chip ink")
             Box(
-                Modifier.press(to = 0.93f) { onSelect(item) }.height(32.dp).clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 12.dp),
+                Modifier.press(to = 0.93f) { onSelect(item) }.height(38.dp).clip(RoundedCornerShape(19.dp)).background(bg).padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(item, style = Type.chip, color = ink) }
         }
@@ -418,13 +422,13 @@ fun OutlinePill(text: String, onClick: () -> Unit) {
 
 @Composable
 fun SkeletonCards(count: Int = 3, rows: Boolean = false) {
-    val light = rememberShimmer(V.chip, if (V.dark) Color(0xFF383838) else Color(0xFFFBFBFB)).block
+    val light = rememberShimmer(V.chip, V.line).block
     val columns = cardColumns
     Column {
         repeat(count) {
             if (rows) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Box(Modifier.width(168.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).then(light))
+                    Box(Modifier.width(168.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).then(light))
                     Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(RoundedCornerShape(4.dp)).then(light))
                         Box(Modifier.fillMaxWidth(0.5f).height(12.dp).clip(RoundedCornerShape(4.dp)).then(light))
@@ -433,8 +437,8 @@ fun SkeletonCards(count: Int = 3, rows: Boolean = false) {
             } else {
                 Row(if (columns > 1) Modifier.padding(horizontal = 8.dp) else Modifier) {
                     repeat(columns) {
-                        Column(Modifier.weight(1f).padding(horizontal = if (columns > 1) 6.dp else 0.dp)) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(if (columns > 1) 10.dp else 0.dp)).then(light))
+                        Column(Modifier.weight(1f).padding(horizontal = if (columns > 1) 6.dp else 14.dp)) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(ROUND)).then(light))
                             Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 22.dp)) {
                                 Box(Modifier.size(36.dp).clip(CircleShape).then(light))
                                 Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

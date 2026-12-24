@@ -163,7 +163,7 @@ fun YouScreen(nav: Nav) {
                     items(recent, key = { it.video.id }) { w ->
                         Column(Modifier.width(160.dp).clickable { nav.openVideo(w.video) }) {
                             val p = if (w.video.durationSec > 0) w.positionMs / (w.video.durationSec * 1000f) else null
-                            Thumb(w.video, Modifier.fillMaxWidth(), radius = 8.dp, progress = p)
+                            Thumb(w.video, Modifier.fillMaxWidth(), radius = 16.dp, progress = p)
                             Text(w.video.title, style = Type.rowTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                             Text(w.video.channel, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                         }
@@ -183,7 +183,7 @@ fun YouScreen(nav: Nav) {
         item { ListRow(Icons.Outlined.History, "History") { nav.push(Page.Saved("history")) } }
         item { ListRow(Icons.Outlined.Subscriptions, "All subscriptions") { nav.push(Page.Saved("subs")) } }
         item { ListRow(Icons.Outlined.Settings, "Settings") { nav.push(Page.Settings) } }
-        item { Spacer(Modifier.height(24.dp)) }
+        item { Spacer(Modifier.height(24.dp)); DockRoom() }
     }
 }
 
@@ -392,7 +392,7 @@ fun SettingsScreen(nav: Nav) {
                     style = Type.meta, color = V.ink2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
-            item { Spacer(Modifier.height(30.dp)) }
+            item { Spacer(Modifier.height(30.dp)); DockRoom() }
         }
     }
 

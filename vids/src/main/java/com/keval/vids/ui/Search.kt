@@ -146,6 +146,7 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
                 items(suggestions.filter { s -> history.none { it.equals(s, true) } }.distinct(), key = { "s$it" }) { s ->
                     SuggestionRow(s, past = false, onClick = { submit(s) }, onFill = { text = "$s " })
                 }
+                item(key = "end") { DockRoom() }
             }
         } else if (found != null) {
             ChipRow(MusicFilter.entries.map { it.label }, kind.label, onSelect = { l -> kind = MusicFilter.entries.first { it.label == l } }, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))

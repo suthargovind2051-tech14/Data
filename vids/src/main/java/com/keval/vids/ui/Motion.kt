@@ -66,6 +66,9 @@ object Motion {
     val playerIn = slideInVertically(tween(PLAYER_MS, easing = ACROSS)) { it }
     val playerOut = slideOutVertically(tween(300, easing = ACROSS)) { it }
 
+    /** A song's page fades away while its cover flies back into the small player. */
+    val songOut = fadeOut(tween(200)) + slideOutVertically(tween(300, easing = ACROSS)) { it / 6 }
+
     /** Deeper pages come in from the right and leave to the right; tabs fade through. */
     fun page(scope: AnimatedContentTransitionScope<PageAt>): ContentTransform = with(scope) {
         val deeper = targetState.depth - initialState.depth

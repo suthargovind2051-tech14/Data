@@ -208,7 +208,10 @@ object PictureAt {
     /** The same, for the picture flying there. */
     var now: androidx.compose.ui.geometry.Rect? = null
         private set
-    fun set(r: androidx.compose.ui.geometry.Rect) { if (!r.isEmpty) now = r; if (!r.isEmpty) rect = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()) }
+    /** Round for a cover, square for a video. */
+    var corner: androidx.compose.ui.unit.Dp = 0.dp
+        private set
+    fun set(r: androidx.compose.ui.geometry.Rect, corner: androidx.compose.ui.unit.Dp = 0.dp) { if (!r.isEmpty) { now = r; this.corner = corner }; if (!r.isEmpty) rect = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()) }
 }
 
 private val FLICK = 900.dp
@@ -253,7 +256,7 @@ fun WatchScreen(nav: Nav, host: Host) {
         }
     } else if (sideTabs) {
         // A wide screen out of full screen: the video and its details, with what's next beside it.
-        Row(Modifier.fillMaxSize().background(V.bg).statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.fillMaxSize().aura(v.image).statusBarsPadding().navigationBarsPadding()) {
             // Never taller than its share: on a low, wide screen the picture would reach over the words below.
             val share = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
             BoxWithConstraints(Modifier.weight(0.62f).fillMaxHeight()) { val tall = minOf(maxWidth * 9 / 16, share); Column(Modifier.fillMaxSize()) {
@@ -270,7 +273,7 @@ fun WatchScreen(nav: Nav, host: Host) {
             Modifier.fillMaxSize()
                 // Only moved, never faded: fading would black out the picture while it's dragged.
                 .graphicsLayer { translationY = drag.value }
-                .background(V.bg),
+                .aura(v.image),
         ) {
             Box(
                 Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding().pointerInput(Unit) {

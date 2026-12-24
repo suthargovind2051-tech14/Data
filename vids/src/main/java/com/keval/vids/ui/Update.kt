@@ -1,5 +1,11 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -159,39 +165,58 @@ fun UpdateScreen(nav: Nav) {
             }
             Notes(s.update, if (s.phase == UpdatePhase.LATEST) "In this version" else "What's new")
             Spacer(Modifier.height(30.dp))
+            DockRoom()
         }
     }
 }
 
-/** Tells about a new version when the app opens; nothing is downloaded or installed until the person taps. */
+/**
+ * Tells about a new version when the app opens, and does the whole update in the same card:
+ * what's new, the download, the one switch Android wants, and Install. Nothing starts without a tap.
+ * Closing it while it downloads leaves the download running; it comes back when that's done.
+ */
 @Composable
-fun UpdateSheet(nav: Nav) {
+fun UpdateSheet(onClose: () -> Unit) {
     val updater = VidsApp.app.updater
     val s by updater.state.collectAsState()
     val u = s.update ?: return
-    val ready = s.phase == UpdatePhase.READY
-    ModalBottomSheet(onDismissRequest = { updater.later() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = V.sheet) {
+    val may = rememberMayInstall()
+    val from = LocalContext.current.activity()
+    val w = updateWords(s, updater.versionName, may)
+    val close = { if (s.phase == UpdatePhase.DOWNLOADING) updater.seen() else updater.later(); onClose() }
+    val deep = V.red
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = V.sheet) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                VidsMark(48.dp)
-                Column(Modifier.padding(start = 14.dp)) {
-                    Text("$APP_NAME ${u.versionName}", style = Type.header, color = V.ink)
-                    Text(if (ready) "Ready to install" else "A new version, ${Updater.megabytes(u.size)}", style = Type.body, color = V.ink2)
+                VidsMark(60.dp)
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text(if (s.phase == UpdatePhase.AVAILABLE) "Update to ${u.versionName}" else w.title, style = Type.hero, color = V.ink)
+                    Text(if (s.phase == UpdatePhase.AVAILABLE) "You have ${updater.versionName}. ${Updater.megabytes(u.size)}" else w.line, style = Type.body, color = V.ink2, modifier = Modifier.padding(top = 2.dp))
                 }
             }
+            if (s.phase == UpdatePhase.DOWNLOADING || s.phase == UpdatePhase.FAILED && s.doneBytes > 0) {
+                val at = animateFloatAsState(s.progress, tween(300, easing = LinearEasing), label = "download")
+                val track = V.chip
+                Box(Modifier.fillMaxWidth().padding(top = 20.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).drawBehind {
+                    drawRect(track)
+                    drawRoundRect(deep, size = size.copy(width = size.width * at.value), cornerRadius = CornerRadius(size.height / 2))
+                })
+                Text("${(s.progress * 100).toInt()}%", style = Type.button, color = V.ink, modifier = Modifier.padding(top = 8.dp))
+            }
             Notes(u, "What's new")
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { updater.later() }) { Text("Later", style = Type.button.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium), color = V.ink) }
-                Spacer(Modifier.weight(1f))
-                Solid(if (ready) "Install" else "Update") {
-                    if (!ready) updater.download()
-                    updater.seen()
-                    nav.push(Page.Update)
-                }
-                Spacer(Modifier.width(2.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val quiet = if (s.phase == UpdatePhase.DOWNLOADING) "Hide" else "Later"
+                Wide(quiet, V.chip, V.ink, Modifier.weight(1f), close)
+                if (s.phase == UpdatePhase.DOWNLOADING) Wide("Stop", V.chip, V.ink, Modifier.weight(1f)) { updater.cancel() }
+                else w.button?.let { b -> Wide(if (s.phase == UpdatePhase.AVAILABLE) "Update" else b, deep, Color.White, Modifier.weight(1f)) { updateAct(updater, s, may, from) } }
             }
         }
     }
+}
+
+@Composable
+private fun Wide(text: String, back: Color, ink: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.press(onClick = onClick).height(54.dp).clip(RoundedCornerShape(27.dp)).background(back), contentAlignment = Alignment.Center) { Text(text, style = Type.button.copy(fontSize = 16.sp), color = ink, maxLines = 1) }
 }
 
 /** "Using a remote?" on the touch layout, "Using touch?" on the TV one. Asked once. */

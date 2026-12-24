@@ -68,7 +68,10 @@ class Songs(val catalog: MusicCatalog, private val library: Library, private val
     }
 
     /** The words of [v], in time with the song where they're known; null when nobody has them. */
-    fun words(v: Video): Lyrics? {
+    fun words(v: Video): Lyrics? = known.get(v.id) ?: find(v)?.also { known.put(v.id, it) }
+    private val known = android.util.LruCache<String, Lyrics>(20)
+
+    private fun find(v: Video): Lyrics? {
         val track = Track(v.id, v.title, v.channel, durationSec = v.durationSec)
         val timed = runCatching { lyrics.fetch(track) }.getOrNull()
         if (timed != null && timed.synced.isNotEmpty()) return timed

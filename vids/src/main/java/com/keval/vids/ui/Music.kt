@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -110,7 +111,7 @@ fun TwoPill(first: String, second: String, at: () -> Float, icons: Pair<ImageVec
     val spots = remember { arrayOf(mutableStateOf(0f to 0f), mutableStateOf(0f to 0f)) }
     val on = V.on
     Row(
-        Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(V.chip).padding(3.dp).drawBehind {
+        Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(V.glass).border(1.dp, V.rim, RoundedCornerShape(50)).padding(3.dp).drawBehind {
             val (x0, w0) = spots[0].value; val (x1, w1) = spots[1].value
             val f = at()
             if (w0 > 0f) drawRoundRect(on, Offset(x0 + (x1 - x0) * f, 0f), Size(w0 + (w1 - w0) * f, size.height), CornerRadius(size.height / 2))
@@ -166,12 +167,12 @@ fun SongRow(v: Video, onClick: () -> Unit, onMore: (() -> Unit)?, modifier: Modi
     val now by player.video.collectAsState()
     val playing by player.playing.collectAsState()
     val here = now?.id == v.id
-    Row(modifier.fillMaxWidth().height(60.dp).press(to = 0.98f, onClick = onClick).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+    Row(modifier.fillMaxWidth().height(66.dp).press(to = 0.98f, onClick = onClick).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
             if (number > 0) { if (!here) Text("$number", style = Type.body, color = V.ink2) }
             else {
-                SongCover(v, Modifier.fillMaxSize(), 6.dp, flies = true)
-                if (here) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(Color(0x99000000)))
+                SongCover(v, Modifier.fillMaxSize(), 14.dp, flies = true)
+                if (here) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)))
             }
             if (here) PlayingBars(playing, if (number > 0) V.red else Color.White, Modifier.size(18.dp))
         }
@@ -189,8 +190,8 @@ fun SongRow(v: Video, onClick: () -> Unit, onMore: (() -> Unit)?, modifier: Modi
 fun MusicCard(i: MusicItem, width: Dp, onClick: () -> Unit) {
     val artist = (i as? MusicItem.Group)?.kind == MusicItem.Kind.ARTIST
     Column(Modifier.width(width).press(to = 0.96f, onClick = onClick), horizontalAlignment = if (artist) Alignment.CenterHorizontally else Alignment.Start) {
-        if (i is MusicItem.Song) SongCover(i.video, Modifier.fillMaxWidth().aspectRatio(1f), 8.dp, flies = true)
-        else Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(if (artist) CircleShape else RoundedCornerShape(8.dp)).background(V.chip), contentAlignment = Alignment.Center) {
+        if (i is MusicItem.Song) SongCover(i.video, Modifier.fillMaxWidth().aspectRatio(1f), ROUND, flies = true)
+        else Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(if (artist) CircleShape else RoundedCornerShape(ROUND)).background(V.chip), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.MusicNote, null, tint = V.ink3, modifier = Modifier.size(36.dp))
             if (i.art.isNotBlank()) AsyncImage(i.art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
@@ -201,7 +202,7 @@ fun MusicCard(i: MusicItem, width: Dp, onClick: () -> Unit) {
 
 @Composable
 private fun MusicHeader(title: String) {
-    if (title.isNotBlank()) Text(title, style = Type.header, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp))
+    if (title.isNotBlank()) Text(title, style = Type.header, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp))
 }
 
 /** One titled row of the Music side: songs in short lists, moods as buttons, everything else as cards. */
@@ -210,7 +211,7 @@ private fun MusicHeader(title: String) {
 fun Shelf(s: MusicShelf, nav: Nav, onMenu: (Video) -> Unit) {
     val width = LocalConfiguration.current.screenWidthDp.dp - if (sideTabs) 88.dp else 0.dp
     val wide = wideScreen
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 20.dp)) {
         MusicHeader(s.title)
         val pages = s.items.all { (it as? MusicItem.Group)?.kind == MusicItem.Kind.PAGE }
         when {
@@ -218,7 +219,7 @@ fun Shelf(s: MusicShelf, nav: Nav, onMenu: (Video) -> Unit) {
                 val across = if (width >= 900.dp) 5 else if (wide) 4 else 2
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = across) {
                     s.items.forEach { i ->
-                        Box(Modifier.weight(1f).height(48.dp).press(to = 0.96f) { nav.openMusic(i) }.clip(RoundedCornerShape(8.dp)).background(V.chip).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.weight(1f).height(54.dp).press(to = 0.96f) { nav.openMusic(i) }.clip(RoundedCornerShape(18.dp)).background(V.chip).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                             Text(i.title, style = Type.chip, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -229,14 +230,15 @@ fun Shelf(s: MusicShelf, nav: Nav, onMenu: (Video) -> Unit) {
                 val songs = s.songs
                 val rows = minOf(if (wide) 2 else 4, songs.size)
                 val across = if (width >= 840.dp) 3 else if (wide) 2 else 1
-                val each = if (songs.size <= rows * across) width / across else (width - 28.dp) / across
-                LazyHorizontalGrid(GridCells.Fixed(rows), Modifier.fillMaxWidth().height(60.dp * rows)) {
+                val inside = width - 28.dp - 8.dp
+                val each = if (songs.size <= rows * across) inside / across else (inside - 26.dp) / across
+                LazyHorizontalGrid(GridCells.Fixed(rows), Modifier.padding(horizontal = 14.dp).glass(28.dp).fillMaxWidth().height(66.dp * rows + 14.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 7.dp)) {
                     items(songs, key = { it.id }) { v -> SongRow(v, onClick = { nav.openSong(v) }, onMore = { onMenu(v) }, modifier = Modifier.width(each)) }
                 }
             }
             else -> {
-                val card = if (wide) 156.dp else 136.dp
-                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val card = if (wide) 164.dp else 148.dp
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(s.items, key = { it.key }) { i -> MusicCard(i, card) { nav.openMusic(i) } }
                 }
             }
@@ -257,7 +259,7 @@ fun MusicSkeleton() {
             Row(Modifier.padding(top = 14.dp, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 repeat(if (wideScreen) 7 else 3) {
                     Column {
-                        Box(Modifier.size(136.dp).clip(RoundedCornerShape(8.dp)).then(light))
+                        Box(Modifier.size(148.dp).clip(RoundedCornerShape(ROUND)).then(light))
                         Box(Modifier.padding(top = 10.dp).width(100.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).then(light))
                     }
                 }
@@ -288,14 +290,22 @@ fun MusicHome(model: AppModel, nav: Nav) {
     LaunchedEffect(nav.again) { if (nav.again != again) { if (list.firstVisibleItemIndex > 6) list.scrollToItem(6); list.animateScrollToItem(0) } }
     LoadMore(list, pager)
     var menu by remember { mutableStateOf<Video?>(null) }
+    val all = remember(pager.items, data.songs, mood) {
+        val own = pager.items.any { it.title.equals(AGAIN, ignoreCase = true) }
+        if (mood == Feeds.ALL && !own && data.songs.isNotEmpty()) listOf(MusicShelf(AGAIN, data.songs.take(20).map { MusicItem.Song(it) })) + pager.items else pager.items
+    }
+    // The first row of covers gives the big cards; what doesn't fit there stays in its row.
+    val top = remember(all) { all.firstOrNull { s -> !s.rows && s.items.size >= 2 && s.items.none { (it as? MusicItem.Group)?.kind == MusicItem.Kind.PAGE } } ?: all.firstOrNull { it.rows && it.items.size >= 8 } }
+    val hero = remember(top) { top?.items?.take(HEROES).orEmpty().map { i -> HeroItem((i as? MusicItem.Song)?.video?.id ?: i.key, i.title, i.sub, i.art, wide = false) { nav.openMusic(i) } } }
+    val rest = remember(all, top) { all.mapNotNull { s -> if (s !== top || s.rows) s else s.copy(items = s.items.drop(HEROES)).takeIf { it.items.size > 1 } } }
+    val cards = rememberHero(hero.size)
     Column(Modifier.fillMaxSize()) {
         HomeBar(nav)
-        ChipRow(listOf(Feeds.ALL) + model.moods.map { it.title }, mood, onSelect = { model.mood = it }, modifier = Modifier.padding(bottom = 8.dp))
         PullToRefreshBox(isRefreshing = pager.refreshing, onRefresh = { pager.load(refresh = true) }, modifier = Modifier.weight(1f)) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
-                val own = pager.items.any { it.title.equals(AGAIN, ignoreCase = true) }
-                if (mood == Feeds.ALL && !own && data.songs.isNotEmpty()) item(key = "again") { Shelf(MusicShelf(AGAIN, data.songs.take(20).map { MusicItem.Song(it) }), nav) { menu = it } }
-                shelves(pager.items, nav) { menu = it }
+                item(key = "hero", contentType = "hero") { if (hero.isNotEmpty()) Hero(hero, cards) { nav.seen = it } else if (pager.loading) HeroSkeleton(cover = true) }
+                item(key = "chips") { ChipRow(listOf(Feeds.ALL) + model.moods.map { it.title }, mood, onSelect = { model.mood = it }, modifier = Modifier.padding(top = 16.dp, bottom = 12.dp)) }
+                shelves(rest, nav) { menu = it }
                 item { MusicFooter(pager) }
             }
         }
@@ -304,6 +314,7 @@ fun MusicHome(model: AppModel, nav: Nav) {
 }
 
 const val AGAIN = "Listen again"
+private const val HEROES = 6
 
 @Composable
 fun MusicExplore(model: AppModel, nav: Nav) {
@@ -396,7 +407,7 @@ private fun GroupHead(s: GroupState, songs: List<Video>, nav: Nav) {
     val artist = g.kind == MusicItem.Kind.ARTIST
     val wide = wideScreen
     val art: @Composable () -> Unit = {
-        Box(Modifier.size(if (wide) 180.dp else 220.dp).clip(if (artist) CircleShape else RoundedCornerShape(10.dp)).background(V.chip)) {
+        Box(Modifier.size(if (wide) 180.dp else 220.dp).clip(if (artist) CircleShape else RoundedCornerShape(30.dp)).background(V.chip)) {
             AsyncImage(g.art.ifBlank { h?.art.orEmpty() }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
@@ -418,7 +429,7 @@ private fun GroupHead(s: GroupState, songs: List<Video>, nav: Nav) {
 @Composable
 private fun BigPill(icon: ImageVector, text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val ink = if (on) V.onInk else V.ink
-    Row(modifier.press(onClick = onClick).height(40.dp).clip(RoundedCornerShape(50)).background(if (on) V.on else V.chip), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+    Row(modifier.press(onClick = onClick).height(48.dp).clip(RoundedCornerShape(50)).background(if (on) V.on else V.chip), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         Icon(icon, null, tint = ink, modifier = Modifier.size(21.dp))
         Text(text, style = Type.button, color = ink, modifier = Modifier.padding(start = 6.dp))
     }
@@ -442,7 +453,7 @@ fun MusicResults(pager: Pager<MusicItem>, list: LazyListState, nav: Nav, modifie
 
 @Composable
 private fun GroupRow(g: MusicItem.Group, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(60.dp).press(to = 0.98f, onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(66.dp).press(to = 0.98f, onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(48.dp).clip(if (g.kind == MusicItem.Kind.ARTIST) CircleShape else RoundedCornerShape(6.dp)).background(V.chip)) { AsyncImage(g.art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(g.title, style = Type.rowTitle, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

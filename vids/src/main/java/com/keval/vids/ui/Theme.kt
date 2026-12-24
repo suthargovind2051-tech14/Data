@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+
 package com.keval.vids.ui
 
 import androidx.compose.material3.LocalContentColor
@@ -8,9 +10,13 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -36,20 +42,24 @@ data class VColors(
     /** The Vids mark. */
     val brand: Color,
     val dark: Boolean,
+    /** Panels that float over the backdrop: the dock, a list of songs. Nearly solid, so nothing has to be blurred while you scroll. */
+    val glass: Color,
+    /** The thin light edge around them. */
+    val rim: Color,
 )
 
 val LightColors = VColors(
-    bg = Color(0xFFFFFFFF), sheet = Color(0xFFFFFFFF), chip = Color(0xFFF2F2F2),
-    ink = Color(0xFF0F0F0F), ink2 = Color(0xFF606060), ink3 = Color(0xFF909090), line = Color(0xFFE5E5E5),
-    on = Color(0xFF0F0F0F), onInk = Color(0xFFFFFFFF), red = Color(0xFFFF1E2D), link = Color(0xFF065FD4),
-    brand = Color(0xFF2F5BFF), dark = false,
+    bg = Color(0xFFFBF8F7), sheet = Color(0xFFFFFFFF), chip = Color(0x12141116),
+    ink = Color(0xFF141116), ink2 = Color(0xB3141116), ink3 = Color(0x80141116), line = Color(0x24141116),
+    on = Color(0xFF141116), onInk = Color(0xFFFFFFFF), red = Color(0xFFE8142A), link = Color(0xFF065FD4),
+    brand = Color(0xFF2F5BFF), dark = false, glass = Color(0xE6FFFFFF), rim = Color(0x1F141116),
 )
 
 val DarkColors = VColors(
-    bg = Color(0xFF0F0F0F), sheet = Color(0xFF212121), chip = Color(0xFF272727),
-    ink = Color(0xFFF1F1F1), ink2 = Color(0xFFAAAAAA), ink3 = Color(0xFF717171), line = Color(0xFF3F3F3F),
-    on = Color(0xFFF1F1F1), onInk = Color(0xFF0F0F0F), red = Color(0xFFFF1E2D), link = Color(0xFF3EA6FF),
-    brand = Color(0xFF5C7DFF), dark = true,
+    bg = Color(0xFF0B0A0D), sheet = Color(0xFF1D1A22), chip = Color(0x1FFFFFFF),
+    ink = Color(0xFFFAF8FB), ink2 = Color(0xB3FFFFFF), ink3 = Color(0x80FFFFFF), line = Color(0x2EFFFFFF),
+    on = Color(0xFFFFFFFF), onInk = Color(0xFF0B0A0D), red = Color(0xFFFF2B3A), link = Color(0xFF3EA6FF),
+    brand = Color(0xFF5C7DFF), dark = true, glass = Color(0xE01D1A22), rim = Color(0x26FFFFFF),
 )
 
 val LocalV = staticCompositionLocalOf { DarkColors }
@@ -60,19 +70,30 @@ const val APP_NAME = com.keval.vids.BuildConfig.APP_NAME
 /** Shortcut: the current colours. */
 val V: VColors @Composable get() = LocalV.current
 
-/** Type sizes of the phone video app (the system font). */
+/** Instrument Sans (SIL Open Font License, docs/licences); scripts it lacks, such as Hindi, use the system's font. */
+val Sans = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { w ->
+        Font(com.keval.vids.R.font.instrument_sans, w, variationSettings = FontVariation.Settings(FontVariation.weight(w.weight)))
+    },
+)
+
+/** Type sizes of the touch layout. */
 object Type {
-    val logo = TextStyle(fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = (-0.6).sp)
-    val header = TextStyle(fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp)
-    val watchTitle = TextStyle(fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp)
-    val cardTitle = TextStyle(fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp)
-    val rowTitle = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 19.sp)
-    val body = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp)
-    val meta = TextStyle(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp)
-    val button = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp)
-    val chip = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp)
-    val tab = TextStyle(fontWeight = FontWeight.Normal, fontSize = 10.sp)
-    val badge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp)
+    private fun of(weight: FontWeight, size: Float, line: Float = size * 1.3f, tight: Float = 0f) =
+        TextStyle(fontFamily = Sans, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tight.sp)
+    val logo = of(FontWeight.Bold, 20f, tight = -0.6f)
+    /** The big words on the first cards and over a page. */
+    val hero = of(FontWeight.SemiBold, 26f, 29f, -0.8f)
+    val header = of(FontWeight.SemiBold, 21f, 26f, -0.4f)
+    val watchTitle = of(FontWeight.SemiBold, 19f, 25f, -0.3f)
+    val cardTitle = of(FontWeight.SemiBold, 15.5f, 20f, -0.1f)
+    val rowTitle = of(FontWeight.SemiBold, 14.5f, 19f, -0.1f)
+    val body = of(FontWeight.Normal, 14.5f, 20.5f)
+    val meta = of(FontWeight.Normal, 12.5f, 17f)
+    val button = of(FontWeight.SemiBold, 14f)
+    val chip = of(FontWeight.SemiBold, 14f)
+    val tab = of(FontWeight.SemiBold, 11f)
+    val badge = of(FontWeight.SemiBold, 12f)
 }
 
 @Composable
@@ -91,7 +112,16 @@ fun VidsTheme(dark: Boolean, content: @Composable () -> Unit) {
             surfaceContainerLow = c.sheet, surfaceContainer = c.sheet, surfaceContainerHigh = c.sheet, surfaceContainerHighest = c.chip,
         )
     }
-    MaterialTheme(colorScheme = scheme, typography = Typography()) {
+    MaterialTheme(colorScheme = scheme, typography = remember { typography() }) {
         CompositionLocalProvider(LocalV provides c, LocalContentColor provides c.ink) { content() }
     }
+}
+
+/** Material's own texts (buttons, dialogs) in the app's font. */
+private fun typography(): Typography = Typography().run {
+    fun TextStyle.sans() = copy(fontFamily = Sans)
+    Typography(
+        displayLarge.sans(), displayMedium.sans(), displaySmall.sans(), headlineLarge.sans(), headlineMedium.sans(), headlineSmall.sans(),
+        titleLarge.sans(), titleMedium.sans(), titleSmall.sans(), bodyLarge.sans(), bodyMedium.sans(), bodySmall.sans(), labelLarge.sans(), labelMedium.sans(), labelSmall.sans(),
+    )
 }

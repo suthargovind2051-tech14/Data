@@ -27,8 +27,11 @@ import androidx.compose.runtime.DisposableEffect
 import coil3.compose.AsyncImage
 import kotlin.math.roundToInt
 
-/** A picture on its way from the card you tapped to the player. */
-class Flight(val image: String, val from: Rect, val corner: Dp)
+/** A picture on its way from the card you tapped to the player, or from there to the small player. */
+class Flight(val image: String, val from: Rect, val corner: Dp, /** Back into the small player. */ val home: Boolean = false)
+
+/** Where the small player's cover is, and null while there is none. */
+object MiniAt { var now: Rect? = null }
 
 /** Where the pictures of the cards on the screen are, so one can grow into the player. */
 object Flights {
@@ -59,11 +62,12 @@ fun Modifier.flies(id: String, image: String, corner: Dp): Modifier = composed {
 
 /** The picture between the two places, above everything; [target] is asked every frame, as the player may still move. */
 @Composable
-fun FlyingPicture(flight: Flight, target: () -> Rect?, onDone: () -> Unit) {
+fun FlyingPicture(flight: Flight, target: () -> Rect?, toCorner: () -> Dp, onDone: () -> Unit) {
     val t = remember(flight) { Animatable(0f) }
     val fade = remember(flight) { Animatable(1f) }
     val home = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val corner = with(LocalDensity.current) { flight.corner.toPx() }
+    val density = LocalDensity.current
+    val corner = with(density) { flight.corner.toPx() }
     LaunchedEffect(flight) {
         t.animateTo(1f, tween(Motion.FLY_MS, easing = Motion.ACROSS))
         fade.animateTo(0f, tween(140))
@@ -81,8 +85,9 @@ fun FlyingPicture(flight: Flight, target: () -> Rect?, onDone: () -> Unit) {
                     layout(p.width, p.height) {
                         p.placeWithLayer((lerp(flight.from.left, to.left, f) - o.x).roundToInt(), (lerp(flight.from.top, to.top, f) - o.y).roundToInt()) {
                             alpha = fade.value
-                            shape = RoundedCornerShape(corner * (1f - f))
-                            clip = corner > 0f && f < 1f
+                            val round = lerp(corner, with(density) { toCorner().toPx() }, f)
+                            shape = RoundedCornerShape(round)
+                            clip = round > 0.5f
                         }
                     }
                 },
