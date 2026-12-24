@@ -296,7 +296,7 @@ fun MusicHome(model: AppModel, nav: Nav) {
     }
     // The first row of covers gives the big cards; what doesn't fit there stays in its row.
     val top = remember(all) { all.firstOrNull { s -> !s.rows && s.items.size >= 2 && s.items.none { (it as? MusicItem.Group)?.kind == MusicItem.Kind.PAGE } } ?: all.firstOrNull { it.rows && it.items.size >= 8 } }
-    val hero = remember(top) { top?.items?.take(HEROES).orEmpty().map { i -> HeroItem((i as? MusicItem.Song)?.video?.id ?: i.key, i.title, i.sub, i.art, wide = false) { nav.openMusic(i) } } }
+    val hero = remember(top) { top?.items?.take(HEROES).orEmpty().map { i -> HeroItem((i as? MusicItem.Song)?.video?.id ?: i.key, i.title, i.sub, i.art, wide = false, label = top?.title.orEmpty()) { nav.openMusic(i) } } }
     val rest = remember(all, top) { all.mapNotNull { s -> if (s !== top || s.rows) s else s.copy(items = s.items.drop(HEROES)).takeIf { it.items.size > 1 } } }
     val cards = rememberHero(hero.size)
     Column(Modifier.fillMaxSize()) {

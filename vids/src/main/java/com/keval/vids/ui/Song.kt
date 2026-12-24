@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.activity.compose.BackHandler
@@ -323,8 +324,9 @@ private fun LiveWords(v: Video, modifier: Modifier) {
     val app = VidsApp.app
     val watch by app.player.watch.collectAsState()
     var found by remember(v.id) { mutableStateOf<Lyrics?>(null) }
-    LaunchedEffect(v.id, watch != null) { if (watch != null && found == null) found = withContext(Dispatchers.IO) { app.songs.words(v) } }
-    Box(modifier.fillMaxWidth().height(50.dp)) {
+    var looked by remember(v.id) { mutableStateOf(false) }
+    LaunchedEffect(v.id, watch != null) { if (watch != null && found == null) { found = withContext(Dispatchers.IO) { app.songs.words(v) }; looked = true } }
+    Box(modifier.fillMaxWidth().animateContentSize(tween(260, easing = Motion.IN)).height(if (looked && found?.isSynced != true) 0.dp else 50.dp)) {
         val w = found?.takeIf { it.isSynced } ?: return@Box
         val p = rememberPlace(150)
         val at by remember(w) { derivedStateOf { w.lineAt(p.pos + 150) } }

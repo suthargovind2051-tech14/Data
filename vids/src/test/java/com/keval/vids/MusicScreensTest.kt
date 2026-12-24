@@ -3,6 +3,7 @@ package com.keval.vids
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -95,6 +96,8 @@ class MusicScreensTest {
         rule.onNodeWithText("Romance").assertIsDisplayed()
         rule.onNodeWithText("Explore").assertIsDisplayed()
         shot("$name-1-home")
+        // On a small phone the lower songs start out under the dock.
+        if (name == "small") { rule.onAllNodesWithText("Quick picks").onFirst().performTouchInput { swipeUp(startY = 0f, endY = -500f) }; rule.waitForIdle() }
         // On its side a phone shows only the first row.
         if (name == "side") rule.runOnUiThread { nav.openSong(app.music.song(7)) } else rule.onAllNodes(hasText("First Rain")).onLast().performClick()
         waitFor("the song") { player.watch.value != null && player.upNext.value.queue.size > 5 }
@@ -150,6 +153,27 @@ class MusicScreensTest {
         waitFor("the video") { player.watch.value?.video?.id == "elsewhere__" }
         assertFalse(player.coverOnly)
         assertTrue(app.library.data.value.songs.none { it.id == "elsewhere__" })
+    }
+
+    /** The line being sung stands under the name, the wave can be moved, and closing sends the cover back to the small player. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun wordsWaveAndTheWayBack() {
+        val song = app.music.song(7)
+        app.songs.known.put(song.id, com.keval.music.core.Lyrics(synced = listOf(com.keval.music.core.LyricLine(0, "First line of it"), com.keval.music.core.LyricLine(900_000, "And the second"))))
+        rule.runOnUiThread { nav.tab = Nav.MUSIC }
+        start(true)
+        rule.runOnUiThread { nav.openSong(song) }
+        waitFor("the words") { seen("First line of it") && seen("And the second") }
+        rule.onNodeWithContentDescription("Seek").assertIsDisplayed()
+        shot("phone-dark-7-live-words")
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { nav.watchOpen = false }
+        rule.mainClock.advanceTimeBy(200)
+        assertTrue("on its way", nav.flight?.home == true)
+        rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/music-screens/phone-dark-8-way-back.png")
+        rule.mainClock.advanceTimeBy(900)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals("landed", null, nav.flight)
     }
 
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun swipesOnTheSong() {

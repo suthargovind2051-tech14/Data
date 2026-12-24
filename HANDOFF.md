@@ -1,7 +1,7 @@
 # Vidzy (was Vidzee, Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 24 December 2026, for version 1.0.110.
+Prepared 24 December 2026, for version 1.0.111.
 
 ## 1. What to attach to the new chat
 
@@ -22,7 +22,7 @@ Vidzy plays YouTube videos without ads, on phones, tablets, rear seat screens th
 |---|---|
 | App name | Vidzy, set once in `gradle.properties` (`appName`). It was Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.110, versionCode 110 |
+| This version | 1.0.111, versionCode 111 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -30,6 +30,16 @@ Vidzy plays YouTube videos without ads, on phones, tablets, rear seat screens th
 It started inside the Vibe Music project and shares that project's `core` engine. This zip is standalone and no longer needs Vibe Music.
 
 ## 3. What it does today
+
+**New in 1.0.111: the Aura look on touch screens, and the update in one card**
+The owner chose Aura from three designs they could try: "Aura is good build that and make in app update functionality like moneywise vibemusic etc" (24 December 2026). This replaces "keep the current look" for phones, tablets and rear seat screens. The TV layout is as it was: show drawings first.
+1. **Colours from the picture** (`ui/Aura.kt`). `Modifier.aura(url)` lays a softened 24 px copy of the picture behind the page: the big card you're on, otherwise what plays. It is a small still picture, not a live blur, so it costs little on weak devices. The glass is nearly solid for the same reason.
+2. **Big cards to swipe** at the top of both Homes (`Hero`). Video: the first six of YouTube's own list, the rest in the same order below. Music: the first row of covers.
+3. **The dock** (`Root.kt`): the small player and the tabs float in one glass panel. Pages go on underneath, so every list must end with `DockRoom()`.
+4. **The song page** (`Song.kt`): sound wave instead of the line (`WaveBar`; its shape is made from the song's id, not measured from the sound), and the line being sung when timed lyrics are found and the screen is tall enough. Closing sends the cover back into the small player.
+5. **"Continue watching"** on Home, from what was watched on this device.
+6. **Updates** (`UpdateSheet`): what's new, the download with its progress, and Install, all in the card that comes up. "Hide" lets the download go on.
+7. **Font:** Instrument Sans, `res/font/instrument_sans.ttf`, under the licence in `docs/licences`.
 
 **New in 1.0.110: sound only in the car, and answers out loud**
 The owner: "leave video playing in android auto remove from the settings of app music is fine for me make sure voice command works properly" (24 December 2026).
@@ -50,7 +60,7 @@ The owner: "Change the Name to Vidzee and use the cureent icon with red color in
 3. **Updates under the new name:** 1.0.102 to 1.0.107 look only for `Unskip-<version>.json`. `tools/release.py` therefore writes the description twice, as `Vidzee-...json` and `Unskip-...json`, both naming the same `Vidzee-...apk.part` files. Upload both for as long as someone may still have an old version. Vidzee itself reads either name.
 
 **New in 1.0.107: tablets, voice and the road**
-The owner asked whether the app works "100% smoothly and perfectly on tv and tablet and phones and android auto while car is driving" with voice. Everything was gone through as if it didn't, and what was found is fixed. The look stays: two redesigns were drawn as pictures and turned down (their words, 24 December 2026: "I dont need this much change in ui"). Don't bring them up again.
+The owner asked whether the app works "100% smoothly and perfectly on tv and tablet and phones and android auto while car is driving" with voice. Everything was gone through as if it didn't, and what was found is fixed. The look stays: two redesigns were drawn as pictures and turned down (their words, 24 December 2026: "I dont need this much change in ui"). Don't bring them up again. (Later the same day they asked for new designs and chose Aura, see 1.0.111.)
 1. **Tablets, unfolded phones and split screens.** `wideScreen` now goes by width alone (600dp), so an upright tablet has two or more columns with the tabs below; `sideTabs` is the old meaning, on its side with the tabs on the left. A video fills the screen by itself only on screens as wide as a film (`filmShaped`); on an unfolded phone or a squarish tablet it opens with its page. Full screen turns a tablet held upright. Changing the text size, or docking, no longer starts the screen anew.
 2. **Voice understands Hindi** in Hindi letters and in English ones, mixed as people speak ("Unskip par Kesariya chalao", "केसरिया चलाओ", "koi accha sa gaana laga do"), and the app's name the way recognisers spell it. `core/vids/CarVoice.kt`, with its own tests.
 3. **The app's own microphone does things**, not only search: "next", "agla gaana", "ruko", "go back 10 seconds", "das second peeche", "play ...", "open my history". Words it doesn't know as a command are searched for. Settings has a voice search language (the device's, English (India), Hindi). The search or microphone button of a remote starts it, on boxes that hand the button to apps; Google TV keeps it for its own assistant.

@@ -546,7 +546,7 @@ private fun Modifier.dockGlass(image: String?): Modifier = composed {
     val tint = rememberTint(image)?.deep
     val dark = V.dark
     val base = V.glass
-    val c by animateColorAsState(if (tint == null) base else lerp(base, tint, if (dark) 0.34f else 0.1f).copy(alpha = if (dark) 0.92f else 0.94f), tween(500), label = "dock")
+    val c by animateColorAsState(if (tint == null) base else lerp(base, tint, if (dark) 0.34f else 0.1f).copy(alpha = if (dark) 0.965f else 0.975f), tween(500), label = "dock")
     val s = RoundedCornerShape(31.dp)
     shadow(16.dp, s, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f)).clip(s).drawBehind { drawRect(c) }.border(1.dp, V.rim, s)
 }

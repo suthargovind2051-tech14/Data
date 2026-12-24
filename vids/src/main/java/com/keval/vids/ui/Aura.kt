@@ -205,7 +205,7 @@ fun DockRoom() = Spacer(Modifier.height(LocalDock.current))
 // ---- The first cards -------------------------------------------------------------------------------
 
 /** One of the big cards at the top of Home. */
-class HeroItem(val id: String, val title: String, val line: String, val image: String, val wide: Boolean, val live: Boolean = false, val open: () -> Unit)
+class HeroItem(val id: String, val title: String, val line: String, val image: String, val wide: Boolean, val live: Boolean = false, val label: String = "", val open: () -> Unit)
 
 /** The cards you swipe through. The middle one lights the whole page ([onSee] gets its picture). */
 @Composable
@@ -217,7 +217,7 @@ fun Hero(items: List<HeroItem>, state: PagerState, onSee: (String) -> Unit) {
     val low = cfg.screenHeightDp < 560
     val cover = !items.first().wide
     val width = when {
-        cover && !roomy -> minOf(screen * 0.76f, (cfg.screenHeightDp * 0.44f).dp).coerceAtLeast(150.dp)
+        cover && !roomy -> minOf(screen * 0.76f, (cfg.screenHeightDp * 0.38f).dp).coerceAtLeast(150.dp)
         cover -> if (low) 190.dp else 280.dp
         !roomy -> if (low) 240.dp else screen * 0.84f
         else -> if (low) 270.dp else minOf(400.dp, screen * 0.44f)
@@ -226,7 +226,7 @@ fun Hero(items: List<HeroItem>, state: PagerState, onSee: (String) -> Unit) {
     LaunchedEffect(state, items) { snapshotFlow { state.currentPage }.collect { i -> items.getOrNull(i)?.let { onSee(it.image) } } }
     Column(Modifier.fillMaxWidth()) {
         HorizontalPager(
-            state, contentPadding = PaddingValues(horizontal = side), pageSize = PageSize.Fixed(width), pageSpacing = if (roomy) 14.dp else 10.dp,
+            state, contentPadding = PaddingValues(start = side, end = maxOf(side, screen - width - side)), pageSize = PageSize.Fixed(width), pageSpacing = if (roomy) 14.dp else 10.dp,
             beyondViewportPageCount = 1, key = { items.getOrNull(it)?.id ?: it }, modifier = Modifier.fillMaxWidth(),
         ) { i ->
             val item = items.getOrNull(i) ?: return@HorizontalPager
@@ -286,6 +286,7 @@ private fun CoverCard(h: HeroItem, low: Boolean) {
             h.image, null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xCC000000))) },
         )
+        if (h.label.isNotBlank()) Text(h.label, style = Type.meta.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = Color.White, maxLines = 1, modifier = Modifier.padding(14.dp).clip(RoundedCornerShape(50)).background(Color(0x73000000)).padding(horizontal = 11.dp, vertical = 5.dp))
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 18.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(h.title, style = if (low) Type.cardTitle else Type.hero, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -309,7 +310,7 @@ fun HeroSkeleton(cover: Boolean) {
     val roomy = wideScreen
     Row(Modifier.fillMaxWidth().padding(horizontal = if (roomy) 16.dp else 32.dp), horizontalArrangement = Arrangement.spacedBy(14.dp, if (roomy) Alignment.Start else Alignment.CenterHorizontally)) {
         repeat(if (roomy) 2 else 1) {
-            val w = if (cover) minOf(280, (cfg.screenHeightDp * 0.44f).toInt()).dp else if (roomy) minOf(400, cfg.screenHeightDp * 3 / 5).dp else 330.dp
+            val w = if (cover) minOf(280, (cfg.screenHeightDp * 0.38f).toInt()).dp else if (roomy) minOf(400, cfg.screenHeightDp * 3 / 5).dp else 330.dp
             Box(Modifier.weight(1f, fill = false).width(w).aspectRatio(if (cover) 1f else 1.12f).clip(RoundedCornerShape(30.dp)).then(light))
         }
     }

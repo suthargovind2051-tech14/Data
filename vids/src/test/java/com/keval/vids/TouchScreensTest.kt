@@ -296,7 +296,7 @@ class TouchScreensTest {
         start()
         waitFor("Shorts") { model.shorts.items.isNotEmpty() }
         rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
-        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Suggested 1"))).performScrollToIndex(if (name == "phone") 2 else 0)
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Suggested 1")) and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Bollywood"))).performScrollToNode(androidx.compose.ui.test.hasText("Mix - Evening drive"))
         shot("$name-mix-1-home")
         rule.onNodeWithText("Mix - Evening drive").performClick()
         waitFor("the Mix's songs") { app.player.upNext.value.left.size == 8 }
@@ -479,6 +479,7 @@ class TouchScreensTest {
         assertTrue(seen("Later"))
         shot("$name-9-update")
         rule.onNodeWithText("Update").performClick()
+        assertTrue("the card does it all itself", nav.stack.isEmpty())
         waitFor("downloaded") { app.updater.state.value.phase == com.keval.vids.data.UpdatePhase.READY }
         rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
         shot("$name-10-permission")
@@ -508,7 +509,8 @@ class TouchScreensTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun signedOutPhone() {
         start(signedIn = false)
         assertTrue(seen("Popular 1"))
-        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Cricket"))
+        // The page, the big cards, then the chips.
+        rule.onAllNodes(hasScrollToNodeAction())[2].performScrollToNode(hasText("Cricket"))
         rule.onNodeWithText("Cricket").assertIsDisplayed()
         shot("phone-4-signed-out")
     }
