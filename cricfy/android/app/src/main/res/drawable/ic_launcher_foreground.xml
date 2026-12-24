@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <path android:pathData="M32,42v-6a4,4 0 0 1 4,-4h6" android:strokeColor="#FFFFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+  <path android:pathData="M66,32h6a4,4 0 0 1 4,4v6" android:strokeColor="#FFFFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+  <path android:pathData="M76,66v6a4,4 0 0 1 -4,4h-6" android:strokeColor="#FFFFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+  <path android:pathData="M42,76h-6a4,4 0 0 1 -4,-4v-6" android:strokeColor="#FFFFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+  <group android:rotation="32" android:pivotX="54" android:pivotY="54">
+  <path android:pathData="M54,37a17,17 0 1 1 0,34a17,17 0 1 1 0,-34z">
+    <aapt:attr name="android:fillColor"><gradient android:type="radial" android:centerX="49.2" android:centerY="47.2" android:gradientRadius="27.2">
+      <item android:offset="0" android:color="#FFFFA861"/><item android:offset="0.55" android:color="#FFF26A1B"/><item android:offset="1" android:color="#FFC2410C"/>
+    </gradient></aapt:attr>
+  </path>
+  <path android:pathData="M54,37.6V70.4" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+  <path android:pathData="M49,40.00V42.20M49,45.80V48.00M49,51.60V53.80M49,57.40V59.60M49,63.20V65.40" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.0" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+  <path android:pathData="M59,40.00V42.20M59,45.80V48.00M59,51.60V53.80M59,57.40V59.60M59,63.20V65.40" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.0" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+  </group>
+</vector>

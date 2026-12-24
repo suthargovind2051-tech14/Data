@@ -150,7 +150,7 @@ async function payerFor(tx: Tx, m: any, v: unknown): Promise<string | null> {
   return p.id;
 }
 const invite = (m: any, host: any, to: string): NewEvent => ({
-  to, type: 'match_invite', match: m.id, actor: host.id, v: { host: host.name, venue: m.venue_name, start: m.start_at, end: m.end_at }, data: { ask: true },
+  to, type: 'match_invite', match: m.id, actor: host.id, v: { host: host.name, venue: m.venue_name, start: m.start_at, end: m.end_at }, data: { ask: true, time_version: m.time_version },
 });
 
 // ---------- matches ----------
@@ -224,7 +224,7 @@ matches.patch('/matches/:id', async (c) => {
       await tx`update match_people set vote = 'pending', voted_at = null where match_id = ${m.id} and user_id is not null and user_id <> ${u.id}`;
       await tx`update events set pushed_at = ${now} where match_id = ${m.id} and type in ('match_2h','match_1h') and pushed_at is null`;
       await remember(tx, now, m.id, u.id, 'time', { start_at: m.start_at, end_at: m.end_at }, { start_at: n.start_at, end_at: n.end_at });
-      await tell(tx, now, players.map((p) => ({ to: p.user_id, type: 'match_time_changed' as const, match: m.id, actor: u.id, v, data: { ask: true } })));
+      await tell(tx, now, players.map((p) => ({ to: p.user_id, type: 'match_time_changed' as const, match: m.id, actor: u.id, v, data: { ask: true, time_version: n.time_version } })));
     }
     if (elsewhere) {
       await remember(tx, now, m.id, u.id, 'venue', { name: m.venue_name }, { name: n.venue_name });
@@ -378,7 +378,7 @@ matches.post('/matches/:id/nudge', async (c) => {
     const to = await tx`select p.user_id, u.name from match_people p join users u on u.id = p.user_id where p.match_id = ${m.id} and p.vote = 'pending'`;
     if (!to.length) throw conflict('all_voted', 'Everyone has voted.');
     await tx`update matches set nudged_at = ${now} where id = ${m.id}`;
-    await tell(tx, now, to.map((p) => ({ to: p.user_id, type: 'nudge' as const, match: m.id, actor: u.id, v: { name: p.name, host: u.name, venue: m.venue_name, start: m.start_at }, data: { ask: true } })));
+    await tell(tx, now, to.map((p) => ({ to: p.user_id, type: 'nudge' as const, match: m.id, actor: u.id, v: { name: p.name, host: u.name, venue: m.venue_name, start: m.start_at }, data: { ask: true, time_version: m.time_version } })));
   });
   flush(s);
   return answer(c, mid);
