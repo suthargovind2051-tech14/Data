@@ -151,7 +151,8 @@ class AccountTest {
         until("the error") { app.account.state.value.error != null && !app.account.state.value.syncing }
         assertEquals("a failed sync isn't called synced", synced, app.account.state.value.lastSync)
         assertFalse(app.account.state.value.ended)
-        assertTrue(app.account.state.value.details, "browse: 500" in app.account.state.value.details)
+        // The lists are fetched side by side, so either can be the one that's named.
+        assertTrue(app.account.state.value.details, listOf("browse: 500", "get_add_to_playlist: 500").any { it in app.account.state.value.details })
         app.youTube.broken.clear()
         app.account.syncNow()
         until("well again") { app.account.state.value.error == null && app.account.state.value.lastSync > synced }
