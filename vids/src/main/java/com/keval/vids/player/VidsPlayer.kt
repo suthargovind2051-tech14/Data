@@ -226,6 +226,11 @@ class VidsPlayer(
 
     /** Nobody sees the picture until one of the app's screens opens (the car starts the app without one). */
     @Volatile private var visible = false
+    private var phoneSees = false
+    private val _onCar = MutableStateFlow(false)
+    /** The picture is on the parked car's own screen; there is one picture, so the phone shows a note instead. */
+    val onCar: StateFlow<Boolean> = _onCar.asStateFlow()
+    private var carLines = 0
     private var openJob: Job? = null
     private var moreRelated: String? = null
     private var relatedJob: Job? = null
@@ -537,6 +542,7 @@ class VidsPlayer(
         val hdr = Quality.isHdr(s.codec)
         val hdrScore = when {
             _mode.value == QualityMode.ADVANCED -> if (hdr == _manualHdr.value) 10 else -10
+            hdr && _onCar.value -> -10
             hdr && hdrScreen -> 10
             else -> 0
         }
@@ -546,7 +552,7 @@ class VidsPlayer(
     /** The biggest size step to play now. */
     fun cap(): Int = when (_mode.value) {
         QualityMode.AUTO -> (if (metered()) 720 else maxOf(720, screenStep())).let { c ->
-            listOfNotNull(c, settings.smoothStep.value.takeIf { it > 0 }, pace.cap.takeIf { it > 0 }, if (hot) 480 else null).min()
+            listOfNotNull(c, settings.smoothStep.value.takeIf { it > 0 }, pace.cap.takeIf { it > 0 }, if (hot) 480 else null, if (carLines > 0) maxOf(480, Quality.step(carLines)) else null).min()
         }
         QualityMode.HIGHER -> Int.MAX_VALUE
         QualityMode.SAVER -> if (metered()) 360 else 480
@@ -862,17 +868,30 @@ class VidsPlayer(
 
     /** The app left the screen (not into picture in picture). */
     fun onBackground() {
-        visible = false
-        if (!settings.background.value && !inCar && !carConnected()) {
-            exo.pause()
-        } else {
-            // Only the sound keeps loading while nobody sees the picture.
-            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
-        }
+        phoneSees = false
+        left()
     }
 
     fun onForeground() {
-        visible = true
-        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false).build()
+        phoneSees = true
+        see()
+    }
+
+    /** The parked car's own screen shows the picture ([lines] high), or stops showing it: the sound goes on in the car. */
+    fun onCarScreen(on: Boolean, lines: Int = 0) {
+        carLines = if (on) lines else 0
+        _onCar.value = on
+        if (on) see() else left()
+    }
+
+    private fun left() {
+        if (!phoneSees && !_onCar.value && !settings.background.value && !inCar && !carConnected()) exo.pause()
+        see()
+    }
+
+    /** Only the sound keeps loading while nobody sees the picture. */
+    private fun see() {
+        visible = phoneSees || _onCar.value
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !visible).build()
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -116,6 +117,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -189,6 +191,17 @@ fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: Boolean =
     )
 }
 
+/** The one player's picture, where it is now: on this screen, or on the car's with a note here. */
+@Composable
+fun SharedPicture(modifier: Modifier = Modifier, zoom: Boolean = false, words: Boolean = true) {
+    val player = VidsApp.app.player
+    val onCar by player.onCar.collectAsState()
+    if (onCar == LocalInCar.current) PlayerSurface(player.exo, modifier, zoom)
+    else if (onCar && words) Box(modifier.background(Color(0xFF0F0F0F)), contentAlignment = Alignment.Center) {
+        Text("Playing on your car's screen", color = Color.White, style = Type.body)
+    } else Box(modifier.background(Color.Black))
+}
+
 /** Where the picture is on the screen, so that picture-in-picture shrinks from there. */
 object PictureAt {
     var rect: android.graphics.Rect? = null
@@ -236,13 +249,15 @@ fun WatchScreen(nav: Nav, host: Host) {
     } else if (sideTabs) {
         // A wide screen out of full screen: the video and its details, with what's next beside it.
         Row(Modifier.fillMaxSize().background(V.bg).statusBarsPadding().navigationBarsPadding()) {
-            Column(Modifier.weight(0.62f).fillMaxHeight()) {
+            // Never taller than its share: on a low, wide screen the picture would reach over the words below.
+            val share = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
+            BoxWithConstraints(Modifier.weight(0.62f).fillMaxHeight()) { val tall = minOf(maxWidth * 9 / 16, share); Column(Modifier.fillMaxSize()) {
                 PlayerBox(
-                    Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp).aspectRatio(16f / 9f), fullscreen = false,
+                    Modifier.fillMaxWidth().height(tall).clipToBounds(), fullscreen = false,
                     onCollapse = { nav.watchOpen = false }, onFullscreen = { toggleFull() }, onSheet = { sheet = it },
                 )
                 WatchDetails(v, nav, onSheet = { sheet = it }, beside = true)
-            }
+            } }
             UpNextColumn(nav, Modifier.weight(0.38f).fillMaxHeight())
         }
     } else {
@@ -402,7 +417,7 @@ private fun PlayerBox(
         },
     ) {
         val showPicture = watch != null && error == null
-        if (showPicture) PlayerSurface(exo, Modifier.fillMaxSize(), zoom = zoom && fullscreen)
+        if (showPicture) SharedPicture(Modifier.fillMaxSize(), zoom = zoom && fullscreen)
         // The video's picture stays until its first moment is drawn, and then fades into it.
         var drawn by remember(video?.id) { mutableStateOf(!player.loading.value && exo.playbackState == Player.STATE_READY) }
         DisposableEffect(video?.id) {
@@ -573,6 +588,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
     val accountState by account.state.collectAsState()
     val dislikedSet by account.disliked.collectAsState()
     val disliked = v.id in dislikedSet
+    val inCar = LocalInCar.current
     var saving by remember { mutableStateOf(false) }
     LaunchedEffect(v.id, accountState.signedIn) { account.checkRating(v) }
     var upNext by remember(v.id) { mutableStateOf("All") }
@@ -636,7 +652,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
                         }
                     }
                 }
-                item {
+                if (!inCar) item {
                     Pill(Icons.AutoMirrored.Outlined.Reply, "Share", mirror = true) { share(ctx, v.title, v.url) }
                 }
                 item {
@@ -723,7 +739,8 @@ private fun SaveSheet(v: Video, onDismiss: () -> Unit) {
                 }
             }
             HorizontalDivider(color = V.line, thickness = 0.5.dp)
-            if (!creating) {
+            if (LocalInCar.current) Unit
+            else if (!creating) {
                 SheetRow(Icons.Rounded.Add, "New playlist") { creating = true }
             } else {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1046,6 +1063,8 @@ private fun Composer(videoId: String, replyTo: Comment?, onCancelReply: () -> Un
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    // Writing is for the phone.
+    if (LocalInCar.current) return
     if (!st.signedIn) {
         Row(Modifier.fillMaxWidth().clickable { account.requestSignIn() }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.AccountCircle, null, tint = V.ink2, modifier = Modifier.size(28.dp))

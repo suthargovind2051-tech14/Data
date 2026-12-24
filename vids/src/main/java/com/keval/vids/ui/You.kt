@@ -335,6 +335,8 @@ fun SettingsScreen(nav: Nav) {
     val data by app.library.data.collectAsState()
     var pick by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
+    val inCar = LocalInCar.current
+    var carVideo by remember { mutableStateOf(com.keval.vids.CarActivity.isOffered(ctx)) }
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
 
     Column(Modifier.fillMaxSize()) {
@@ -379,11 +381,22 @@ fun SettingsScreen(nav: Nav) {
             item { ValueRow("On Wi-Fi", QUALITY_MODES[wifi.coerceIn(0, 2)].second) { pick = "wifi" } }
             item { Group("Background play") }
             item { SwitchRow("Background play", "Keep the sound playing with the screen off or in other apps", background) { s.background.value = it } }
+            if (!inCar) {
+                item { Group("Android Auto") }
+                item {
+                    SwitchRow(
+                        "Video on the car's screen when parked",
+                        if (com.keval.vids.CarActivity.possible) "Lets Android Auto open $APP_NAME with its picture while the car is parked. While driving it plays sound only. Turn it off if $APP_NAME goes missing from the car's music apps."
+                        else "Android Auto can do this from Android 15 on. This device has Android ${android.os.Build.VERSION.RELEASE}, so the car plays the sound.",
+                        carVideo && com.keval.vids.CarActivity.possible,
+                    ) { on -> if (com.keval.vids.CarActivity.possible) { com.keval.vids.CarActivity.offer(ctx, on); carVideo = on } }
+                }
+            }
             item { Group("Manage all history") }
             item { ValueRow("Clear watch history", "${data.history.size} videos") { pick = "clearHistory" } }
             item { ValueRow("Clear search history", "${data.searches.size} searches") { app.library.clearSearches() } }
             item { Group("About") }
-            item { ValueRow("App update", updateSetting(update, version)) { nav.push(Page.Update) } }
+            if (!inCar) item { ValueRow("App update", updateSetting(update, version)) { nav.push(Page.Update) } }
             item {
                 Text(
                     "$APP_NAME plays videos from YouTube without ads. It isn't made by YouTube or Google. If you sign in, your sign-in stays on this device and is only sent to YouTube.",

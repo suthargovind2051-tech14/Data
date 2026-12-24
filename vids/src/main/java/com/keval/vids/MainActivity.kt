@@ -250,7 +250,7 @@ class MainActivity : ComponentActivity(), Host {
     // ---- Picture in picture ----
 
     private fun wantsPip(): Boolean =
-        !isTv && app.settings.pip.value && nav.watchOpen && app.player.exo.isPlaying && app.player.watch.value != null
+        !isTv && !app.player.onCar.value && app.settings.pip.value && nav.watchOpen && app.player.exo.isPlaying && app.player.watch.value != null
 
     private fun pipParams(auto: Boolean): PictureInPictureParams {
         val size = app.player.exo.videoSize

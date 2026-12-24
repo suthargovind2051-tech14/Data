@@ -76,9 +76,10 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
     val pager = query?.let { q -> keep("$q/$filter") { Pager(scope, ::hitKey) { app.feeds.search(q, filter) }.also { it.load() } } }
     val list = rememberLazyListState()
     val wide = wideScreen
+    val inCar = LocalInCar.current
     if (pager != null) LoadMore(list, pager)
 
-    LaunchedEffect(Unit) { if (query == null && nav.asked == null) runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (!inCar && query == null && nav.asked == null) runCatching { focus.requestFocus() } }
     LaunchedEffect(text, editing) {
         if (!editing) return@LaunchedEffect
         delay(150)
@@ -115,18 +116,21 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
                         value = text,
                         onValueChange = { text = it; editing = true },
                         singleLine = true,
+                        // The car's screen has the app's own keys below.
+                        readOnly = inCar,
                         textStyle = Type.body.copy(color = V.ink, fontSize = 16.sp),
                         cursorBrush = SolidColor(V.ink),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submit(text) }),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (it.isFocused) editing = true },
                     )
+                    if (inCar) Box(Modifier.matchParentSize().clickable { editing = true })
                 }
                 if (text.isNotEmpty()) IconButton(onClick = { text = ""; editing = true; runCatching { focus.requestFocus() } }, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.Close, "Clear", tint = V.ink, modifier = Modifier.size(20.dp))
                 }
             }
-            Box(
+            if (!inCar) Box(
                 Modifier.padding(start = 8.dp).size(40.dp).clip(CircleShape).background(V.chip).clickable { host.voiceSearch { said -> submit(said) } },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Mic, "Search with your voice", tint = V.ink, modifier = Modifier.size(22.dp)) }
@@ -140,6 +144,7 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
                     SuggestionRow(s, past = false, onClick = { submit(s) }, onFill = { text = "$s " })
                 }
             }
+            if (inCar) CarKeys(text, onText = { text = it; editing = true }, onSearch = { submit(text) })
         } else if (pager != null) {
             ChipRow(SearchFilter.entries.map { it.label }, filter.label, onSelect = { l -> filter = SearchFilter.entries.first { it.label == l } }, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
             LazyColumn(state = list, modifier = Modifier.weight(1f)) {
