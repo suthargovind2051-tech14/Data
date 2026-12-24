@@ -31,6 +31,19 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 ## 3. What it does today
 
+**New in 1.0.107: tablets, voice and the road**
+The owner asked whether the app works "100% smoothly and perfectly on tv and tablet and phones and android auto while car is driving" with voice. Everything was gone through as if it didn't, and what was found is fixed. The look stays: two redesigns were drawn as pictures and turned down (their words, 24 December 2026: "I dont need this much change in ui"). Don't bring them up again.
+1. **Tablets, unfolded phones and split screens.** `wideScreen` now goes by width alone (600dp), so an upright tablet has two or more columns with the tabs below; `sideTabs` is the old meaning, on its side with the tabs on the left. A video fills the screen by itself only on screens as wide as a film (`filmShaped`); on an unfolded phone or a squarish tablet it opens with its page. Full screen turns a tablet held upright. Changing the text size, or docking, no longer starts the screen anew.
+2. **Voice understands Hindi** in Hindi letters and in English ones, mixed as people speak ("Unskip par Kesariya chalao", "केसरिया चलाओ", "koi accha sa gaana laga do"), and the app's name the way recognisers spell it. `core/vids/CarVoice.kt`, with its own tests.
+3. **The app's own microphone does things**, not only search: "next", "agla gaana", "ruko", "go back 10 seconds", "das second peeche", "play ...", "open my history". Words it doesn't know as a command are searched for. Settings has a voice search language (the device's, English (India), Hindi). The search or microphone button of a remote starts it, on boxes that hand the button to apps; Google TV keeps it for its own assistant.
+4. **Assistant:** "search ... on Unskip" opens the results. A request shows at once in the car ("Looking for ..."), and one that fails doesn't stop what's playing. An old request isn't played again when Android rebuilds the screen.
+5. **Weak signal** (`player/Loading.kt`, `VidsPlayer` "On the road"): with only the sound playing, up to ten minutes are loaded ahead; a broken line is picked up where it broke; with no signal it tries again by itself for 20 minutes, also when Android doesn't report the connection as back, and it stays awake and in the foreground meanwhile. Pressing pause ends that.
+6. **Links that stop working** are replaced every time. YouTube makes them for the phone's address, which changes on the road; before, the second one on the same video ended it.
+7. **Calls:** transient ones already worked. An app that takes the sound for good during a call, or a video that starts during one, now goes on after the call. Navigation voices only lower the sound.
+8. **In the car** a video that can't be played is passed over when it only came up next, a live stream is joined again where it is now, and switching background play off no longer stops the car's sound when the phone locks. A phone about to overheat shows a smaller picture on Auto.
+
+Which spoken requests reach the app is partly Google's decision: see section 7.
+
 **New in 1.0.106: full sync with YouTube, faster, smoother**
 The owner asked for the app "completely in sync with youtube", "flawless in tv and android auto", "absolute smooth and fast". A video watched in 1.0.105 on their phone showed in their real YouTube history (their word, 24 December 2026), so that path was kept and the effort went into the cases around it.
 1. **Nothing watched gets lost.** Every video, and every part really watched, goes through an outbox on the disk (`core/vids/Outbox.kt`, `filesDir/outbox.json`) before it's sent. Offline, with the app closed in the middle, or when YouTube doesn't answer, it waits and goes out when the connection is back: from the running app (`Network.onBack`) or from a job Android starts (`HistoryJob`). Likes, subscriptions and Watch later wait the same way, and what you did last isn't undone by a sync in between. Signing out, or signing in as someone else, empties it.
@@ -204,19 +217,21 @@ core/src/main/kotlin/com/keval/music/core/
   everything else       Vibe Music's engine, not used by Unskip except small shared helpers
 ```
 
-## 7. State of 1.0.106
+## 7. State of 1.0.107
 
 | Check | Result |
 |---|---|
-| Release APK | Builds, signed with the same key, versionCode 106, about 7.7 MB |
-| Engine tests (`core`) | 333 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
-| App tests | 112 passed, on the code as written and again on the code after R8 (both sign-in ways, sync, the car and every screen), with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, search, Mixes and what plays next, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, and four rear seat sizes |
+| Release APK | Builds, signed with the same key, versionCode 107, about 7.7 MB |
+| Engine tests (`core`) | 337 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
+| App tests | 132 passed, on the code as written and again on the code after R8 (both sign-in ways, sync, the car and every screen), with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, search, Mixes and what plays next, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, four rear seat sizes, tablets and an unfolded phone both ways, and halves of a split screen. `RoadTest` loads real sound over a line that breaks, refuses links and comes back, and simulates calls and navigation voices |
 | Live Google Drive | Not tested: the build machine can't open Google Drive. The folder page is read the way the owner's MoneyWise app reads it |
 | Google's sign-in page | Opens with an email in its address, checked with a made-up one. No real account was used |
 | Live YouTube | Not tested from the build machine, which can't open YouTube. On the owner's phone signing in (1.0.104) and the YouTube history (1.0.105) work |
 | Android's installer, a real TV, TV box, phone, car or rear seat screen | Not tested |
 
 **Android Auto and video (checked 23 December 2026).** Google's list of parked app types for Android Auto has only games open to all apps. Its page on video apps says video is coming to Android Auto in beta, with an early access form for partners. So Unskip declares sound only and shows no picture on the car's front screen, parked or moving. On a rear seat screen that runs Android the app is installed on that screen itself, where Android Auto plays no part.
+
+**Voice, and what Google decides (checked 24 December 2026).** Pause, next, back and seek reach whatever app is playing. "Play ... on Unskip" goes through Google's assistant, and makers of other music apps report that it often picks YouTube Music instead, or that Gemini on the phone refuses apps it has no partnership with; Google's own pages don't say. Unskip offers everything Google's documentation asks for. The microphone inside Unskip, and voice search on its screen in Android Auto, don't depend on that.
 
 **Installed from a file, not from Google Play:** Android Auto hides such apps until "Unknown sources" is on in Android Auto's developer settings.
 

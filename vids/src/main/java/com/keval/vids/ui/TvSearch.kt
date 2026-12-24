@@ -99,6 +99,7 @@ fun TvSearch(model: AppModel, nav: Nav, host: Host) {
         lib.addSearch(q)
         look(q)
     }
+    LaunchedEffect(nav.asked) { nav.asked?.let { nav.asked = null; submit(it) } }
     LaunchedEffect(text) {
         delay(200)
         suggestions = withContext(Dispatchers.IO) { runCatching { app.account.searchSuggestions(text) ?: if (text.isBlank()) emptyList() else app.catalog.suggestions(text) }.getOrDefault(emptyList()) }

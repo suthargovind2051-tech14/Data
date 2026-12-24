@@ -4,6 +4,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.media.AudioManager
+import android.os.PowerManager
+import android.os.SystemClock
 import com.google.common.util.concurrent.ListenableFuture
 import com.keval.music.core.VideoSource
 import com.keval.music.core.vids.Caption
@@ -29,7 +32,6 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -43,6 +45,7 @@ import androidx.media3.session.SessionToken
 import com.keval.music.core.vids.Hit
 import com.keval.music.core.vids.PlaylistItem
 import com.keval.music.core.vids.hits
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
@@ -69,7 +72,7 @@ object Sources {
                     .setUserAgent(USER_AGENT)
                     .setAllowCrossProtocolRedirects(true)
                     .setConnectTimeoutMs(15_000)
-                    .setReadTimeoutMs(20_000),
+                    .setReadTimeoutMs(12_000),
             ),
         ) { spec ->
             // YouTube slows open-ended downloads to playback speed; an exact range loads at full speed.
@@ -84,8 +87,8 @@ object Sources {
             .setArtworkUri(Uri.parse(w.video.image))
             .build()
         fun item(uri: String, id: String = w.video.id) = MediaItem.Builder().setMediaId(id).setUri(uri).setMediaMetadata(meta).build()
-        if (w.hls.isNotBlank()) return HlsMediaSource.Factory(ds).createMediaSource(item(w.hls))
-        val progressive = ProgressiveMediaSource.Factory(ds)
+        if (w.hls.isNotBlank()) return HlsMediaSource.Factory(ds).setLoadErrorHandlingPolicy(PatientLoading()).createMediaSource(item(w.hls))
+        val progressive = ProgressiveMediaSource.Factory(ds).setLoadErrorHandlingPolicy(PatientLoading())
         val parts = ArrayList<MediaSource>()
         when {
             picture == null -> parts += progressive.createMediaSource(item(w.audioUrl))
@@ -109,14 +112,11 @@ object Sources {
     private fun smallMemory(context: Context): Boolean =
         (context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).let { it.isLowRamDevice || it.memoryClass <= 192 }
 
-    fun newPlayer(context: Context, ds: DataSource.Factory, focus: Boolean): ExoPlayer =
+    fun newPlayer(context: Context, ds: DataSource.Factory, focus: Boolean, soundOnly: () -> Boolean = { false }): ExoPlayer =
         ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
             .setMediaSourceFactory(DefaultMediaSourceFactory(ds))
-            .setLoadControl(
-                DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 500, 1_500)
-                    // A TV box with little memory holds less of a 4K video, instead of running out of it.
-                    .apply { if (smallMemory(context)) setTargetBufferBytes(40 * 1024 * 1024) }.build(),
-            )
+            // A TV box with little memory holds less of a 4K video, instead of running out of it.
+            .setLoadControl(Ahead(if (smallMemory(context)) 40 * 1024 * 1024 else C.LENGTH_UNSET, soundOnly))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 focus,
@@ -130,6 +130,10 @@ object Sources {
 
 /** How long YouTube gets to say what follows for you before everyone's suggestions stand in. */
 private const val ANSWER_MS = 12_000L
+
+/** How long it waits for a signal, and between tries. */
+private const val WAIT_MS = 20 * 60_000L
+private val PAUSES = longArrayOf(4_000, 8_000, 15_000, 30_000)
 
 /** What shows beside a video: YouTube's own list for you, in its order (videos, Mixes, playlists). */
 data class Side(
@@ -164,7 +168,7 @@ class VidsPlayer(
     /** Whether the connection keeps up with the size playing (in Auto). */
     private val pace: Pace = Pace({ exo.isLoading && exo.totalBufferedDuration < 10_000 }) { stalled() }
     val dataSources: DataSource.Factory = pace.counting(Sources.dataSources(context))
-    val exo: ExoPlayer = Sources.newPlayer(context, dataSources, focus = true)
+    val exo: ExoPlayer = Sources.newPlayer(context, dataSources, focus = true) { !visible }
 
     private val _video = MutableStateFlow<Video?>(null)
     /** What's open, shown at once (filled in when the details arrive). */
@@ -221,13 +225,41 @@ class VidsPlayer(
     val session: SessionPlayer by lazy { SessionPlayer(this) }
 
     /** Nobody sees the picture until one of the app's screens opens (the car starts the app without one). */
-    private var visible = false
+    @Volatile private var visible = false
     private var openJob: Job? = null
     private var moreRelated: String? = null
     private var relatedJob: Job? = null
-    private var refetched = false
+    /** Fresh links asked for in a row without playing well in between. */
+    private var refetches = 0
+    /** The video whose details were already asked for again, because a link stopped working. */
+    private var renewed: String? = null
+    private var steady = 0
+    /** Opened because it was next, not because you picked it. */
+    private var followed = false
+    private var skipped = 0
     private var decoderFallbacks = 0
     private var controller: ListenableFuture<MediaController>? = null
+
+    private val _waiting = MutableStateFlow(false)
+    /** It stopped for want of a signal (a tunnel, a garage, the hills) and goes on by itself. */
+    val waiting: StateFlow<Boolean> = _waiting.asStateFlow()
+    private var waitJob: Job? = null
+    private var tries = 0
+    private var waitUntil = 0L
+    private val awake: PowerManager.WakeLock? = runCatching {
+        context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "unskip:signal").apply { setReferenceCounted(false) }
+    }.getOrNull()
+    /** Where it stood when the signal went. */
+    private var stoodAt: Pair<String, Long>? = null
+    /** Android Auto is connected: the sound belongs to the car, whatever the phone's screen does. */
+    var inCar = false
+
+    private val _finding = MutableStateFlow<String?>(null)
+    /** What was asked for by voice and is being looked for, so that the car can say so. */
+    val finding: StateFlow<String?> = _finding.asStateFlow()
+    private var calls: Job? = null
+    internal fun playedWell() { refetches = 0; renewed = null }
+    private var hot = false
 
     init {
         com.keval.vids.data.Network.onBack(context) { backOnline() }
@@ -240,14 +272,34 @@ class VidsPlayer(
             override fun onPlaybackStateChanged(state: Int) {
                 _buffering.value = state == Player.STATE_BUFFERING
                 pace.state(state, exo.playWhenReady)
-                if (state == Player.STATE_READY) _error.value = null
+                if (state == Player.STATE_READY) { _error.value = null; tries = 0; waitUntil = 0; skipped = 0 }
                 if (state == Player.STATE_ENDED) ended()
             }
 
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) pace.jumped() }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady) stopWaiting()
+                calls?.cancel()
+                // A call can take the sound for good, or refuse it to a video just starting: it goes on after the call.
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS && inCall()) goOnAfterCall()
+            }
+
             override fun onPlayerError(error: PlaybackException) = failed(error)
         })
+        exo.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            // The link stopped working while there's still some loaded: a fresh one is there when that runs out.
+            override fun onLoadError(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, l: androidx.media3.exoplayer.source.LoadEventInfo, m: androidx.media3.exoplayer.source.MediaLoadData, e: java.io.IOException, canceled: Boolean) {
+                val id = _video.value?.id ?: return
+                if (PatientLoading.staleLink(e) && renewed != id) { renewed = id; details.forget(id); details.ahead(id) }
+            }
+        })
+        // The phone may be locked in a pocket: it stays awake while a video is fetched or waits for a signal.
+        scope.launch {
+            combine(_loading, _waiting) { a, b -> a || b }.collect { busy ->
+                runCatching { if (busy) awake?.acquire(WAIT_MS + 60_000) else if (awake?.isHeld == true) awake?.release() }
+            }
+        }
         scope.launch {
             while (true) {
                 delay(500)
@@ -258,6 +310,8 @@ class VidsPlayer(
             while (true) {
                 delay(5_000)
                 if (exo.isPlaying) {
+                    if (++steady >= 3) playedWell()
+                    checkHeat()
                     savePosition()
                     time.tick()
                     checkSmooth()
@@ -279,7 +333,10 @@ class VidsPlayer(
         waitingForNext = false
         mixJob?.cancel()
         growMix()
-        waiting = false
+        waitJob?.cancel()
+        _waiting.value = false
+        look(null)
+        followed = false
         val same = _video.value?.id == v.id
         if (same && _watch.value != null && _error.value == null) {
             if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
@@ -299,12 +356,16 @@ class VidsPlayer(
         _manual.value = 0
         _manualHdr.value = false
         _mode.value = defaultMode()
-        refetched = false
+        refetches = 0
+        renewed = null
+        steady = 0
+        if (!same) { tries = 0; waitUntil = 0 }
         decoderFallbacks = 0
         moreRelated = null
         slow = 0
         pace.fresh()
-        suggest(v.id)
+        // Trying the same one again keeps what's beside it.
+        if (!same || _side.value.items.isEmpty()) suggest(v.id)
         exo.stop()
         exo.clearMediaItems()
         // Pressing pause while the video loads counts: it opens paused.
@@ -330,7 +391,7 @@ class VidsPlayer(
                 throw e
             } catch (e: Exception) {
                 _error.value = com.keval.music.core.vids.VidsText.problem(e, "Couldn't play this video.")
-                waitForNetwork(e)
+                if (!waitForNetwork(e)) passOver()
                 if (!account.state.value.signedIn) _side.value = Side()
             } finally {
                 _loading.value = false
@@ -439,7 +500,8 @@ class VidsPlayer(
     fun retry() {
         val v = _video.value ?: return
         _error.value = "retry"
-        open(v.copy(), exo.currentPosition.takeIf { it > 0 })
+        exo.currentPosition.takeIf { it > 0 }?.let { stoodAt = v.id to it }
+        open(v.copy(), stoodAt?.takeIf { it.first == v.id }?.second)
     }
 
     private fun metered(): Boolean = runCatching {
@@ -484,7 +546,7 @@ class VidsPlayer(
     /** The biggest size step to play now. */
     fun cap(): Int = when (_mode.value) {
         QualityMode.AUTO -> (if (metered()) 720 else maxOf(720, screenStep())).let { c ->
-            listOfNotNull(c, settings.smoothStep.value.takeIf { it > 0 }, pace.cap.takeIf { it > 0 }).min()
+            listOfNotNull(c, settings.smoothStep.value.takeIf { it > 0 }, pace.cap.takeIf { it > 0 }, if (hot) 480 else null).min()
         }
         QualityMode.HIGHER -> Int.MAX_VALUE
         QualityMode.SAVER -> if (metered()) 360 else 480
@@ -620,7 +682,7 @@ class VidsPlayer(
         val coming = if (up.mix.isNotBlank()) mixJob?.isActive == true else _side.value.loading && _video.value != null
         if (up.left.isEmpty() && coming) { waitingForNext = true; return }
         waitingForNext = false
-        up.next()?.let { open(it) }
+        up.next()?.let { follow(it) }
     }
 
     /** Back to the start, or to the video before when it only just started. */
@@ -629,11 +691,26 @@ class VidsPlayer(
         if (before != null && exo.currentPosition < 3_000) open(before) else exo.seekTo(0)
     }
 
+    /** Plays [v] because it comes next: if it can't be played, the one after it does. */
+    fun follow(v: Video) { open(v); followed = true }
+
+    /** The video before this one, however far this one is; from the start again when there's none. */
+    fun back() { _upNext.value.previous()?.let { open(it) } ?: run { exo.seekTo(0); exo.play() } }
+
     /** Adds to the end of the list that's playing. */
     fun enqueue(videos: List<Video>) { _upNext.value = _upNext.value.add(videos) }
 
     /** Says why something couldn't start, when nothing else is playing. */
-    fun report(message: String) { if (_video.value == null) _error.value = message }
+    fun report(message: String) { _finding.value = null; if (_video.value == null) _error.value = message }
+
+    fun look(forWhat: String?) {
+        _finding.value = forWhat
+        if (forWhat != null && _video.value == null) _error.value = null
+        lookJob?.cancel()
+        // Whoever asked may have gone away before there was an answer.
+        if (forWhat != null) lookJob = scope.launch { delay(45_000); _finding.value = null }
+    }
+    private var lookJob: Job? = null
 
     fun close() {
         savePosition()
@@ -668,6 +745,8 @@ class VidsPlayer(
 
     private fun failed(e: PlaybackException) {
         val w = _watch.value
+        // A live stream moved on while there was no signal: join it where it is now.
+        if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { exo.seekToDefaultPosition(); exo.prepare(); return }
         val decoder = e.errorCode in listOf(
             PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
             PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
@@ -690,30 +769,90 @@ class VidsPlayer(
             return
         }
         val code = (e.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-        if (w != null && !refetched && (code == 403 || code == 410 || e.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)) {
+        if (w != null && refetches < 2 && (code == 403 || code == 410 || e.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)) {
             // The links expired: fetch fresh ones and carry on from here.
-            refetched = true
+            refetches++
+            steady = 0
             scope.launch {
-                details.forget(w.video.id)
+                if (renewed != w.video.id) details.forget(w.video.id)
+                renewed = null
                 runCatching { details.get(w.video.id) }
                     .onSuccess { fresh -> _watch.value = fresh; play(fresh, at, true) }
-                    .onFailure { _error.value = com.keval.music.core.vids.VidsText.problem(it, "Couldn't play this video."); waitForNetwork(it) }
+                    .onFailure { _error.value = com.keval.music.core.vids.VidsText.problem(it, "Couldn't play this video."); if (!waitForNetwork(it)) passOver() }
             }
             return
         }
         _error.value = when (e.errorCode) {
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> { waiting = exo.playWhenReady; "The connection was lost. The video goes on once it's back." }
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> { startWaiting(); "The connection was lost. The video goes on once it's back." }
             else -> "Couldn't play this video. Tap to try again."
+        }
+        if (!_waiting.value) passOver()
+    }
+
+    // ---- On the road ----
+
+    /** Android Auto's own word on whether a car is connected (0 is no). */
+    private fun carConnected(): Boolean = runCatching {
+        context.contentResolver.query(Uri.parse("content://androidx.car.app.connection"), arrayOf("CarConnectionState"), null, null, null)?.use { it.moveToFirst() && it.getInt(0) != 0 }
+    }.getOrNull() == true
+
+    private fun waitForNetwork(e: Throwable): Boolean {
+        val network = generateSequence(e) { it.cause }.take(6).any {
+            it is java.net.UnknownHostException || it is java.net.SocketException || it is java.io.InterruptedIOException || it is javax.net.ssl.SSLException || it is java.io.EOFException || it is java.net.ProtocolException
+        }
+        if (network) startWaiting()
+        return network
+    }
+
+    /**
+     * Android says when a connection is back, but not when a weak one starts to work again: so it
+     * also tries by itself, soon at first and then every half minute, for twenty minutes.
+     */
+    private fun startWaiting() {
+        if (!exo.playWhenReady) return
+        val now = SystemClock.elapsedRealtime()
+        if (waitUntil == 0L) waitUntil = now + WAIT_MS
+        if (now > waitUntil) { stopWaiting(); return }
+        _waiting.value = true
+        waitJob?.cancel()
+        waitJob = scope.launch { delay(PAUSES[minOf(tries++, PAUSES.lastIndex)]); backOnline() }
+    }
+
+    private fun stopWaiting() { waitJob?.cancel(); waitUntil = 0; tries = 0; _waiting.value = false }
+
+    fun backOnline() { if (_waiting.value && _error.value != null && _video.value != null && exo.playWhenReady) retry() }
+
+    /** One that can't be played (private, taken down) doesn't end the drive: nobody is looking, so the next one plays. */
+    private fun passOver() {
+        if (!followed || visible || !settings.autoplay.value || skipped >= 3 || !exo.playWhenReady) return
+        skipped++
+        val id = _video.value?.id
+        scope.launch { if (_video.value?.id == id) next() }
+    }
+
+    private fun inCall() = runCatching { context.getSystemService(AudioManager::class.java).mode }.getOrDefault(AudioManager.MODE_NORMAL) != AudioManager.MODE_NORMAL
+    private fun goOnAfterCall() {
+        val id = _video.value?.id
+        calls = scope.launch {
+            var left = 3_600
+            while (inCall() && left-- > 0) delay(1_000)
+            delay(800)
+            if (left > 0 && _video.value?.id == id && !exo.playWhenReady) exo.play()
         }
     }
 
-    /** It stopped for want of a connection (a tunnel, a garage) and goes on by itself once there's one. */
-    private var waiting = false
 
-    private fun waitForNetwork(e: Throwable) { if (generateSequence(e) { it.cause }.take(5).any { it is java.net.UnknownHostException || it is java.net.SocketException || it is java.net.SocketTimeoutException }) waiting = exo.playWhenReady }
-
-    fun backOnline() { if (waiting && _error.value != null && _video.value != null) { waiting = false; retry() } }
+    /** A phone about to overheat (a dashboard in the sun) gets a smaller picture before Android slows everything down. */
+    private fun checkHeat() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return
+        val status = runCatching { context.getSystemService(PowerManager::class.java).currentThermalStatus }.getOrDefault(0)
+        if (status >= PowerManager.THERMAL_STATUS_SEVERE && !hot) {
+            hot = true
+            val w = _watch.value ?: return
+            if (visible && _mode.value == QualityMode.AUTO && w.hls.isBlank() && choose(w) != _source.value) reload()
+        } else if (status <= PowerManager.THERMAL_STATUS_LIGHT) hot = false
+    }
 
     /** Connects to the playback service, which shows the notification and keeps playing in the background. */
     private fun ensureSession() {
@@ -724,7 +863,7 @@ class VidsPlayer(
     /** The app left the screen (not into picture in picture). */
     fun onBackground() {
         visible = false
-        if (!settings.background.value) {
+        if (!settings.background.value && !inCar && !carConnected()) {
             exo.pause()
         } else {
             // Only the sound keeps loading while nobody sees the picture.

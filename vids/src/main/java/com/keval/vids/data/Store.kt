@@ -253,6 +253,8 @@ class Settings(context: Context) {
     val layout = IntPref("layout", 0)
     /** Already asked once whether to change layout (a remote on the touch one, a finger on the TV one). */
     val layoutAsked = BoolPref("layoutAsked", false)
+    /** What you speak to the microphone: 0 the device's own language, 1 English as spoken in India, 2 Hindi. */
+    val voiceLang = IntPref("voiceLang", 0)
     /** The update you put off, and when. */
     val laterVersion = IntPref("laterVersion", 0)
     val laterDay = IntPref("laterDay", 0)

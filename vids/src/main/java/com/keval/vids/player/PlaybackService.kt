@@ -137,9 +137,14 @@ class PlaybackService : MediaLibraryService() {
 
     private inner class Library : MediaLibrarySession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            if (Callers.isCar(controller)) app.player.inCar = true
             val b = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
             val all = if (Callers.mayBrowse(this@PlaybackService, controller)) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else SessionCommands.EMPTY
             return b.setAvailableSessionCommands(all.buildUpon().add(LIKE).add(LATER).build()).build()
+        }
+
+        override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+            if (Callers.isCar(controller)) app.player.inCar = session.connectedControllers.any { it != controller && Callers.isCar(it) }
         }
 
         override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> {
@@ -191,6 +196,8 @@ class PlaybackService : MediaLibraryService() {
         override fun onSetMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaItemsWithStartPosition> {
             val only = mediaItems.singleOrNull()
                 ?: return Futures.immediateFuture(MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs))
+            val asked = only.requestMetadata.searchQuery?.takeIf { CarTree.parseVideo(only.mediaId) == null }
+            if (asked != null) app.player.look(CarVoice.clean(asked, BuildConfig.APP_NAME).let { if (it.isBlank()) "Finding something to play" else "Looking for $it" })
             return later {
                 val q = runCatching { find(only) }.getOrElse { e -> fail(com.keval.music.core.vids.VidsText.problem(e, "Couldn't load this. Check your connection.")) }
                     ?: fail("Couldn't find that. Try other words.")
@@ -224,7 +231,11 @@ class PlaybackService : MediaLibraryService() {
 
     /** Says why nothing started where the car can show it, and stops there. */
     private suspend fun fail(message: String): Nothing {
-        withContext(Dispatchers.Main) { app.player.report(message) }
+        withContext(Dispatchers.Main) {
+            // With something playing, that goes on and the car shows the words over it.
+            if (app.player.video.value != null) runCatching { session?.sendError(SessionError(SessionError.ERROR_UNKNOWN, message)) }
+            app.player.report(message)
+        }
         throw UnsupportedOperationException(message)
     }
 

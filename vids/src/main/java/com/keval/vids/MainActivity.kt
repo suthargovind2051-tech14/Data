@@ -37,7 +37,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.keval.music.core.YouTubeLinks
+import com.keval.music.core.vids.CarAsk
+import com.keval.music.core.vids.CarQueue
+import com.keval.music.core.vids.CarVoice
 import com.keval.music.core.vids.PlaylistItem
+import com.keval.music.core.vids.VidsText
+import com.keval.music.core.vids.VoiceAct
 import com.keval.music.core.vids.Screens
 import com.keval.music.core.vids.Video
 import com.keval.vids.ui.AppModel
@@ -69,8 +74,9 @@ class MainActivity : ComponentActivity(), Host {
 
     private val voice = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val said = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!said.isNullOrBlank()) onVoice?.invoke(said)
+        val then = onVoice
         onVoice = null
+        if (!said.isNullOrBlank() && then != null) heard(said, then)
     }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -78,7 +84,8 @@ class MainActivity : ComponentActivity(), Host {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         model = AppModel(lifecycleScope) { isTv }
-        handle(intent)
+        // Coming back after Android closed the app, or from the list of recent apps, isn't asking again.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handle(intent)
         setContent {
             val theme by app.settings.theme.flow.collectAsState()
             val layout by app.settings.layout.flow.collectAsState()
@@ -138,7 +145,13 @@ class MainActivity : ComponentActivity(), Host {
     private fun handle(intent: Intent?) {
         intent ?: return
         if (intent.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
-            playFromVoice(intent)
+            val query = intent.getStringExtra(SearchManager.QUERY)
+            val extras = intent.extras
+            playAsked { app.voice(query, extras) }
+            return
+        }
+        if (intent.action == Intent.ACTION_SEARCH || intent.action == GOOGLE_SEARCH) {
+            nav.look(CarVoice.clean(intent.getStringExtra(SearchManager.QUERY), BuildConfig.APP_NAME))
             return
         }
         if (intent.getBooleanExtra(EXTRA_OPEN_WATCH, false) && app.player.video.value != null) {
@@ -156,20 +169,64 @@ class MainActivity : ComponentActivity(), Host {
         }
     }
 
-    /** "Play ... on the app", from the assistant. */
-    private fun playFromVoice(intent: Intent) {
-        val query = intent.getStringExtra(SearchManager.QUERY)
-        val extras = intent.extras
+    /** "Play ..." from the assistant or the app's own microphone. */
+    private fun playAsked(find: () -> CarQueue?) {
         lifecycleScope.launch {
-            val q = withContext(Dispatchers.IO) { runCatching { app.voice(query, extras) }.getOrNull() }
-            if (q != null) app.player.pick(q.videos[q.index], queue = q.videos.takeIf { it.size > 1 }, from = q.from)
-            else Toast.makeText(this@MainActivity, "Couldn't find that. Try other words.", Toast.LENGTH_LONG).show()
+            val found = withContext(Dispatchers.IO) { runCatching(find) }
+            val q = found.getOrNull()
+            if (q != null) { app.player.pick(q.videos[q.index], queue = q.videos.takeIf { it.size > 1 }, from = q.from); nav.watchOpen = true }
+            else say(found.exceptionOrNull()?.let { VidsText.problem(it, "Couldn't load this. Check your connection.") } ?: "Couldn't find that. Try other words.")
         }
     }
+
+    private fun say(words: String) = Toast.makeText(this, words, Toast.LENGTH_SHORT).show()
+
+    /** Said to the app's microphone: something to do, something to play, or something to look for. */
+    @androidx.annotation.VisibleForTesting
+    internal fun heard(words: String, look: (String) -> Unit) {
+        val player = app.player
+        when (val act = CarVoice.act(words, BuildConfig.APP_NAME, playing = player.video.value != null)) {
+            VoiceAct.Pause -> { player.exo.pause(); say("Paused") }
+            VoiceAct.Resume -> { if (!player.exo.isPlaying) player.toggle(); nav.watchOpen = true }
+            VoiceAct.Next -> { player.next(); nav.watchOpen = true }
+            VoiceAct.Previous -> { player.back(); nav.watchOpen = true }
+            VoiceAct.Restart -> { player.exo.seekTo(0); player.exo.play(); nav.watchOpen = true }
+            is VoiceAct.Seek -> {
+                val sec = act.seconds.takeIf { it > 0 } ?: app.settings.skipSec.value
+                player.seekBy(act.side * sec * 1000L)
+                nav.watchOpen = true
+                say(if (act.side > 0) "$sec seconds ahead" else "$sec seconds back")
+            }
+            is VoiceAct.Play -> { (act.ask as? CarAsk.Search)?.let { say("Looking for ${it.query}") }; playAsked { app.car.voice(act.ask) } }
+            is VoiceAct.Open -> when (act.ask) {
+                CarAsk.Liked -> nav.push(Page.Saved("liked"))
+                CarAsk.Later -> nav.push(Page.Saved("later"))
+                CarAsk.History -> nav.push(Page.Saved("history"))
+                else -> { nav.watchOpen = false; nav.goTab(2) }
+            }
+            is VoiceAct.Look -> look(act.query)
+        }
+    }
+
+    /** The microphone or search button on a remote or a keyboard. */
+    private fun listen() {
+        if (Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(packageManager) == null) nav.look(null)
+        else voiceSearch { nav.look(it) }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun look(query: String) = nav.look(query)
+
+    override fun onSearchRequested(): Boolean { listen(); return true }
 
     // ---- Remote or finger ----
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Google TV keeps its microphone button for its own assistant; many other boxes pass theirs on to the app.
+        if (event.keyCode == KeyEvent.KEYCODE_SEARCH || event.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST || event.keyCode == KeyEvent.KEYCODE_ASSIST) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) listen()
+            return true
+        }
         val arrow = event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER
         // Many TV boxes say they're tablets. Someone steering the touch layout with a remote most likely wants the TV one.
         if (arrow && event.action == KeyEvent.ACTION_DOWN && !isTv && !touched && !nav.watchOpen && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) offerLayout()
@@ -259,8 +316,9 @@ class MainActivity : ComponentActivity(), Host {
 
     override fun setFullscreen(on: Boolean) {
         if (isTv) return
-        // A screen that is wide by nature (a rear seat screen, a tablet in a dock) never turns.
-        if (!wideByNature()) requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        // A screen that is wide by nature (a rear seat screen, a tablet in a dock) never turns. A tablet held upright does.
+        val wide = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (!on || !wide || !wideByNature()) requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         hideBars(on)
     }
 
@@ -291,7 +349,14 @@ class MainActivity : ComponentActivity(), Host {
         onVoice = onResult
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search ${BuildConfig.APP_NAME}")
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a song, a video, or \"next\"")
+        when (app.settings.voiceLang.value) {
+            1 -> i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+            2 -> i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            // Where the recogniser can, it follows you from English into Hindi and back.
+            else -> if (Build.VERSION.SDK_INT >= 34) i.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
+                .putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, arrayListOf(java.util.Locale.getDefault().toLanguageTag(), "en-IN", "hi-IN"))
+        }
         runCatching { voice.launch(i) }.onFailure {
             onVoice = null
             Toast.makeText(this, "This device has no voice search.", Toast.LENGTH_LONG).show()
@@ -312,5 +377,7 @@ class MainActivity : ComponentActivity(), Host {
 
     companion object {
         const val EXTRA_OPEN_WATCH = "openWatch"
+        /** "Search ... on the app", from the assistant. */
+        private const val GOOGLE_SEARCH = "com.google.android.gms.actions.SEARCH_ACTION"
     }
 }

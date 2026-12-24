@@ -73,7 +73,7 @@ fun ChannelScreen(url: String, name: String, nav: Nav) {
     LaunchedEffect(pager) { pager?.ensure() }
     val list = rememberLazyListState()
     if (pager != null) LoadMore(list, pager)
-    val perRow = if (wideScreen) 6 else 3
+    val perRow = if (sideTabs) 6 else if (wideScreen) 5 else 3
 
     Column(Modifier.fillMaxSize()) {
         TopBar(p?.channel?.name ?: name, onBack = { nav.pop() }) { SearchAction(nav) }

@@ -205,7 +205,8 @@ fun WatchScreen(nav: Nav, host: Host) {
     val v = video ?: return
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     // On its side the picture fills the screen, until you leave full screen for the page next to it.
-    var left by remember(landscape) { mutableStateOf(false) }
+    val film = filmShaped
+    var left by remember(landscape, film) { mutableStateOf(!film) }
     val full = nav.fullscreen || (landscape && !left)
     var sheet by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -232,7 +233,7 @@ fun WatchScreen(nav: Nav, host: Host) {
         ) {
             PlayerBox(Modifier.fillMaxSize(), fullscreen = true, onCollapse = { toggleFull() }, onFullscreen = { toggleFull() }, onSheet = { sheet = it })
         }
-    } else if (landscape) {
+    } else if (sideTabs) {
         // A wide screen out of full screen: the video and its details, with what's next beside it.
         Row(Modifier.fillMaxSize().background(V.bg).statusBarsPadding().navigationBarsPadding()) {
             Column(Modifier.weight(0.62f).fillMaxHeight()) {
@@ -588,6 +589,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
     val list = rememberLazyListState()
     LaunchedEffect(v.id) { list.scrollToItem(0) }
     val w = watch
+    val columns = cardColumns
 
     LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
         item(key = "title") {
@@ -672,7 +674,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
         else if (upNext == "All") {
             if (side.note.isNotBlank()) item(key = "note") { NoteBar(side.note, Modifier.padding(bottom = 6.dp)) { player.reloadSide() } }
             if (side.loading) item(key = "loading") { SkeletonCards(2) }
-            else items(side.items, key = { "r" + hitKey(it) }) { h ->
+            else hitGrid(side.items, columns, prefix = "r") { h ->
                 when (h) {
                     is Hit.V -> h.video.let { r -> VideoCard(r, onClick = { nav.openVideo(r) }, onChannel = { nav.openChannel(r.channelUrl, r.channel) }, onMore = { menu = r }) }
                     is Hit.P -> ListCard(h.playlist) { nav.openList(h.playlist) }
@@ -682,7 +684,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
             }
             if (!side.loading) item(key = "more") { LaunchedEffect(side.items.size) { player.loadMoreRelated() } }
         } else {
-            items(fromChannel.items.filter { it.id != v.id }, key = { "c" + it.id }) { r ->
+            videoGrid(fromChannel.items.filter { it.id != v.id }, columns, prefix = "c") { r ->
                 VideoCard(r, onClick = { nav.openVideo(r) }, onChannel = null, onMore = { menu = r })
             }
             item { ListFooter(fromChannel) }

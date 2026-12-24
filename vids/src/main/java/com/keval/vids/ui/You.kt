@@ -303,6 +303,13 @@ private val QUALITY_MODES = listOf(
     Triple(2, "Data saver", "Lower picture quality"),
 )
 
+/** What the microphone listens for. */
+val VOICE_LANGUAGES = listOf(
+    Triple(0, "This device's language", "What you chose in Android's settings"),
+    Triple(1, "English (India)", "Also for Hindi song names said in between"),
+    Triple(2, "Hindi", "Writes what you say in Hindi letters"),
+)
+
 /** The layouts to choose from, in Settings on every screen. */
 val LAYOUTS = listOf(
     Triple(0, "Automatic", "Picks the TV view on a TV, the touch view everywhere else"),
@@ -323,6 +330,7 @@ fun SettingsScreen(nav: Nav) {
     val theme by s.theme.flow.collectAsState()
     val ytHistory by s.ytHistory.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
+    val voice by s.voiceLang.flow.collectAsState()
     val update by app.updater.state.collectAsState()
     val data by app.library.data.collectAsState()
     var pick by remember { mutableStateOf<String?>(null) }
@@ -362,6 +370,7 @@ fun SettingsScreen(nav: Nav) {
             item { ValueRow("Appearance", listOf("Use device theme", "Light theme", "Dark theme")[theme.coerceIn(0, 2)]) { pick = "theme" } }
             item { ValueRow("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { pick = "layout" } }
             item { ValueRow("Double-tap to seek", "$skip seconds") { pick = "skip" } }
+            item { ValueRow("Voice search language", VOICE_LANGUAGES[voice.coerceIn(0, 2)].second) { pick = "voice" } }
             item { SwitchRow("Picture-in-picture", "Keep watching in a small window when you leave the app", pip) { s.pip.value = it } }
             item { Group("Autoplay") }
             item { SwitchRow("Autoplay next video", "When a video ends, play the next one", autoplay) { s.autoplay.value = it } }
@@ -389,6 +398,7 @@ fun SettingsScreen(nav: Nav) {
         "wifi" -> Picker("Video quality on Wi-Fi", QUALITY_MODES, wifi, onDismiss = { pick = null }) { s.wifiMode.value = it }
         "mobile" -> Picker("Video quality on mobile networks", QUALITY_MODES, mobile, onDismiss = { pick = null }) { s.mobileMode.value = it }
         "skip" -> Picker("Double-tap to seek", listOf(5, 10, 15, 20, 30, 60).map { Triple(it, "$it seconds", "") }, skip, onDismiss = { pick = null }) { s.skipSec.value = it }
+        "voice" -> Picker("Voice search language", VOICE_LANGUAGES, voice, onDismiss = { pick = null }) { s.voiceLang.value = it }
         "layout" -> Picker("Screen layout", LAYOUTS, layout, onDismiss = { pick = null }) { s.layout.value = it }
         "theme" -> Picker("Appearance", listOf(Triple(0, "Use device theme", ""), Triple(1, "Light theme", ""), Triple(2, "Dark theme", "")), theme, onDismiss = { pick = null }) { s.theme.value = it }
         "clearHistory" -> ClearHistorySheet(onDismiss = { pick = null })

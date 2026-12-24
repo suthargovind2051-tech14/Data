@@ -136,6 +136,84 @@ class CarTest {
         until("carries on") { app.player.upNext.value.from == "history" }
     }
 
+    private fun say(words: String) { car.setMediaItem(MediaItem.Builder().setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery(words).build()).build()); car.play() }
+    private fun later(seconds: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(seconds))
+
+    @Test fun hindiAndMixedRequests() {
+        say("Unskip par kesariya chalao")
+        until("a request in Hindi") { app.youTube.searched.contains("kesariya") && app.player.video.value?.id?.startsWith("found11") == true }
+        say("मेरे liked videos चलाओ")
+        until("your likes") { app.player.video.value!!.id.startsWith("like11") }
+    }
+
+    /** Into a tunnel between two videos, a try or two without a signal, and out again: nobody touches anything. */
+    @Test fun aTunnelIsWaitedOut() {
+        car.setMediaItem(rows("liked")[0]); car.play()
+        until("the first") { app.player.watch.value != null }
+        app.player.details.forget("like12".padEnd(11, '_'))
+        app.videos.noSignal = true
+        car.seekToNext()
+        until("no signal") { app.player.waiting.value }
+        until("the car sees it's busy, not stopped") { car.playbackState == Player.STATE_BUFFERING && car.playWhenReady }
+        assertNull(car.playerError)
+        later(5); until("a second try") { app.player.waiting.value }
+        later(9); until("a third") { app.player.waiting.value }
+        app.videos.noSignal = false
+        later(16)
+        until("on it goes") { app.player.watch.value?.video?.id?.startsWith("like12") == true && !app.player.waiting.value }
+        assertNull(app.player.error.value)
+    }
+
+    @Test fun pauseInATunnelStaysPaused() {
+        app.videos.noSignal = true
+        car.setMediaItem(CarItems.video(video("solo1"), "v|history|" + "solo1".padEnd(11, '_'))); car.play()
+        until("no signal") { app.player.waiting.value }
+        car.pause()
+        until("told to stop") { !app.player.exo.playWhenReady && !app.player.waiting.value }
+        app.videos.noSignal = false
+        later(60)
+        assertNull("it doesn't start by itself", app.player.watch.value)
+    }
+
+    @Test fun oneThatIsGoneIsPassedOver() {
+        app.videos.gone += "like12"
+        car.setMediaItem(rows("liked")[0]); car.play()
+        until("the first") { app.player.watch.value != null }
+        car.seekToNext()
+        until("the one after") { app.player.watch.value?.video?.id?.startsWith("like13") == true }
+        // Picked by hand it says why instead.
+        car.setMediaItem(rows("liked")[1]); car.play()
+        until("why") { car.playerError?.message == "This video can't be played here." }
+    }
+
+    @Test fun aRequestShowsAtOnceAndAFailedOneStopsNothing() {
+        app.player.look("Looking for kesariya")
+        until("the car says so") { title() == "Looking for kesariya" && car.playbackState == Player.STATE_BUFFERING }
+        app.player.look(null)
+        until("and stops saying it") { car.mediaItemCount == 0 }
+        say("play kesariya on unskip")
+        until("found") { app.player.video.value != null && title()?.contains("found11") == true }
+        val now = app.player.video.value!!.id
+        say("nothing at all")
+        later(1); until("answered") { app.youTube.searched.contains("nothing at all") }
+        later(1)
+        assertEquals("what played goes on", now, app.player.video.value!!.id)
+        assertNull(app.player.error.value)
+    }
+
+    @Test fun aLockedPhoneDoesNotStopTheCar() {
+        app.settings.background.value = false
+        car.setMediaItem(rows("liked")[0]); car.play()
+        until("playing") { app.player.exo.playWhenReady }
+        app.player.inCar = true
+        app.player.onBackground()
+        assertTrue(app.player.exo.playWhenReady)
+        app.player.inCar = false
+        app.player.onBackground()
+        assertFalse(app.player.exo.playWhenReady)
+        app.settings.background.value = true
+    }
+
     @Test fun nothingFoundAndNoConnectionSayWhy() {
         app.videos.offline = true
         car.setMediaItem(rows("liked")[0]); car.prepare(); car.play()

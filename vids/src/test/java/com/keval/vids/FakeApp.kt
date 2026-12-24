@@ -70,7 +70,17 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
     @Volatile var offline = false
     val opened = CopyOnWriteArrayList<String>()
 
-    private fun net() { if (offline) throw VidsException("Check your internet connection.") }
+    /** Where a video's sound really comes from, for tests that load it. */
+    @Volatile var sound: ((String) -> String)? = null
+    /** A tunnel: requests fail the way they do without a signal. */
+    @Volatile var noSignal = false
+    /** Videos that were taken down. */
+    val gone = CopyOnWriteArrayList<String>()
+
+    private fun net() {
+        if (noSignal) throw VidsException("Check your internet connection.", java.net.UnknownHostException("www.youtube.com"))
+        if (offline) throw VidsException("Check your internet connection.")
+    }
     override fun kiosk(id: String?): Feed<Video> { net(); return Feed((1..12).map { video("k${id?.takeLast(4)}$it", "Popular $it") }) }
     override fun search(query: String, filter: SearchFilter): Feed<Hit> {
         net()
@@ -80,8 +90,10 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
     override fun suggestions(query: String) = listOf("$query one", "$query two")
     override fun watch(id: String): Watch {
         net()
+        if (gone.any { id.startsWith(it) }) throw VidsException("This video can't be played here.")
         opened += id
         val v = Video(id, Samples.title(id, "Full title of $id"), Samples.channel(id, "Full channel"), "https://www.youtube.com/channel/UCfull", durationSec = 300)
+        sound?.let { url -> return Watch(v, "", 0, 0, emptyList(), emptyList(), emptyList(), url(id), "audio/wav", 128, "", emptyList(), 0) }
         val source = VideoSource(720, 30, "https://r1.googlevideo.com/v?id=$id", "video/mp4", "avc1.4d401f", false, Long.MAX_VALUE)
         return Watch(v, "About it", 1200, 5000, emptyList(), (1..6).map { video("rel$it", "Everyone's next $it") }, listOf(source), "https://r1.googlevideo.com/a?id=$id", "audio/mp4", 128, "", emptyList(), 0)
     }

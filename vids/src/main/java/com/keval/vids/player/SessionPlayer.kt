@@ -5,6 +5,7 @@ import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -37,7 +38,7 @@ class SessionPlayer(private val vids: VidsPlayer) : ForwardingSimpleBasePlayer(S
 
     init {
         scope.launch {
-            combine(vids.upNext, vids.loading, vids.error, vids.watch) { _, _, _, _ -> }.collect { invalidateState() }
+            combine(vids.upNext, vids.loading, combine(vids.error, vids.finding) { _, _ -> }, vids.watch, vids.waiting) { _, _, _, _, _ -> }.collect { invalidateState() }
         }
     }
 
@@ -59,6 +60,13 @@ class SessionPlayer(private val vids: VidsPlayer) : ForwardingSimpleBasePlayer(S
             .remove(Player.COMMAND_SET_SHUFFLE_MODE)
         val items = items(up)
         val index = up.index
+        val looking = vids.finding.value
+        if (looking != null && (items.isEmpty() || index < 0)) {
+            // The car hears at once that the request landed; without this it may give up on a slow connection.
+            val row = MediaItem.Builder().setMediaId("looking").setMediaMetadata(MediaMetadata.Builder().setTitle(looking).setIsPlayable(true).setIsBrowsable(false).build()).build()
+            return b.setAvailableCommands(commands.build()).setPlaylist(listOf(MediaItemData.Builder("looking").setMediaItem(row).setMediaMetadata(row.mediaMetadata).setIsPlaceholder(true).build()))
+                .setCurrentMediaItemIndex(0).setContentPositionMs(0).setPlayerError(null).setPlaybackState(Player.STATE_BUFFERING).setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST).build()
+        }
         if (items.isEmpty() || index < 0) {
             b.setAvailableCommands(commands.build())
             if (error != null) b.setPlaybackState(Player.STATE_IDLE).setIsLoading(false).setPlayerError(failure(error))
@@ -74,6 +82,8 @@ class SessionPlayer(private val vids: VidsPlayer) : ForwardingSimpleBasePlayer(S
         )
         b.setPlaylist(items.mapIndexed { i, item -> entry(item, up.items[i], i == index && ready) }).setCurrentMediaItemIndex(index)
         when {
+            // Waiting for a signal counts as busy too: Android would close a stopped app halfway a long tunnel.
+            vids.waiting.value -> b.setPlayerError(null).setPlaybackState(Player.STATE_BUFFERING)
             error != null -> b.setPlaybackState(Player.STATE_IDLE).setIsLoading(false).setPlayerError(failure(error))
             // Between two videos, or getting fresh links: still busy, not stopped or broken.
             vids.loading.value || s.playerError != null -> b.setPlayerError(null).setPlaybackState(Player.STATE_BUFFERING)
@@ -125,6 +135,7 @@ class SessionPlayer(private val vids: VidsPlayer) : ForwardingSimpleBasePlayer(S
         when {
             // "Next" at the end of what's known: whatever follows, if anything does.
             v == null -> if (seekCommand == Player.COMMAND_SEEK_TO_NEXT || seekCommand == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) vids.next()
+            mediaItemIndex == up.index + 1 && seekCommand != Player.COMMAND_SEEK_TO_MEDIA_ITEM -> vids.follow(v)
             mediaItemIndex != up.index -> vids.open(v, positionMs.takeIf { it != C.TIME_UNSET && it > 0 })
             vids.error.value != null -> vids.retry()
             positionMs == C.TIME_UNSET -> player.seekToDefaultPosition()

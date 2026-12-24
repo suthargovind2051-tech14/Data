@@ -26,6 +26,8 @@
         <package android:name="com.google.android.apps.googleassistant" />
         <package android:name="com.google.android.carassistant" />
         <package android:name="com.google.android.wearable.app" />
+        <!-- Android Auto says there whether a car is connected. -->
+        <provider android:authorities="androidx.car.app.connection" />
         <!-- Voice search: the phone's speech recogniser. -->
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
@@ -53,7 +55,7 @@
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density">
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|touchscreen|colorMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -69,6 +71,12 @@
             <!-- "Play ... on the app" from the assistant. -->
             <intent-filter>
                 <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- "Search ... on the app" from the assistant. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH" />
+                <action android:name="com.google.android.gms.actions.SEARCH_ACTION" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <!-- Open YouTube links with Vids. -->

@@ -110,6 +110,8 @@ class Nav {
     val stack = mutableStateListOf<Page>()
     var watchOpen by mutableStateOf(false)
     var fullscreen by mutableStateOf(false)
+    /** Said or sent to the app to look for; the search page takes it from here. */
+    var asked by mutableStateOf<String?>(null)
     /** Goes up when you tap the tab you're on: its list goes back to the top. */
     var again by mutableIntStateOf(0)
 
@@ -129,6 +131,12 @@ class Nav {
     /** A Short from a row of them: in the Shorts player when it's there, else by itself. */
     fun openShort(model: AppModel, v: Video, row: List<Video>) {
         if (model.shorts.items.any { it.id == v.id }) { model.shortsStart = v.id; goTab(1) } else openVideo(v.copy(short = true), row, "Shorts")
+    }
+
+    /** Search results for [query], or just the search page. */
+    fun look(query: String?) {
+        asked = query?.trim()?.ifEmpty { null }
+        if (stack.lastOrNull() == Page.Search) watchOpen = false else push(Page.Search)
     }
 
     fun openChannel(url: String, name: String) {
@@ -284,7 +292,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
     BackHandler(enabled = !nav.watchOpen && nav.stack.isNotEmpty()) { nav.pop() }
     BackHandler(enabled = !nav.watchOpen && nav.stack.isEmpty() && nav.tab != 0) { nav.tab = 0 }
 
-    val wide = wideScreen
+    val wide = sideTabs
     val onShorts = nav.tab == 1 && nav.stack.isEmpty()
     Box(Modifier.fillMaxSize().background(V.bg)) {
         Row(Modifier.fillMaxSize()) {
@@ -443,7 +451,7 @@ fun PlaylistScreen(item: PlaylistItem, nav: Nav) {
     LoadMore(state, pager)
     var menu by remember { mutableStateOf<Video?>(null) }
     val wide = wideScreen
-    val columns = if (wide) 2 else 1
+    val columns = rowColumns
     Column(Modifier.fillMaxSize()) {
         TopBar("", onBack = { nav.pop() }) { SearchAction(nav) }
         LazyColumn(state = state, modifier = Modifier.weight(1f)) {
@@ -506,7 +514,7 @@ fun SavedScreen(kind: String, nav: Nav) {
     val rest = keep("rest$signedIn") { java.util.Optional.ofNullable(if (signedIn && kind != "subs") Pager(scope, { it: Video -> it.id }) { account.savedFeed(kind) } else null) }.orElse(null)
     val list = rememberLazyListState()
     if (rest != null) LoadRest(list, rest)
-    val columns = if (wideScreen) 2 else 1
+    val columns = rowColumns
     Column(Modifier.fillMaxSize()) {
         TopBar(title, onBack = { nav.pop() }) {
             if (kind == "history" && data.history.isNotEmpty()) IconButton(onClick = { clearing = true }) { Icon(Icons.Outlined.Delete, "Clear all watch history", tint = V.ink) }

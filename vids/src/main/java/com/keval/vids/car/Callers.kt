@@ -21,6 +21,9 @@ object Callers {
         "com.google.android.mediasimulator",
     )
 
+    /** Android Auto's own link, there for as long as the phone is connected to the car. */
+    fun isCar(who: MediaSession.ControllerInfo): Boolean = who.packageName == "com.google.android.projection.gearhead" || who.packageName == "com.google.android.mediasimulator"
+
     fun mayBrowse(context: Context, who: MediaSession.ControllerInfo): Boolean =
         who.uid == Process.myUid() || who.uid == Process.SYSTEM_UID || who.isTrusted || known(context, who.packageName)
 

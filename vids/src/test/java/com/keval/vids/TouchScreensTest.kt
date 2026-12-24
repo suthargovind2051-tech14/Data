@@ -189,6 +189,58 @@ class TouchScreensTest {
         shot("headrest-search")
     }
 
+    /** Upright there's room for two or three columns with the tabs below; a video opens with its page. */
+    private fun upright(name: String) {
+        start()
+        rule.onNodeWithText("Suggested 1").assertIsDisplayed(); rule.onNodeWithText("Suggested 2").assertIsDisplayed()
+        val a = rule.onNodeWithText("Suggested 1").fetchSemanticsNode().boundsInRoot; val b = rule.onNodeWithText("Suggested 2").fetchSemanticsNode().boundsInRoot
+        assertEquals("side by side", a.top, b.top, 1f)
+        shot("$name-1-home")
+        rule.onNodeWithText("Suggested 1").performClick()
+        waitFor("your suggestions") { (app.player.side.value.items.firstOrNull() as? Hit.V)?.video?.title?.startsWith("Picked") == true }
+        rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle()
+        assertTrue("its page, not full screen", seen("Subscribe") || seen("Subscribed"))
+        rule.onNodeWithText("Picked for you 1").assertIsDisplayed()
+        shot("$name-2-watch")
+        rule.onNodeWithContentDescription("Full screen").performClick(); rule.waitForIdle()
+        assertEquals("asks to turn", true, host.fullscreen)
+        assertFalse(seen("Picked for you 1"))
+        back(); assertTrue(nav.watchOpen && seen("Picked for you 1"))
+        back(); assertFalse(nav.watchOpen)
+        rule.runOnIdle { nav.push(Page.Saved("history")) }; rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        shot("$name-3-history")
+        rule.runOnIdle { nav.pop(); nav.push(Page.Search); nav.look("chai") }
+        waitFor("results") { seen("Yours 1") }
+        shot("$name-4-search")
+        assertEquals("a search that was asked for once", null, nav.asked)
+    }
+    @Test @Config(qualifiers = "w800dp-h1232dp-port-notnight-mdpi") fun tabletUpright() = upright("tablet-up")
+    @Test @Config(qualifiers = "w673dp-h841dp-port-notnight-hdpi") fun unfoldedPhone() = upright("fold-up")
+    @Test @Config(qualifiers = "w640dp-h776dp-port-notnight-mdpi") fun halfOfATablet() = upright("half")
+    @Test @Config(qualifiers = "w1280dp-h752dp-land-notnight-mdpi") fun tabletOnItsSide() = tour("tablet-side")
+
+    /** Nearly square: a film filling it would be mostly black, so the page comes first. */
+    @Test @Config(qualifiers = "w841dp-h673dp-land-notnight-hdpi") fun unfoldedPhoneOnItsSide() {
+        start()
+        shot("fold-side-1-home")
+        rule.onNodeWithText("Suggested 1").performClick()
+        waitFor("your suggestions") { (app.player.side.value.items.firstOrNull() as? Hit.V)?.video?.title?.startsWith("Picked") == true }
+        rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle()
+        rule.onNodeWithText("Picked for you 1").assertIsDisplayed()
+        shot("fold-side-2-watch")
+    }
+
+    /** A phone's half of a split screen can be wider than high and still too narrow for two columns. */
+    @Test @Config(qualifiers = "w411dp-h400dp-land-notnight-xhdpi") fun halfOfAPhone() {
+        start()
+        shot("half-phone-1-home")
+        rule.onNodeWithText("Suggested 1").performClick()
+        waitFor("the video") { app.player.watch.value != null }
+        rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle()
+        shot("half-phone-2-watch")
+        assertTrue(seen("Full title of mine11_____") || nav.watchOpen)
+    }
+
     @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun phoneStaysAsItWas() {
         start()
         rule.onNodeWithText("Suggested 1").assertIsDisplayed()

@@ -58,6 +58,7 @@ fun TvSettings(nav: Nav) {
     val autoplay by s.autoplay.flow.collectAsState()
     val skip by s.skipSec.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
+    val voice by s.voiceLang.flow.collectAsState()
     val ytHistory by s.ytHistory.flow.collectAsState()
     val data by app.library.data.collectAsState()
     val st by app.account.state.collectAsState()
@@ -97,6 +98,7 @@ fun TvSettings(nav: Nav) {
                 item { TvSetting("Skip with left and right", "$skip seconds") { back = it; choice = Choice("Skip with left and right", "", listOf(5, 10, 15, 20, 30, 60).map { n -> Triple(n, "$n seconds", "") }, skip) { n -> s.skipSec.value = n } } }
                 item { TvGroup("App") }
                 item { TvSetting("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { back = it; choice = Choice("Screen layout", "The screen changes right away. You can change it back in Settings.", LAYOUTS, layout) { l -> s.layout.value = l } } }
+                item { TvSetting("Voice search language", VOICE_LANGUAGES[voice.coerceIn(0, 2)].second) { back = it; choice = Choice("Voice search language", "", VOICE_LANGUAGES, voice) { l -> s.voiceLang.value = l } } }
                 item { TvSetting("App update", updateSetting(update, version), dot = update.phase == UpdatePhase.AVAILABLE || update.phase == UpdatePhase.READY) { nav.push(Page.Update) } }
                 item { TvGroup("History") }
                 item { TvSetting("Watch history", "${data.history.size} videos. See or clear them") { nav.push(Page.Saved("history")) } }

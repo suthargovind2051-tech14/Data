@@ -134,15 +134,30 @@ fun VidsLogo() {
 // ---- Wide screens ---------------------------------------------------------------------------------
 
 /**
- * A screen on its side with room for more than one column: a rear seat or headrest screen, a
- * tablet, a folding phone. The tabs move to the left edge and cards sit side by side.
+ * Room for more than one column: a rear seat or headrest screen, a tablet held either way, an
+ * unfolded phone, or the app's half of a split screen on one of those. Cards sit side by side.
  */
 val wideScreen: Boolean
+    @Composable get() = LocalConfiguration.current.screenWidthDp >= 600
+
+/** On its side as well: the tabs move to the left edge, where they take no height. */
+val sideTabs: Boolean
     @Composable get() = LocalConfiguration.current.let { it.orientation == Configuration.ORIENTATION_LANDSCAPE && it.screenWidthDp >= 600 }
 
 /** How many video cards fit side by side. */
 val cardColumns: Int
-    @Composable get() = if (!wideScreen) 1 else ((LocalConfiguration.current.screenWidthDp - 80) / 290).coerceIn(2, 5)
+    @Composable get() = if (!wideScreen) 1 else ((LocalConfiguration.current.screenWidthDp - if (sideTabs) 80 else 16) / 290).coerceIn(2, 5)
+
+/** The same for rows with a small picture and the words beside it. */
+val rowColumns: Int
+    @Composable get() = if (sideTabs || LocalConfiguration.current.screenWidthDp >= 760) 2 else 1
+
+/**
+ * Whether a video opens filling the screen: on screens as wide as a film. An unfolded phone or a
+ * squarish tablet would show mostly black that way, so there it opens with its page.
+ */
+val filmShaped: Boolean
+    @Composable get() = LocalConfiguration.current.let { it.screenWidthDp >= it.screenHeightDp * 1.45f }
 
 /** Videos as full-width cards, or as a grid on a wide screen. [after] adds something under row [Int]. */
 fun LazyListScope.videoGrid(videos: List<Video>, columns: Int, prefix: String = "", after: (@Composable (Int) -> Unit)? = null, card: @Composable (Video) -> Unit) {
@@ -404,6 +419,7 @@ fun OutlinePill(text: String, onClick: () -> Unit) {
 @Composable
 fun SkeletonCards(count: Int = 3, rows: Boolean = false) {
     val light = rememberShimmer(V.chip, if (V.dark) Color(0xFF383838) else Color(0xFFFBFBFB)).block
+    val columns = cardColumns
     Column {
         repeat(count) {
             if (rows) {
@@ -415,12 +431,18 @@ fun SkeletonCards(count: Int = 3, rows: Boolean = false) {
                     }
                 }
             } else {
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).then(light))
-                Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 22.dp)) {
-                    Box(Modifier.size(36.dp).clip(CircleShape).then(light))
-                    Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(RoundedCornerShape(4.dp)).then(light))
-                        Box(Modifier.fillMaxWidth(0.55f).height(12.dp).clip(RoundedCornerShape(4.dp)).then(light))
+                Row(if (columns > 1) Modifier.padding(horizontal = 8.dp) else Modifier) {
+                    repeat(columns) {
+                        Column(Modifier.weight(1f).padding(horizontal = if (columns > 1) 6.dp else 0.dp)) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(if (columns > 1) 10.dp else 0.dp)).then(light))
+                            Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 22.dp)) {
+                                Box(Modifier.size(36.dp).clip(CircleShape).then(light))
+                                Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.fillMaxWidth(0.9f).height(14.dp).clip(RoundedCornerShape(4.dp)).then(light))
+                                    Box(Modifier.fillMaxWidth(0.55f).height(12.dp).clip(RoundedCornerShape(4.dp)).then(light))
+                                }
+                            }
+                        }
                     }
                 }
             }

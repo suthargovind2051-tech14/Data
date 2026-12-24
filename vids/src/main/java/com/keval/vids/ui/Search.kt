@@ -78,7 +78,7 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
     val wide = wideScreen
     if (pager != null) LoadMore(list, pager)
 
-    LaunchedEffect(Unit) { if (query == null) runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (query == null && nav.asked == null) runCatching { focus.requestFocus() } }
     LaunchedEffect(text, editing) {
         if (!editing) return@LaunchedEffect
         delay(150)
@@ -99,6 +99,8 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
         lib.addSearch(q)
         keyboard?.hide()
     }
+
+    LaunchedEffect(nav.asked) { nav.asked?.let { nav.asked = null; submit(it) } }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
