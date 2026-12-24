@@ -27,6 +27,10 @@ class UpdatesTest {
 
     @Test fun newestFirstByNumberNotBySpelling() {
         val names = listOf("Unskip-1.0.99.json", "Unskip-1.0.102.json", "Unskip-1.1.json", "Unskip-1.0.102.apk.part1", "Vibe-9.0.1.json", "Unskip-1.0.x.json")
+        // After the new name: either name counts, and versions with the old one keep finding theirs.
+        val both = listOf("Unskip-1.0.107.json", "Vidzee-1.0.108.json", "Unskip-1.0.108.json", "Vidzee-1.0.109.json").map { FolderFile("i", it) }
+        assertEquals("Vidzee-1.0.109.json", Updates.releases("Vidzee", both).first().name)
+        assertEquals("Unskip-1.0.108.json", Updates.releases("Unskip", both).first().name)
         assertEquals(listOf("Unskip-1.1.json", "Unskip-1.0.102.json", "Unskip-1.0.99.json"), Updates.releases("Unskip", names.map { FolderFile("i", it) }).map { it.name })
     }
 

@@ -38,6 +38,8 @@ data class FolderFile(val id: String, val name: String)
  * lists the pieces of the APK, which lie next to it. No Google account, key or Play services.
  */
 object Updates {
+    /** The app's name up to 1.0.107. */
+    private const val BEFORE = "Unskip"
     /** The biggest APK the app will download. */
     const val MAX_SIZE = 300L * 1024 * 1024
     private val json = Json { ignoreUnknownKeys = true }
@@ -61,9 +63,9 @@ object Updates {
     private fun unescape(s: String) = Regex("&#(\\d+);").replace(s) { m -> m.groupValues[1].toInt().toChar().toString() }
         .replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
-    /** The version descriptions in the folder, newest first, by the version in their names. */
+    /** The version descriptions in the folder, newest first, by the version in their names. [app] is the app's name; the one it had before counts too. */
     fun releases(app: String, files: List<FolderFile>): List<FolderFile> {
-        val name = Regex("${Regex.escape(app)}-(\\d+(?:\\.\\d+)*)\\.json", RegexOption.IGNORE_CASE)
+        val name = Regex("(?:${Regex.escape(app)}|$BEFORE)-(\\d+(?:\\.\\d+)*)\\.json", RegexOption.IGNORE_CASE)
         return files.mapNotNull { f -> name.matchEntire(f.name)?.let { m -> f to m.groupValues[1].split('.').map { it.toLongOrNull() ?: 0L } } }
             .sortedWith { a, b -> compare(b.second, a.second) }.map { it.first }
     }

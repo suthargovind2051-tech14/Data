@@ -6,26 +6,27 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CarVoiceTest {
-    private fun ask(s: String) = CarVoice.ask(s, "Unskip")
-    private fun act(s: String, playing: Boolean = true) = CarVoice.act(s, "Unskip", playing)
+    private fun ask(s: String) = CarVoice.ask(s, "Vidzee")
+    private fun act(s: String, playing: Boolean = true) = CarVoice.act(s, "Vidzee", playing)
     private fun search(vararg said: String, find: String) = said.forEach { assertEquals(CarAsk.Search(find), ask(it), it) }
 
     @Test fun english() {
-        search("play Kesariya on Unskip", "Hey Google, play Kesariya on un skip", "please play Kesariya", "play Kesariya on unskipped", "Kesariya on YouTube", "On Unskip play Kesariya", find = "Kesariya")
-        listOf("", "Unskip", "open Unskip", "play Unskip", "play some music", "play music on Unskip", "play something").forEach { assertEquals(CarAsk.Anything, ask(it), it) }
-        assertEquals(CarAsk.Liked, ask("play my liked videos on Unskip"))
+        search("play Kesariya on Vidzee", "Hey Google, play Kesariya on vid zee", "please play Kesariya", "play Kesariya on Vidzy", "play Kesariya on vid z", "play Kesariya on video zee", "play Kesariya on Unskip", "Kesariya on YouTube", "On Vidzee play Kesariya", find = "Kesariya")
+        listOf("", "Vidzee", "open Vidzee", "play Vidzee", "play some music", "play music on Vidzee", "play something").forEach { assertEquals(CarAsk.Anything, ask(it), it) }
+        assertEquals(CarAsk.Liked, ask("play my liked videos on Vidzee"))
         assertEquals(CarAsk.Later, ask("play my watch later"))
         assertEquals(CarAsk.Latest("coke studio"), ask("play the latest video from Coke Studio"))
         assertEquals(CarAsk.Playlist("road trip"), ask("play my road trip playlist"))
         // Words that only look like the ones taken off.
+        search("play videos on yoga", find = "videos on yoga"); search("play Vidya vox", find = "Vidya vox"); search("vidzee par video dikhao yoga", find = "video dikhao yoga")
         search("play Baby on board", find = "Baby on board"); search("play Skip to my Lou", find = "Skip to my Lou"); search("play Chaiyya Chaiyya", find = "Chaiyya Chaiyya")
         search("play Main Tenu Samjhawan Ki", find = "Main Tenu Samjhawan Ki"); search("play Dil Se Re", find = "Dil Se Re"); search("play Na Na Na Na", find = "Na Na Na Na")
     }
 
     @Test fun hindiInEnglishLetters() {
-        search("Kesariya chalao", "Unskip par Kesariya chalao", "Kesariya chalao Unskip par", "Unskip pe Kesariya baja do", "Kesariya play karo", "Kesariya laga do yaar", "Hey Google Unskip par Kesariya bajao", "chalao Kesariya", "Kesariya chalao na", "mujhe Kesariya sunao", "YouTube par Kesariya chala do", "zara Kesariya bajaiye", find = "Kesariya")
+        search("Kesariya chalao", "Vidzee par Kesariya chalao", "Kesariya chalao Vidzee par", "Vidzee pe Kesariya baja do", "Kesariya play karo", "Kesariya laga do yaar", "Hey Google Vidzee par Kesariya bajao", "chalao Kesariya", "Kesariya chalao na", "mujhe Kesariya sunao", "YouTube par Kesariya chala do", "zara Kesariya bajaiye", find = "Kesariya")
         search("Arijit Singh ke gaane chalao", find = "Arijit Singh ke gaane")
-        listOf("gaana bajao", "koi accha sa gaana chalao", "kuch gaane laga do", "kuch chalao", "Unskip chalao", "gaane chalao").forEach { assertEquals(CarAsk.Anything, ask(it), it) }
+        listOf("gaana bajao", "koi accha sa gaana chalao", "kuch gaane laga do", "kuch chalao", "Vidzee chalao", "gaane chalao").forEach { assertEquals(CarAsk.Anything, ask(it), it) }
         assertEquals(CarAsk.Liked, ask("mere liked videos chalao"))
         assertEquals(CarAsk.History, ask("meri history chalao"))
         assertEquals(CarAsk.Playlist("road trip"), ask("road trip wali playlist chalao"))
@@ -33,9 +34,9 @@ class CarVoiceTest {
     }
 
     @Test fun hindi() {
-        search("केसरिया चलाओ", "अनस्किप पर केसरिया चलाओ", "केसरिया बजा दो", "केसरिया प्ले करो", "मुझे केसरिया सुनाओ", "ओके गूगल अन स्किप पर केसरिया लगाओ", "यूट्यूब पर केसरिया चला दीजिए।", find = "केसरिया")
+        search("केसरिया चलाओ", "विडज़ी पर केसरिया चलाओ", "विड्ज़ी पर केसरिया चलाओ", "वीडजी पर केसरिया चलाओ", "अनस्किप पर केसरिया चलाओ", "केसरिया बजा दो", "केसरिया प्ले करो", "मुझे केसरिया सुनाओ", "ओके गूगल विड ज़ी पर केसरिया लगाओ", "यूट्यूब पर केसरिया चला दीजिए।", find = "केसरिया")
         search("अरिजीत सिंह के गाने बजाओ", find = "अरिजीत सिंह के गाने")
-        listOf("गाना बजाओ", "कोई अच्छा सा गाना चलाओ", "कुछ गाने लगा दो", "अनस्किप चलाओ").forEach { assertEquals(CarAsk.Anything, ask(it), it) }
+        listOf("गाना बजाओ", "कोई अच्छा सा गाना चलाओ", "कुछ गाने लगा दो", "विडज़ी चलाओ").forEach { assertEquals(CarAsk.Anything, ask(it), it) }
         assertEquals(CarAsk.Playlist("पुराने गाने"), ask("मेरी पुराने गाने प्लेलिस्ट चलाओ"), "vowel signs stay")
         assertEquals(CarAsk.Liked, ask("मेरी पसंद के गाने चलाओ"))
         assertFalse(CarVoice.same("कल", "काला"))
@@ -46,7 +47,7 @@ class CarVoiceTest {
         fun all(want: VoiceAct, vararg said: String) = said.forEach { assertEquals(want, act(it), it) }
         all(VoiceAct.Pause, "pause", "Stop", "pause the video", "stop this song", "ruko", "roko", "gaana band karo", "video rok do", "रुको", "बंद करो", "वीडियो रोक दो", "pause karo")
         all(VoiceAct.Resume, "resume", "play", "continue", "keep playing", "chalao", "video chalao", "चलाओ", "chalu karo")
-        all(VoiceAct.Next, "next", "next video", "skip", "skip this song", "play the next video", "agla", "agla gaana chalao", "agla video", "next karo", "gaana badlo", "अगला गाना बजाओ", "अगला", "गाना बदलो", "नेक्स्ट", "Unskip par agla gaana")
+        all(VoiceAct.Next, "next", "next video", "skip", "skip this song", "play the next video", "agla", "agla gaana chalao", "agla video", "next karo", "gaana badlo", "अगला गाना बजाओ", "अगला", "गाना बदलो", "नेक्स्ट", "Vidzee par agla gaana")
         all(VoiceAct.Previous, "previous", "previous video", "go back to the previous song", "pichla gaana chalao", "पिछला वीडियो चलाओ")
         all(VoiceAct.Restart, "start over", "play it again", "from the beginning", "phir se chalao", "शुरू से चलाओ", "dobara chalao")
         all(VoiceAct.Seek(1, 30), "skip 30 seconds", "go forward 30 seconds", "30 second aage", "tees second aage karo", "तीस सेकंड आगे करो", "skip ahead 30 seconds", "forward 30s")

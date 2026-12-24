@@ -247,7 +247,7 @@ class VidsPlayer(
     private var tries = 0
     private var waitUntil = 0L
     private val awake: PowerManager.WakeLock? = runCatching {
-        context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "unskip:signal").apply { setReferenceCounted(false) }
+        context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vidzee:signal").apply { setReferenceCounted(false) }
     }.getOrNull()
     /** Where it stood when the signal went. */
     private var stoodAt: Pair<String, Long>? = null

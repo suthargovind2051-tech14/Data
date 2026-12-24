@@ -1,28 +1,28 @@
-# Unskip (was Play Pro): handoff
+# Vidzee (was Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 24 December 2026, for version 1.0.106.
+Prepared 24 December 2026, for version 1.0.108.
 
 ## 1. What to attach to the new chat
 
-1. `Unskip-1.0.106-source.zip` (the full project, with this file inside)
+1. `Vidzee-1.0.108-source.zip` (the full project, with this file inside)
 2. This file, `HANDOFF.md`
 
 First message you can paste:
 
-> This is my Android app Unskip. Unzip the source, read HANDOFF.md first, set up the Android SDK, and confirm you can build it before changing anything. Then wait for my instructions.
+> This is my Android app Vidzee. Unzip the source, read HANDOFF.md first, set up the Android SDK, and confirm you can build it before changing anything. Then wait for my instructions.
 
 **Keep the zip private.** It holds the app's signing key and its password (section 5).
 
 ## 2. What the app is
 
-Unskip plays YouTube videos without ads, on phones, tablets, rear seat screens that run Android, and Android TV / Google TV. It also shows in Android Auto, sound only. One APK covers all of them; it picks the layout by itself.
+Vidzee plays YouTube videos without ads, on phones, tablets, rear seat screens that run Android, and Android TV / Google TV. It also shows in Android Auto, sound only. One APK covers all of them; it picks the layout by itself.
 
 | | |
 |---|---|
-| App name | Unskip, set once in `gradle.properties` (`appName`). It was Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
+| App name | Vidzee, set once in `gradle.properties` (`appName`). It was Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.106, versionCode 106 |
+| This version | 1.0.108, versionCode 108 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -30,6 +30,12 @@ Unskip plays YouTube videos without ads, on phones, tablets, rear seat screens t
 It started inside the Vibe Music project and shares that project's `core` engine. This zip is standalone and no longer needs Vibe Music.
 
 ## 3. What it does today
+
+**New in 1.0.108: the name Vidzee and a red icon**
+The owner: "Change the Name to Vidzee and use the cureent icon with red color instead of yellow and build" (24 December 2026). The app was Unskip from 1.0.101 to 1.0.107, and Play Pro before; older parts of this file use those names. Package and signing key are the same, so it installs over them and keeps everything.
+1. **Name:** `appName` in `gradle.properties`; every screen, message, the notification and Android Auto follow. Voice knows Vidzee the way recognisers spell it (`CarVoice.VIDZEE`), and still answers to Unskip.
+2. **Icon:** the same TV in red, from `play-pro/vidzee-assets`. The app's own accent was already red; there was no yellow in the screens.
+3. **Updates under the new name:** 1.0.102 to 1.0.107 look only for `Unskip-<version>.json`. `tools/release.py` therefore writes the description twice, as `Vidzee-...json` and `Unskip-...json`, both naming the same `Vidzee-...apk.part` files. Upload both for as long as someone may still have an old version. Vidzee itself reads either name.
 
 **New in 1.0.107: tablets, voice and the road**
 The owner asked whether the app works "100% smoothly and perfectly on tv and tablet and phones and android auto while car is driving" with voice. Everything was gone through as if it didn't, and what was found is fixed. The look stays: two redesigns were drawn as pictures and turned down (their words, 24 December 2026: "I dont need this much change in ui"). Don't bring them up again.
@@ -159,12 +165,12 @@ The app reads the public Drive folder set as `updatesFolder` in `gradle.properti
    python3 tools/release.py vids/build/outputs/apk/release/vids-release.apk out \
      --code 103 --date 2026-12-31 --note "First thing that is new" --note "Second thing"
    ```
-   It writes `Unskip-1.0.103.apk.part1`, `.part2` and so on (5 MB at most each) and `Unskip-1.0.103.json`.
-3. Upload all the parts to the folder first, and the json last. Keep the file names exactly as they are.
+   It writes `Vidzee-1.0.103.apk.part1`, `.part2` and so on (5 MB at most each), `Vidzee-1.0.103.json`, and the same json as `Unskip-1.0.103.json` for versions up to 1.0.107.
+3. Upload all the parts to the folder first, and the two json files last. Keep the file names exactly as they are.
 
 **Drive ids are not needed.** The json lists the parts by file name, and the app finds their ids in the folder's own list. (A part may also carry an `id`, which then wins.) A version whose parts are not all there yet is skipped, so a half finished upload does no harm. Old versions can stay or go.
 
-The app takes only an APK that has the same package, a higher versionCode, the sizes and SHA-256 in the json, and this app's own signing certificate. Then Android's installer asks the person. The first time, Android wants "Install unknown apps" switched on for Unskip; the app explains it and opens that page. Versions 1.0.101 and older have no updater, so 1.0.102 has to be installed by hand once.
+The app takes only an APK that has the same package, a higher versionCode, the sizes and SHA-256 in the json, and this app's own signing certificate. Then Android's installer asks the person. The first time, Android wants "Install unknown apps" switched on for Vidzee; the app explains it and opens that page. Versions 1.0.101 and older have no updater, so 1.0.102 has to be installed by hand once.
 
 Code: `core/.../vids/Updates.kt` (reading the folder, checks), `data/Updater.kt` (download, install), `ui/Update.kt` and `ui/TvSettings.kt` (screens).
 
@@ -217,11 +223,11 @@ core/src/main/kotlin/com/keval/music/core/
   everything else       Vibe Music's engine, not used by Unskip except small shared helpers
 ```
 
-## 7. State of 1.0.107
+## 7. State of 1.0.108
 
 | Check | Result |
 |---|---|
-| Release APK | Builds, signed with the same key, versionCode 107, about 7.7 MB |
+| Release APK | Builds, signed with the same key, versionCode 108, about 7.7 MB |
 | Engine tests (`core`) | 337 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
 | App tests | 132 passed, on the code as written and again on the code after R8 (both sign-in ways, sync, the car and every screen), with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, search, Mixes and what plays next, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, four rear seat sizes, tablets and an unfolded phone both ways, and halves of a split screen. `RoadTest` loads real sound over a line that breaks, refuses links and comes back, and simulates calls and navigation voices |
 | Live Google Drive | Not tested: the build machine can't open Google Drive. The folder page is read the way the owner's MoneyWise app reads it |

@@ -31,7 +31,7 @@ sealed interface VoiceAct {
 
 /**
  * Understands spoken requests in English, in Hindi letters, and in Hindi written with English
- * letters, which is how speech recognisers in India mix them: "Kesariya chalao Unskip par".
+ * letters, which is how speech recognisers in India mix them: "Kesariya chalao Vidzee par".
  */
 object CarVoice {
     private const val END = "(?=\\s|$)"
@@ -58,10 +58,12 @@ object CarVoice {
     private const val THING = "(?:music|songs?|videos?|gaa?n[ae]|geet|म्यूज़िक|म्यूजिक|संगीत|गाना|गाने|गीत|वीडियो|विडियो)"
     private val ANYTHING = rx("^(?:(?:some|a|any|koi|ek|kuch|kuchh|thoda|कोई|एक|कुछ|थोड़ा)\\s+)?(?:(?:good|acch?a|acch?e|achh?a|achh?e|अच्छा|अच्छे)\\s+)?(?:(?:sa|se|सा|से)\\s+)?(?:$THING|something|anything|it|kuch|kuchh|कुछ)?$")
 
-    /** The app's name however a recogniser spells it: "Play Pro", "PlayPro"; "un skip", "अनस्किप". */
+    private const val VIDZEE = "(?:(?:vid|wid|veed|video)[\\s-]*(?:zee+|z[iy]e?|ze|z|jee|ji|see|sy)|व[िी]ड़?्?[\\s-]*(?:\u095B|ज\u093C?)[ीि])"
+    private const val UNSKIP = "(?:(?:un|an)[\\s-]*s[kc]ipp?(?:ed|s)?|अन[\\s-]*स्क[िी]प)"
+    /** The app's name however a recogniser spells it: "vid zee", "Vidzy", "विडज़ी". The name it had before still counts. */
     private fun name(app: String): String {
         val plain = app.trim().split(Regex("\\s+")).joinToString("\\s*") { Regex.escape(it) }
-        return if (app.equals("Unskip", true)) "(?:$plain|(?:un|an|on|in)[\\s-]*s[kc]ipp?(?:ed|s)?|अन[\\s-]*स्क[िी]प)" else plain
+        return if (app.equals("Vidzee", true)) "(?:$plain|$VIDZEE|$UNSKIP)" else plain
     }
     private const val YOUTUBE = "(?:you\\s*tube|यू\\s*ट्यूब)"
     private const val ON = "(?:on|in|from|using|with|via)"

@@ -161,10 +161,10 @@ class TouchScreensTest {
         rule.onNodeWithContentDescription("Clear all watch history").performClick()
         rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
         rule.onNodeWithText("Clear here and on YouTube").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Clear only in Unskip").assertIsDisplayed()
+        rule.onNodeWithText("Clear only in Vidzee").assertIsDisplayed()
         // Dialogs can't be drawn in a test below Android 9.
         if (android.os.Build.VERSION.SDK_INT >= 28) shot("$name-7-clear")
-        rule.onNodeWithText("Clear only in Unskip").performClick()
+        rule.onNodeWithText("Clear only in Vidzee").performClick()
         waitFor("cleared") { app.library.data.value.history.isEmpty() }
         assertTrue("YouTube's own stays", app.youTube.history.isNotEmpty())
         rule.runOnIdle { nav.goTab(0); nav.push(Page.Settings) }

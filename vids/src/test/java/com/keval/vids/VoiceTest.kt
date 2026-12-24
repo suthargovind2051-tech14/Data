@@ -70,7 +70,7 @@ class VoiceTest {
     }
 
     @Test fun theAssistantCanPlayAndSearchAndIsHeardOnce() {
-        open(Intent("com.google.android.gms.actions.SEARCH_ACTION").putExtra(SearchManager.QUERY, "chai on Unskip"))
+        open(Intent("com.google.android.gms.actions.SEARCH_ACTION").putExtra(SearchManager.QUERY, "chai on Vidzee"))
         settle { app.youTube.searched.contains("chai") && seen("Yours 1") }
         on!!.close()
         open(Intent("android.media.action.MEDIA_PLAY_FROM_SEARCH").putExtra(SearchManager.QUERY, "play my watch later"))
@@ -83,7 +83,7 @@ class VoiceTest {
     @Test fun aRemotesMicrophoneButton() {
         open()
         on!!.onActivity { it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SEARCH)) }
-        settle { seen("Search Unskip") }
+        settle { seen("Search Vidzee") }
         assertNull("no recogniser here: the search page", shadowOf(app).nextStartedActivity)
         val ear = ComponentName("some.ear", "Ear")
         shadowOf(app.packageManager).addActivityIfNotPresent(ear)
