@@ -110,6 +110,9 @@ class FakeYouTube : Interceptor {
     val history = CopyOnWriteArrayList((1..120).map { "hist$it".padEnd(11, '_') })
     val asked = CopyOnWriteArrayList<String>()
     @Volatile var ended = false
+    @Volatile var offline = false
+    /** Endpoints or lists that answer with an error of YouTube's. */
+    val broken = CopyOnWriteArrayList<String>()
 
     private fun item(id: String, title: String, extra: String = "") = """{"videoRenderer":{"videoId":"$id","title":{"simpleText":"${Samples.title(id, title)}"},"ownerText":{"runs":[{"text":"${Samples.channel(id, "Coke Studio")}","navigationEndpoint":{"browseEndpoint":{"browseId":"UCcoke"}}}]},
         "lengthText":{"simpleText":"4:05"},"shortViewCountText":{"simpleText":"1.2M views"},"publishedTimeText":{"simpleText":"2 days ago"}$extra}}"""
@@ -161,7 +164,8 @@ class FakeYouTube : Interceptor {
         val req = chain.request()
         val body = Buffer().also { req.body?.writeTo(it) }.readUtf8()
         asked += req.url.encodedPath + " " + Regex(""""(browseId|continuation|feedbackTokens|videoId)":\[?"([^"]+)"""").find(body)?.groupValues?.get(2).orEmpty()
-        val code = if (ended) 401 else 200
+        if (offline) throw java.net.UnknownHostException("www.youtube.com")
+        val code = if (ended) 401 else if (broken.any { it in asked.last() }) 500 else 200
         val text = if (req.url.host.endsWith("youtube.com") && "/youtubei/" in req.url.encodedPath) answer(req.url.encodedPath, body) else ""
         return Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("x").body(text.toResponseBody("application/json".toMediaType())).build()
     }

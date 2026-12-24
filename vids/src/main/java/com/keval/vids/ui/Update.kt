@@ -128,7 +128,7 @@ private fun Notes(u: AppUpdate?, title: String) {
 }
 
 @Composable
-private fun Solid(text: String, onClick: () -> Unit) {
+fun Solid(text: String, onClick: () -> Unit) {
     Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = V.on, contentColor = V.onInk), modifier = Modifier.height(48.dp)) { Text(text, style = Type.button.copy(fontSize = 15.sp)) }
 }
 

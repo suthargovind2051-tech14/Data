@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.keval.music.core.vids.Video
 import com.keval.vids.VidsApp
+import com.keval.vids.data.AccountState
 
 // ---- Subscriptions -------------------------------------------------------------------------------
 
@@ -208,10 +209,25 @@ private fun AccountHeader() {
                     contentAlignment = Alignment.Center,
                 ) { Text(if (st.signingIn) "Signing in..." else "Sign in with Google", style = Type.button, color = V.onInk) }
             } else {
-                OutlinePill(if (st.syncing) "Syncing..." else "Sync now") { account.syncNow() }
+                if (st.ended) Solid("Sign in again") { account.requestSignIn() }
+                else OutlinePill(if (st.syncing) "Syncing..." else if (st.error != null) "Try again" else "Sync now") { account.syncNow() }
             }
         }
-        st.error?.let { Text(it, style = Type.meta, color = V.red, modifier = Modifier.padding(top = 8.dp)) }
+        AccountProblem(st)
+    }
+}
+
+/** What went wrong with the account, and the details to copy or send. */
+@Composable
+private fun AccountProblem(st: AccountState, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val e = st.error ?: return
+    Column(modifier.padding(top = 8.dp)) {
+        Text(e, style = Type.meta, color = V.red)
+        if (st.details.isNotBlank()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinePill("Copy details") { copyText(ctx, st.details) }
+            OutlinePill("Send details") { runCatching { share(ctx, "$APP_NAME details", st.details) }.onFailure { copyText(ctx, st.details) } }
+        }
     }
 }
 
@@ -314,6 +330,7 @@ fun SettingsScreen(nav: Nav) {
         LazyColumn(Modifier.weight(1f)) {
             item { Group("Account") }
             if (st.signedIn) {
+                if (st.ended) item { ValueRow("Sign in again", "YouTube ended this sign-in") { account.requestSignIn() } }
                 item { ValueRow("Signed in as ${st.name.ifBlank { "your channel" }}", listOf(st.handle, st.email).filter { it.isNotBlank() }.joinToString(" · ")) {} }
                 item {
                     ValueRow(
@@ -327,12 +344,12 @@ fun SettingsScreen(nav: Nav) {
                 item { ValueRow("Sign in to YouTube", "Sync your history, likes, Watch later, playlists and subscriptions, and comment") { account.requestSignIn() } }
                 item {
                     Text(
-                        "You sign in on Google's own page inside $APP_NAME. Your sign-in stays locked on this device and is only ever sent to YouTube.",
+                        "Pick a Google account that's on this device, or sign in on Google's own page. Your sign-in stays locked on this device and is only ever sent to YouTube.",
                         style = Type.meta.copy(fontSize = 13.sp), color = V.ink2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     )
                 }
             }
-            st.error?.let { e -> item { Text(e, style = Type.meta, color = V.red, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) } }
+            if (st.error != null) item { AccountProblem(st, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) }
             item { Group("General") }
             item { ValueRow("Appearance", listOf("Use device theme", "Light theme", "Dark theme")[theme.coerceIn(0, 2)]) { pick = "theme" } }
             item { ValueRow("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { pick = "layout" } }

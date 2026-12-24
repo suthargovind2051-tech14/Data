@@ -1,11 +1,11 @@
 # Unskip (was Play Pro): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 24 December 2026, for version 1.0.102.
+Prepared 24 December 2026, for version 1.0.103.
 
 ## 1. What to attach to the new chat
 
-1. `Unskip-1.0.102-source.zip` (the full project, with this file inside)
+1. `Unskip-1.0.103-source.zip` (the full project, with this file inside)
 2. This file, `HANDOFF.md`
 
 First message you can paste:
@@ -22,7 +22,7 @@ Unskip plays YouTube videos without ads, on phones, tablets, rear seat screens t
 |---|---|
 | App name | Unskip, set once in `gradle.properties` (`appName`). It was Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.102, versionCode 102 |
+| This version | 1.0.103, versionCode 103 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -30,6 +30,11 @@ Unskip plays YouTube videos without ads, on phones, tablets, rear seat screens t
 It started inside the Vibe Music project and shares that project's `core` engine. This zip is standalone and no longer needs Vibe Music.
 
 ## 3. What it does today
+
+**New in 1.0.103**
+1. **Sign in with an account that's on the device.** Android's own account list, then Android is asked to sign that account in on Google's page (`weblogin`, the way browsers do it, asked for openly as Unskip). Google may refuse this for apps other than its own; then Google's page opens with the email filled in and the person confirms there. It can't be tested without a real account, so expect the second way. Signing in with a code, as YouTube on TVs does, was left out: it needs the YouTube TV app's own Google credentials, and what it gives only works for TV requests.
+2. **The error after signing in.** The page used to close as soon as Google's cookies were there, which could be before YouTube set its own (`LOGIN_INFO`), so the first sync was answered as a visitor. The page also stayed alive behind the app and could renew the session just kept. Now it waits for YouTube's part, asks YouTube who it is before keeping anything, and closes the page first. This is the likely cause, read from the code; the owner hasn't said what the error was.
+3. **Errors that say what failed**, with Try again, Copy details and Send details (a TV shows them). A wrong clock is worked round for YouTube's own requests. One list that fails no longer stops the others. "Sign in again" shows when YouTube ends a sign-in.
 
 **New in 1.0.102**
 1. **Updates from inside the app**, on phone, TV and touch screens: a check when the app opens (at most every 6 hours) and in Settings > App update, with what's new, progress, resume and retry. "Later" keeps that version quiet for 3 days. The question never shows over a video. Section 4a has the details.
@@ -63,7 +68,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - Watched videos can be added to YouTube history (on by default, switch in Settings).
 - More detail: `docs/youtube-sign-in.md`. It also covers Vibe Music; ignore those parts.
 
-**Not in the app:** video downloads, casting, an in-app updater, sponsor skipping.
+**Not in the app:** video downloads, casting, sponsor skipping.
 
 ## 4. Build it
 
@@ -141,6 +146,7 @@ vids/src/main/java/com/keval/vids/
   data/Store.kt         library.json (history, likes, later, subscriptions, searches) and Settings
   data/Account.kt       YouTube account: sync, actions, its own lists, clearing history
   data/Feeds.kt         what fills Home, Shorts, Subscriptions and search, signed in or out
+  data/SignInReport.kt  the details behind Copy details: no email, password, link or key in them
   data/WebSession.kt    encrypted cookies; the hidden page that records history
   ui/Root.kt            navigation, tabs, mini player, and AppModel (what fills Home, Shorts, Subscriptions)
   ui/Watch.kt           phone watch page and its sheets
@@ -154,17 +160,19 @@ core/src/main/kotlin/com/keval/music/core/
   vids/WatchHistory.kt  merging and clearing history; UpNext, CarTree, CarVoice: queue, car lists, voice words
   vids/YtAccount.kt     channel and playlist id helpers, plus an older Google API client that is not used
   yt/YtWeb.kt           signed-in YouTube calls
+  yt/GoogleSignIn.kt    addresses and rules of the sign-in: which page is which, when YouTube has finished
   everything else       Vibe Music's engine, not used by Unskip except small shared helpers
 ```
 
-## 7. State of 1.0.102
+## 7. State of 1.0.103
 
 | Check | Result |
 |---|---|
-| Release APK | Builds, signed with the same key, versionCode 102 |
-| Engine tests (`core`) | 303 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
-| App tests | 56 passed, with stand-ins for YouTube and Google Drive: account and history, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, and four rear seat sizes |
+| Release APK | Builds, signed with the same key, versionCode 103 |
+| Engine tests (`core`) | 311 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
+| App tests | 77 passed, with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, and four rear seat sizes |
 | Live Google Drive | Not tested: the build machine can't open Google Drive. The folder page is read the way the owner's MoneyWise app reads it |
+| Google's sign-in page | Opens with an email in its address, checked with a made-up one. No real account was used |
 | Live YouTube | Not tested from the build machine, which can't open YouTube |
 | Android's installer, a real TV, TV box, phone, car or rear seat screen | Not tested |
 

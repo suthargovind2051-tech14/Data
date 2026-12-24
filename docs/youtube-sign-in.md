@@ -10,16 +10,40 @@ own sign-in page, inside the app**. There is no Google Cloud setup, no test-user
 - **Vibe Music:** Settings → **YouTube Music** → **Connect YouTube Music**
   (also on the Import page, under "Your YouTube Music library").
 
+### Unskip: pick an account that's already on the device (from 1.0.103)
+
+1. **Pick an account** opens Android's own list of the Google accounts on the device. Unskip learns
+   only the one you pick.
+2. Android is asked to sign that account in to YouTube, the way it does for browsers. If Google
+   agrees, nothing more is needed.
+3. Google may refuse this for apps other than its own. Unskip then opens Google's page with your
+   email filled in, and you confirm there (a prompt on your phone, a saved password, or the
+   password). Which of these you get is Google's choice, and an app can't skip it.
+4. When YouTube has finished its part, Unskip asks YouTube who you are and only then keeps the
+   sign-in and closes the page.
+
+**Type an email instead** opens Google's page empty. A device with no Google on it (some TV boxes
+and rear seat screens) goes straight there.
+
+### Vibe Music
+
 Google's page opens inside the app. Sign in as usual (password, 2-step verification). When it
 reaches YouTube signed in, the page closes by itself and the first sync starts.
 
-If Google shows **"This browser or app may not be secure"**, close the page and try again once;
-if it keeps showing, sign in with a different method on that page (for example "Try another way"
-or a passkey). This message comes from Google and depends on the account.
+### When it fails
+
+Unskip says which step failed and offers **Try again**, **Copy details** and **Send details** (a TV
+shows the details, to take a picture of). The details hold the app and Android versions, the device's
+make and model, the pages passed (without what follows the address), which parts of the session were there (by name only) and the
+error. They never hold an email, a password or a sign-in key.
+
+If Google says **"This browser or app may not be secure"**, that's Google's own check of the
+account and device. Try again, or use another account.
 
 ## Where the sign-in is kept
 
-What you type goes to Google, not to the apps. Afterwards the app keeps YouTube's sign-in
+What you type goes to Google, not to the apps. (Unskip can put the email you picked into Google's
+box; it reads nothing on that page.) Afterwards the app keeps YouTube's sign-in
 (the same cookies the website uses) **on the phone only**, locked with a key from Android's
 keystore, and only ever sends it to YouTube. Sign out (Unskip) or Disconnect (Vibe Music)
 deletes it.

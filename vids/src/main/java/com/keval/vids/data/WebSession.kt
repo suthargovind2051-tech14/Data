@@ -28,9 +28,18 @@ class SessionVault(context: Context, private val name: String) {
 
     fun load(): String? = cached ?: prefs.getString(name, null)?.let { decrypt(it) }?.also { cached = it }
 
-    fun save(cookies: String) {
+    /** False when this device's key store wouldn't lock it: it then lasts until the app closes, and is never written down unlocked. */
+    fun save(cookies: String): Boolean {
         cached = cookies
-        prefs.edit().putString(name, encrypt(cookies)).apply()
+        val locked = runCatching { encrypt(cookies) }.getOrElse {
+            // A key the device lost track of (some boxes do, after an update): make a new one, once.
+            runCatching {
+                KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(ALIAS)
+                encrypt(cookies)
+            }.getOrNull()
+        }
+        prefs.edit().apply { if (locked != null) putString(name, locked) else remove(name) }.apply()
+        return locked != null
     }
 
     fun clear() {
@@ -122,8 +131,14 @@ class WatchMarker(private val app: Context, private val vault: SessionVault, pri
         }, 1_000)
     }
 
+    /** YouTube refreshes parts of the sign-in while its page is open, and the old ones stop working; keep the newest. */
+    private fun keepNewest() {
+        CookieManager.getInstance().getCookie("https://www.youtube.com")?.takeIf { YtAuth.signedIn(it) && it != vault.load() }?.let { vault.save(it) }
+    }
+
     private fun stop(w: WebView) {
         running = false
+        keepNewest()
         runCatching { w.stopLoading(); w.loadUrl("about:blank") }
     }
 
@@ -138,8 +153,7 @@ class WatchMarker(private val app: Context, private val vault: SessionVault, pri
             override fun onPageFinished(view: WebView, url: String) {
                 // Silent: keep the page's video muted while YouTube records the watch.
                 view.evaluateJavascript(MUTE, null)
-                // YouTube refreshes parts of the sign-in as you use it; keep the newest.
-                CookieManager.getInstance().getCookie("https://m.youtube.com")?.takeIf { YtAuth.signedIn(it) }?.let { vault.save(it) }
+                keepNewest()
             }
         }
     }

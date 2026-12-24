@@ -176,7 +176,7 @@ class AppModel(val scope: CoroutineScope) {
             }
         }
         scope.launch {
-            app.account.state.map { it.signedIn }.distinctUntilChanged().drop(1).collect {
+            app.account.state.map { it.signedIn to it.signIns }.distinctUntilChanged().drop(1).collect {
                 feeds.reset()
                 homePagers.clear()
                 homeLists.clear()

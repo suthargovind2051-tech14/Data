@@ -423,7 +423,8 @@ private fun TvYou(nav: Nav) {
                             )
                             st.error?.let { Text(it, color = V.red, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
                         }
-                        if (st.signedIn) TvButton(if (st.syncing) "Syncing..." else "Sync now", spot = "sync") { account.syncNow() }
+                        if (st.ended) TvButton("Sign in again", spot = "signin") { account.requestSignIn() }
+                        else if (st.signedIn) TvButton(if (st.syncing) "Syncing..." else "Sync now", spot = "sync") { account.syncNow() }
                         else TvButton(if (st.signingIn) "Signing in..." else "Sign in", spot = "signin") { account.requestSignIn() }
                     }
                     Row(Modifier.padding(start = TV_START), horizontalArrangement = Arrangement.spacedBy(18.dp)) {

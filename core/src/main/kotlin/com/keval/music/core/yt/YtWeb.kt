@@ -91,7 +91,12 @@ data class WebChannel(val id: String, val name: String, val avatar: String = "",
 /** One of your playlists. [contains]: whether it already has the video asked about. */
 data class WebPlaylist(val id: String, val title: String, val thumb: String = "", val count: Int = -1, val owner: String = "", val contains: Boolean? = null)
 
-class YtWebException(val code: Int, message: String) : Exception(message) {
+class YtWebException(
+    val code: Int,
+    message: String,
+    /** What was asked and what came back, for a problem report ("account/account_menu: 401"). */
+    val detail: String = "",
+) : Exception(message) {
     /** The sign-in ran out (or was signed out elsewhere): sign in again. */
     val signedOut: Boolean get() = code == 401
 }
@@ -112,6 +117,9 @@ class YtWeb(
     private val base: String = site.origin,
 ) {
     @Volatile var visitorData: String? = null
+    /** How far this device's clock is from YouTube's. A wrong clock (common on car screens) spoils the signature. */
+    @Volatile var clockOff: Long = 0
+        private set
 
     val signedIn: Boolean get() = YtAuth.signedIn(cookies())
 
@@ -124,6 +132,17 @@ class YtWeb(
     fun post(endpoint: String, body: JsonObject = JsonObject(emptyMap()), query: String = ""): JsonObject = post(endpoint, body, query, null)
 
     private fun post(endpoint: String, body: JsonObject, query: String, client: Client?): JsonObject {
+        val before = clockOff
+        return try {
+            ask(endpoint, body, query, client)
+        } catch (e: YtWebException) {
+            // Turned away, and the clock turned out to be wrong: sign again with YouTube's time.
+            if (!e.signedOut || kotlin.math.abs(clockOff - before) < CLOCK_MS) throw e
+            ask(endpoint, body, query, client)
+        }
+    }
+
+    private fun ask(endpoint: String, body: JsonObject, query: String, client: Client?): JsonObject {
         val c = cookies() ?: throw YtWebException(401, "Sign in to YouTube first.")
         val sapisid = YtAuth.sapisid(c) ?: throw YtWebException(401, "Sign in to YouTube again.")
         val name = client?.name ?: site.clientName
@@ -147,7 +166,7 @@ class YtWeb(
         val req = Request.Builder().url("$url/youtubei/v1/$endpoint?prettyPrint=false$query")
             .post(full.toString().toRequestBody(JSON))
             .header("Cookie", c)
-            .header("Authorization", YtAuth.header(sapisid, origin, clock() / 1000))
+            .header("Authorization", YtAuth.header(sapisid, origin, (clock() + clockOff) / 1000))
             .header("Origin", origin)
             .header("X-Origin", origin)
             .header("Referer", "$origin/")
@@ -159,11 +178,12 @@ class YtWeb(
             .build()
         http.newCall(req).execute().use { res ->
             val text = res.body?.string().orEmpty()
-            if (!res.isSuccessful) throw YtWebException(if (res.code == 401 || res.code == 403 && "SIGNIN" in text) 401 else res.code, explain(res.code))
-            val o = runCatching { json.parseToJsonElement(text) as JsonObject }.getOrElse { throw YtWebException(502, "YouTube sent something unexpected. Try again.") }
+            res.headers.getDate("Date")?.let { d -> (d.time - clock()).let { off -> clockOff = if (kotlin.math.abs(off) >= CLOCK_MS) off else 0 } }
+            if (!res.isSuccessful) throw YtWebException(if (res.code == 401 || res.code == 403 && "SIGNIN" in text) 401 else res.code, explain(res.code), "$endpoint: ${res.code}")
+            val o = runCatching { json.parseToJsonElement(text) as JsonObject }.getOrElse { throw YtWebException(502, "YouTube sent something unexpected. Try again.", "$endpoint: ${res.code}, not readable") }
             o.obj("responseContext")?.str("visitorData")?.let { visitorData = it }
             if (o.obj("responseContext")?.obj("mainAppWebResponseContext")?.get("loggedOut")?.let { (it as? JsonPrimitive)?.contentOrNull } == "true") {
-                throw YtWebException(401, "Your YouTube sign-in ended. Sign in again.")
+                throw YtWebException(401, "Your YouTube sign-in ended. Sign in again.", "$endpoint: ${res.code}, YouTube sees a visitor")
             }
             return o
         }
@@ -194,7 +214,10 @@ class YtWeb(
 
     fun account(): WebAccount {
         val r = post("account/account_menu")
-        return YtParse.account(r) ?: throw YtWebException(401, "Sign in to YouTube again.")
+        YtParse.account(r)?.let { return it }
+        // Signed in, but without a name to show (a Google account that never opened a channel).
+        if (YtParse.firstString(r["responseContext"] ?: JsonObject(emptyMap()), "loggedOut") == "false") return WebAccount("")
+        throw YtWebException(401, "Sign in to YouTube again.", "account/account_menu: 200, no account in it")
     }
 
     // ---- Lists ---------------------------------------------------------------------------------
@@ -458,6 +481,8 @@ class YtWeb(
 
     companion object {
         private val JSON = "application/json".toMediaType()
+        /** A clock this far off counts as wrong. */
+        private const val CLOCK_MS = 90_000L
         private val json = Json { ignoreUnknownKeys = true }
         /** A desktop browser, like the website itself. */
         const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"

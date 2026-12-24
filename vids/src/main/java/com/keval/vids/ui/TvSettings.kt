@@ -65,12 +65,13 @@ fun TvSettings(nav: Nav) {
     val first = remember { FocusRequester() }
     var choice by remember { mutableStateOf<Choice?>(null) }
     var signOut by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(false) }
     val scope = LocalTvScope.current
     val page = LocalTvPage.current
     var back by remember { mutableStateOf<FocusRequester?>(null) }
     TvFocus(first)
     // Closing a list of choices goes back to the row it came from.
-    fun closed() { choice = null; signOut = false; val b = back; scope { delay(60); runCatching { b?.requestFocus() } } }
+    fun closed() { choice = null; signOut = false; details = false; val b = back; scope { delay(60); runCatching { b?.requestFocus() } } }
 
     Row(Modifier.fillMaxSize()) {
         TvPin(200.dp) {
@@ -82,6 +83,8 @@ fun TvSettings(nav: Nav) {
                     else TvSetting("Sign in to YouTube", "See your own suggestions, history and playlists", fr = first) { app.account.requestSignIn() }
                 }
                 st.error?.let { e -> item { Text(e, color = V.red, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 18.dp)) } }
+                if (st.ended) item { TvSetting("Sign in again", "YouTube ended this sign-in") { app.account.requestSignIn() } }
+                if (st.error != null && st.details.isNotBlank()) item { TvSetting("What went wrong", "Details you can take a picture of") { back = it; details = true } }
                 if (st.signedIn) item { TvSetting("Add to YouTube history", "Videos you watch here show in your YouTube history", on = ytHistory) { s.ytHistory.value = !ytHistory } }
                 item { TvGroup("Playing") }
                 item { TvSetting("Autoplay next video", "When a video ends, play the next one", on = autoplay) { s.autoplay.value = !autoplay } }
@@ -106,6 +109,7 @@ fun TvSettings(nav: Nav) {
             )
         }
     }
+    if (details) TvDetails(st.details) { closed() }
     choice?.let { c ->
         val on = remember(c) { FocusRequester() }
         FocusOnce(on, key = c)

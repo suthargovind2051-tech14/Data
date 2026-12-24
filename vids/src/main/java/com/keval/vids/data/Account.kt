@@ -12,6 +12,7 @@ import com.keval.music.core.vids.YtSub
 import com.keval.music.core.vids.feedOf
 import com.keval.music.core.vids.historyFeed
 import com.keval.music.core.vids.toVideo
+import com.keval.music.core.yt.WebAccount
 import com.keval.music.core.yt.WebNext
 import com.keval.music.core.yt.WebPage
 import com.keval.music.core.yt.WebVideo
@@ -50,6 +51,10 @@ data class AccountState(
     val signingIn: Boolean = false,
     /** YouTube ended the sign-in: sign in again. */
     val ended: Boolean = false,
+    /** What failed, for the person to copy or send (no email, password or key in it). */
+    val details: String = "",
+    /** Goes up with each sign-in, so your lists load again after signing in once more or as someone else. */
+    val signIns: Int = 0,
 )
 
 /**
@@ -60,11 +65,11 @@ data class AccountState(
  * subscribing, saving, Watch later and comments happen on YouTube at once; and what you watch
  * here is added to your YouTube history.
  */
-class YtAccount(private val app: Context, private val library: Library, http: OkHttpClient) {
+class YtAccount(private val app: Context, private val library: Library, private val client: OkHttpClient) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs = app.getSharedPreferences("account", Context.MODE_PRIVATE)
     private val vault = SessionVault(app, "youtube")
-    private val web = YtWeb(http, YtSite.YOUTUBE, { vault.load() })
+    private val web = YtWeb(client, YtSite.YOUTUBE, { vault.load() })
     private val _state = MutableStateFlow(
         AccountState(
             signedIn = vault.load() != null,
@@ -103,18 +108,33 @@ class YtAccount(private val app: Context, private val library: Library, http: Ok
     }
 
     fun requestSignIn() {
-        _state.update { it.copy(error = null) }
         _signInRequests.tryEmit(Unit)
     }
 
+    /** Asks YouTube who [cookies] belong to, before they're kept. Fails with YouTube's reason. */
+    suspend fun check(cookies: String): WebAccount = withContext(Dispatchers.IO) { YtWeb(client, YtSite.YOUTUBE, { cookies }).account() }
+
     /** The sign-in page finished: keep the session and bring your account in. */
-    fun onWebSignIn(cookies: String) {
-        vault.save(cookies)
+    fun onWebSignIn(cookies: String, me: WebAccount? = null) {
+        val kept = vault.save(cookies)
         val first = !prefs.getBoolean("signedIn", false)
         prefs.edit().putBoolean("signedIn", true).putBoolean("merged", !first && prefs.getBoolean("merged", false)).apply()
-        _state.update { it.copy(signedIn = true, signingIn = false, error = null, ended = false) }
-        toast("Signed in to YouTube. Syncing your account...")
+        if (me != null) saveMe(me)
+        _state.update { it.copy(signedIn = true, signingIn = false, error = null, ended = false, details = "", signIns = it.signIns + 1) }
+        toast(
+            if (kept) "Signed in to YouTube. Bringing in your history and playlists..."
+            else "Signed in. This device couldn't keep the sign-in safely, so you'll sign in again after closing the app.",
+        )
         scope.launch { sync() }
+    }
+
+    private fun saveMe(me: WebAccount) {
+        prefs.edit().putString("name", me.name).putString("handle", me.handle).putString("avatar", me.photo).putString("email", me.email).apply()
+        _state.update { it.copy(name = me.name, handle = me.handle, avatar = me.photo, email = me.email) }
+    }
+
+    private fun failed(e: Exception, message: String, ended: Boolean) = _state.update {
+        it.copy(error = message, ended = ended, details = SignInReport.sync(app, e, web.clockOff))
     }
 
     fun signOut() {
@@ -132,7 +152,7 @@ class YtAccount(private val app: Context, private val library: Library, http: Ok
         try {
             web.block()
         } catch (e: YtWebException) {
-            if (e.signedOut) withContext(Dispatchers.Main) { _state.update { it.copy(error = ENDED, ended = true) } }
+            if (e.signedOut) withContext(Dispatchers.Main) { failed(e, ENDED, ended = true) }
             throw e
         }
     }
@@ -192,15 +212,17 @@ class YtAccount(private val app: Context, private val library: Library, http: Ok
         if (!syncLock.tryLock()) return
         _state.update { it.copy(syncing = true) }
         try {
-            val me = call { account() }
-            prefs.edit().putString("name", me.name).putString("handle", me.handle).putString("avatar", me.photo).putString("email", me.email).apply()
-            _state.update { it.copy(name = me.name, handle = me.handle, avatar = me.photo, email = me.email.ifBlank { it.email }) }
+            // Your name failing to load is no reason to leave the lists out; an ended sign-in is.
+            try { saveMe(call { account() }) } catch (e: YtWebException) { if (e.signedOut) throw e }
+            var failure: Throwable? = null
+            fun <T> kept(r: Result<T>): T? = r.onFailure { if (it is CancellationException) throw it; failure = failure ?: it }.getOrNull()
             coroutineScope {
-                val subs = async { runCatching { call { subscriptions() } }.getOrNull() }
-                val liked = async { runCatching { call { liked(300) } }.getOrNull() }
-                val later = async { runCatching { call { watchLater(300) } }.getOrNull() }
-                val lists = async { runCatching { call { playlists() } }.getOrNull() }
-                val history = async { runCatching { call { history(200) } }.getOrNull() }
+                val subs = async { kept(runCatching { call { subscriptions() } }) }
+                val liked = async { kept(runCatching { call { liked(300) } }) }
+                val later = async { kept(runCatching { call { watchLater(300) } }) }
+                val lists = async { kept(runCatching { call { playlists() } }) }
+                val history = async { kept(runCatching { call { history(200) } }) }
+                if (listOf(subs, liked, later, lists, history).map { it.await() }.all { it == null }) throw failure ?: IllegalStateException("Couldn't sync with YouTube.")
                 val merge = !prefs.getBoolean("merged", false)
                 library.fromYouTube(
                     subs = subs.await()?.map { YtSub(it.id, Channel("https://www.youtube.com/channel/${it.id}", it.name, it.avatar)) },
@@ -211,7 +233,7 @@ class YtAccount(private val app: Context, private val library: Library, http: Ok
                     history = history.await()?.map { it.toVideo() },
                     since = state.value.lastSync,
                 )
-                if (merge) {
+                if (merge && liked.await() != null && subs.await() != null) {
                     // What you had in the app before signing in goes to YouTube too.
                     val ytLiked = liked.await()?.map { it.id }?.toSet().orEmpty()
                     val ytSubs = subs.await()?.map { it.id }?.toSet().orEmpty()
@@ -222,14 +244,15 @@ class YtAccount(private val app: Context, private val library: Library, http: Ok
             }
             val now = System.currentTimeMillis()
             prefs.edit().putLong("lastSync", now).apply()
-            _state.update { it.copy(syncing = false, lastSync = now, error = null, ended = false) }
+            _state.update { it.copy(syncing = false, lastSync = now, error = null, ended = false, details = "") }
         } catch (e: CancellationException) {
             throw e
         } catch (e: YtWebException) {
-            _state.update { it.copy(syncing = false, error = if (e.signedOut) ENDED else e.message, ended = e.signedOut) }
+            failed(e, if (e.signedOut) ENDED else e.message ?: "Couldn't sync with YouTube.", ended = e.signedOut)
         } catch (e: Exception) {
-            _state.update { it.copy(syncing = false, error = e.message ?: "Couldn't sync with YouTube.") }
+            failed(e, if (e is java.io.IOException) "Couldn't reach YouTube. Check the internet connection, then try again." else e.message ?: "Couldn't sync with YouTube.", ended = false)
         } finally {
+            _state.update { if (it.syncing) it.copy(syncing = false) else it }
             syncLock.unlock()
         }
     }
@@ -254,7 +277,7 @@ class YtAccount(private val app: Context, private val library: Library, http: Ok
     private fun <T> read(block: YtWeb.() -> T): T = try {
         web.block()
     } catch (e: YtWebException) {
-        if (e.signedOut) _state.update { it.copy(error = ENDED, ended = true) }
+        if (e.signedOut) failed(e, ENDED, ended = true)
         throw e
     }
 

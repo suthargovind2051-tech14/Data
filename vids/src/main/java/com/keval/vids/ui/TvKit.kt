@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -210,10 +211,15 @@ fun TvFocus(first: FocusRequester, key: Any? = Unit, enabled: Boolean = true) {
 /** Requests focus once, a moment after it's laid out. */
 @Composable
 fun FocusOnce(fr: FocusRequester, key: Any? = Unit, enabled: Boolean = true) {
+    val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(key, enabled) {
         if (!enabled) return@LaunchedEffect
-        delay(80)
-        runCatching { fr.requestFocus() }
+        // On a screen that has only just opened, Android can turn the first request down: ask until it's taken.
+        repeat(12) {
+            delay(80)
+            runCatching { fr.requestFocus() }
+            if (view.hasFocus()) return@LaunchedEffect
+        }
     }
 }
 
@@ -541,3 +547,14 @@ fun TvAsk(title: String, text: String, buttons: List<Pair<String, () -> Unit>>, 
         }
     }
 }
+
+/** A problem's details in small print, to read out or take a picture of. */
+@Composable
+fun TvDetails(text: String, onBack: () -> Unit) = TvAsk(
+    "What happened", "Take a picture of this to show what went wrong.", listOf("Done" to onBack), onBack,
+    body = {
+        Column(Modifier.padding(top = 14.dp).heightIn(max = 290.dp).clip(CARD).background(TvColors.bg).padding(14.dp)) {
+            Text(text, color = TvColors.ink, fontSize = 11.sp, lineHeight = 14.sp, overflow = TextOverflow.Ellipsis)
+        }
+    },
+)

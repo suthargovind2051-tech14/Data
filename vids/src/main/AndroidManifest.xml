@@ -17,6 +17,8 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <queries>
+        <!-- To tell whether this device can have Google accounts on it, for picking one when signing in. -->
+        <package android:name="com.google.android.gms" />
         <!-- To check that whoever browses your library really is Android Auto or Google's assistant. -->
         <package android:name="com.google.android.projection.gearhead" />
         <package android:name="com.google.android.googlequicksearchbox" />
@@ -85,7 +87,7 @@
         <activity
             android:name=".ui.SignInActivity"
             android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:windowSoftInputMode="adjustResize" />
 
         <service

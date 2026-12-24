@@ -130,4 +130,65 @@ class AccountTest {
         until("more") { app.player.watch.value!!.related.size > 20 }
         app.player.close()
     }
+
+    @Test fun aNameThatFailsDoesNotStopTheLists() {
+        app.youTube.broken += "account_menu"
+        signIn()
+        assertEquals(120, shown.size)
+        assertEquals(null, app.account.state.value.error)
+    }
+
+    @Test fun oneListThatFailsLeavesTheOthersAndAllFailingSaysSo() {
+        app.youTube.broken += "FEhistory"
+        app.account.onWebSignIn("SID=abc; SAPISID=sap; __Secure-3PSID=x")
+        until("sync") { app.account.state.value.lastSync > 0 && !app.account.state.value.syncing }
+        assertEquals("Coke Studio", app.library.data.value.subs.single().name)
+        val synced = app.account.state.value.lastSync
+        app.youTube.broken += "/browse"
+        app.youTube.broken += "get_add_to_playlist"
+        app.account.syncNow()
+        until("the error") { app.account.state.value.error != null && !app.account.state.value.syncing }
+        assertEquals("a failed sync isn't called synced", synced, app.account.state.value.lastSync)
+        assertFalse(app.account.state.value.ended)
+        assertTrue(app.account.state.value.details, "browse: 500" in app.account.state.value.details)
+        app.youTube.broken.clear()
+        app.account.syncNow()
+        until("well again") { app.account.state.value.error == null && app.account.state.value.lastSync > synced }
+        assertEquals("", app.account.state.value.details)
+    }
+
+    @Test fun offlineIsSaidPlainlyAndIsNotAnEndedSignIn() {
+        signIn()
+        app.youTube.offline = true
+        app.account.syncNow()
+        until("the error") { app.account.state.value.error != null }
+        assertEquals("Couldn't reach YouTube. Check the internet connection, then try again.", app.account.state.value.error)
+        assertFalse(app.account.state.value.ended)
+    }
+
+    @Test fun signingInAgainAfterItEndedBringsEverythingBack() {
+        signIn()
+        app.youTube.ended = true
+        app.account.syncNow()
+        until("ended") { app.account.state.value.ended }
+        assertFalse("sap" in app.account.state.value.details.substringBefore("There is no"))
+        app.youTube.ended = false
+        val n = app.account.state.value.signIns
+        app.account.onWebSignIn("SID=new; SAPISID=new; __Secure-3PSID=y; LOGIN_INFO=l")
+        until("well again") { !app.account.state.value.ended && app.account.state.value.error == null && !app.account.state.value.syncing }
+        assertEquals(n + 1, app.account.state.value.signIns)
+        assertEquals(120, shown.size)
+    }
+
+    @Test fun aBrokenKeyStoreStillSignsInForNow() {
+        val held = java.security.Security.getProvider("AndroidKeyStore")
+        java.security.Security.removeProvider("AndroidKeyStore")
+        try {
+            val vault = com.keval.vids.data.SessionVault(app, "test")
+            assertFalse(vault.save("SID=abc"))
+            assertEquals("SID=abc", vault.load())
+            assertFalse("never written down unlocked", app.getSharedPreferences("yt_session", 0).all.toString().contains("SID"))
+            assertEquals(null, com.keval.vids.data.SessionVault(app, "test").load())
+        } finally { java.security.Security.addProvider(held) }
+    }
 }
