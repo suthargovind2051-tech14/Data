@@ -11,11 +11,12 @@ for app in ("phone", "watch"):
     if git("status", "--porcelain", "--", f): sys.exit(f"commit {os.path.basename(f)} first")
     commit = git("log", "-1", "--format=%H", "--", f)
     code, name = re.search(r"versionCode='(\d+)' versionName='([^']+)'", subprocess.check_output((aapt, "dump", "badging", f), text=True, stderr=subprocess.DEVNULL)).groups()
-    if out.setdefault("name", name) != name: sys.exit("phone and watch have different versions")
+    out.setdefault("name", name) # the phone comes first; the watch may stay behind when nothing changed on it
     out["notes"] = notes
     out.update({app + "Code": int(code), app + "Url": f"https://raw.githubusercontent.com/suthargovind2051-tech14/Data/{commit}/apk/CricketCoach-{app}.apk", app + "Size": os.path.getsize(f), app + "Sha256": hashlib.sha256(open(f, "rb").read()).hexdigest()})
 old = os.path.join(here, "update.json")
 if os.path.exists(old):
     o = json.load(open(old))
-    if any(out[k] <= o[k] for k in ("phoneCode", "watchCode")): sys.exit("raise both version codes first")
+    if out["phoneCode"] <= o["phoneCode"]: sys.exit("raise the phone's version code first")
+    if out["watchCode"] < o["watchCode"] or out["watchCode"] == o["watchCode"] and out["watchSha256"] != o["watchSha256"]: sys.exit("a new watch app needs a higher version code")
 json.dump(out, open(old, "w"), indent=2, ensure_ascii=False); print(open(old).read())
