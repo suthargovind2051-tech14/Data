@@ -2,6 +2,7 @@
 
 package com.keval.vids.ui
 
+import com.keval.music.core.vids.Hit
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -320,14 +321,17 @@ fun TvChannelCard(c: Channel, fr: FocusRequester? = null, spot: String? = null, 
 
 /** A playlist: a picture with how many videos are in it. */
 @Composable
-fun TvPlaylistCard(p: PlaylistItem, spot: String? = null, onClick: () -> Unit) {
+fun TvPlaylistCard(p: PlaylistItem, spot: String? = null, fr: FocusRequester? = null, onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "playlist")
-    Column(Modifier.width(TV_CARD).grow { scale }.tvSpot(spot).onFocusChanged { focused = it.isFocused }.tvClick(onClick)) {
+    Column(
+        Modifier.width(TV_CARD).zIndex(if (focused) 1f else 0f).grow { scale }.then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+            .tvSpot(spot).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus?.invoke() }.tvClick(onClick),
+    ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(CARD).background(TvColors.card).then(if (focused) Modifier.border(3.dp, Color.White, CARD) else Modifier), contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null, tint = TvColors.ink2, modifier = Modifier.size(40.dp))
             if (p.thumb.isNotBlank()) AsyncImage(p.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (p.count >= 0) TimeBadge("${p.count} videos", Modifier.align(Alignment.BottomEnd).padding(8.dp))
+            if (p.mix || p.count >= 0) TimeBadge(if (p.mix) "Mix" else "${p.count} videos", Modifier.align(Alignment.BottomEnd).padding(8.dp))
         }
         Text(p.name, color = if (focused) Color.White else Color(0xFFE2E2E2), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         if (p.by.isNotBlank()) Text(p.by, color = TvColors.ink2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -411,23 +415,23 @@ fun <T> TvRow(items: List<T>, key: (T) -> Any, modifier: Modifier = Modifier, ga
     }
 }
 
-/** A titled row of videos that loads more as you move right. */
+/** A titled row of videos that loads more as you move right. [list]: a playlist, which plays through. */
 @Composable
 fun TvShelf(
     title: String, videos: List<Video>, nav: Nav, name: String = title, progressOf: Map<String, Float> = emptyMap(), fr: FocusRequester? = null,
-    history: Boolean = false, onFocus: ((Video) -> Unit)? = null, more: (() -> Unit)? = null,
+    history: Boolean = false, list: Boolean = false, onFocus: ((Video) -> Unit)? = null, more: (() -> Unit)? = null,
 ) {
     if (videos.isEmpty()) return
     Column {
         TvRowTitle(title)
         TvRow(videos, { it.id }, more = more) { i, v ->
-            TvVideoCard(v, onClick = { nav.openVideo(v, videos) }, progress = progressOf[v.id], fr = if (i == 0) fr else null, spot = "$name/${v.id}", history = history, onFocus = onFocus?.let { f -> { f(v) } })
+            TvVideoCard(v, onClick = { if (list) nav.openVideo(v, videos, title) else nav.openVideo(v) }, progress = progressOf[v.id], fr = if (i == 0) fr else null, spot = "$name/${v.id}", history = history, onFocus = onFocus?.let { f -> { f(v) } })
         }
     }
 }
 
 @Composable
-fun TvPagerShelf(title: String, pager: Pager<Video>, nav: Nav, name: String = title, fr: FocusRequester? = null, onFocus: ((Video) -> Unit)? = null) {
+fun TvPagerShelf(title: String, pager: Pager<Hit>, nav: Nav, name: String = title, fr: FocusRequester? = null, onFocus: ((Video) -> Unit)? = null) {
     LaunchedEffect(pager) { pager.ensure() }
     if (pager.loading && pager.items.isEmpty()) {
         Column {
@@ -438,14 +442,51 @@ fun TvPagerShelf(title: String, pager: Pager<Video>, nav: Nav, name: String = ti
         }
         return
     }
-    TvShelf(title, pager.items, nav, name, fr = fr, onFocus = onFocus, more = { pager.more() })
+    // Mixes and playlists keep YouTube's place between the videos; Shorts have a row of their own.
+    val hits = remember(pager.items) { pager.items.filter { it is Hit.V || it is Hit.P } }
+    if (hits.isEmpty()) return
+    Column {
+        // Why these aren't YouTube's own for you, with a button that asks again.
+        if (pager.note.isBlank()) TvRowTitle(title)
+        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            TvRowTitle(title)
+            Text(pager.note, color = TvColors.ink2, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Box(Modifier.padding(end = TV_END)) { TvButton("Try again", spot = "$name/note") { pager.load(refresh = true) } }
+        }
+        TvRow(hits, ::hitKey, more = { pager.more() }) { i, h ->
+            TvHitCard(h, nav, name, fr = if (i == 0) fr else null, onFocus = onFocus)
+        }
+    }
 }
 
-/** Four videos across, loading more as you move down. */
+/** A video, Mix or playlist on TV. */
+@Composable
+fun TvHitCard(h: Hit, nav: Nav, name: String, progress: Float? = null, fr: FocusRequester? = null, history: Boolean = false, lines: Int = 2, onOpen: ((Video) -> Unit)? = null, onFocus: ((Video) -> Unit)? = null) {
+    when (h) {
+        is Hit.V -> TvVideoCard(
+            h.video, onClick = { if (onOpen != null) onOpen(h.video) else nav.openVideo(h.video) }, progress = progress, fr = fr, spot = "$name/${h.video.id}",
+            history = history, lines = lines, onFocus = onFocus?.let { f -> { f(h.video) } },
+        )
+        is Hit.P -> TvPlaylistCard(h.playlist, "$name/${h.playlist.url}", fr, onFocus = onFocus?.let { f -> { h.playlist.let { p -> if (p.first.isNotBlank()) f(Video(p.first, p.name, p.by.ifBlank { "Mix" }, thumb = p.thumb)) } } }) { nav.openList(h.playlist) }
+        else -> Unit
+    }
+}
+
+/** Four videos across, loading more as you move down. [list]: the name of the playlist they are, which plays through. */
 @Composable
 fun TvVideoGrid(
     videos: List<Video>, nav: Nav, header: (@Composable () -> Unit)? = null, fr: FocusRequester? = null, footer: (@Composable () -> Unit)? = null,
-    history: Boolean = false, progressOf: Map<String, Float> = emptyMap(), moreKey: Int = 0, onOpen: ((Video) -> Unit)? = null, more: (() -> Unit)? = null,
+    history: Boolean = false, progressOf: Map<String, Float> = emptyMap(), moreKey: Int = 0, list: String? = null, onOpen: ((Video) -> Unit)? = null, more: (() -> Unit)? = null,
+) = TvHitGrid(
+    remember(videos) { videos.map { Hit.V(it) } }, nav, header, fr, footer, history, progressOf, moreKey,
+    onOpen = { v -> onOpen?.invoke(v); if (list != null) nav.openVideo(v, videos, list) else nav.openVideo(v) }, more = more,
+)
+
+/** [TvVideoGrid] for lists with Mixes and playlists between the videos. */
+@Composable
+fun TvHitGrid(
+    videos: List<Hit>, nav: Nav, header: (@Composable () -> Unit)? = null, fr: FocusRequester? = null, footer: (@Composable () -> Unit)? = null,
+    history: Boolean = false, progressOf: Map<String, Float> = emptyMap(), moreKey: Int = 0, onOpen: (Video) -> Unit, more: (() -> Unit)? = null,
 ) {
     val state = rememberLazyGridState()
     val near by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 8 } }
@@ -458,8 +499,8 @@ fun TvVideoGrid(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
-            itemsIndexed(videos, key = { _, v -> v.id }) { i, v ->
-                TvVideoCard(v, onClick = { onOpen?.invoke(v); nav.openVideo(v, videos) }, progress = progressOf[v.id], fr = if (i == 0) fr else null, spot = "grid/${v.id}", history = history)
+            itemsIndexed(videos, key = { _, h -> hitKey(h) }) { i, h ->
+                TvHitCard(h, nav, "grid", progress = (h as? Hit.V)?.let { progressOf[it.video.id] }, fr = if (i == 0) fr else null, history = history, onOpen = onOpen)
             }
             if (footer != null) item(key = "footer", span = { GridItemSpan(maxLineSpan) }) { footer() }
         }

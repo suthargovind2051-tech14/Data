@@ -282,7 +282,7 @@ private fun TvHome(model: AppModel, nav: Nav) {
     val mine = model.homeChips.takeIf { it != Feeds.TOPICS }?.drop(1)?.take(10)?.map { it to it }
     val rows = mine ?: listOf("Music" to "Trending in music", "Gaming" to "Gaming", "Live" to "Live now", "Movies" to "Movies and trailers", "News" to "News", "Cricket" to "Cricket", "Comedy" to "Comedy", "Podcasts" to "Podcasts")
     var on by keep("on") { mutableStateOf<Video?>(null) }
-    val hero = on ?: keepGoing.firstOrNull()?.video ?: recommended.items.firstOrNull()
+    val hero = on ?: keepGoing.firstOrNull()?.video ?: recommended.items.firstNotNullOfOrNull { (it as? Hit.V)?.video }
     val show: (Video) -> Unit = { on = it }
 
     if (!any && recommended.error != null) {
@@ -368,7 +368,7 @@ private fun TvSubs(model: AppModel, nav: Nav) {
         pager.items, nav, progressOf = progress(data),
         header = {
             Column {
-                TvTitle("Subscriptions")
+                TvTitle("Subscriptions", pager.note)
                 // The row runs to the edges of the screen, past the grid's own margins.
                 Box(Modifier.offset(x = -TV_START)) { TvRow(data.subs, { it.url }, gap = 14.dp) { i, c -> TvChannelCard(c, if (i == 0) first else null, "channel/${c.url}") { nav.openChannel(c.url, c.name) } } }
             }
@@ -442,8 +442,8 @@ private fun TvYou(nav: Nav) {
                     TvRow(data.ytPlaylists, { it.url }) { _, p -> TvPlaylistCard(p, "playlist/${p.url}") { nav.push(Page.PlaylistOf(p)) } }
                 }
             }
-            if (data.later.isNotEmpty()) item(key = "later") { TvShelf("Watch later", data.later, nav) }
-            if (data.liked.isNotEmpty()) item(key = "liked") { TvShelf("Liked videos", data.liked, nav) }
+            if (data.later.isNotEmpty()) item(key = "later") { TvShelf("Watch later", data.later, nav, list = true) }
+            if (data.liked.isNotEmpty()) item(key = "liked") { TvShelf("Liked videos", data.liked, nav, list = true) }
         }
     }
 }
@@ -473,7 +473,7 @@ private fun TvSaved(kind: String, model: AppModel, nav: Nav) {
     val videos = savedVideos(data, kind, rest)
     TvFocus(first, enabled = videos.isNotEmpty())
     TvVideoGrid(
-        videos, nav, fr = first, history = kind == "history", progressOf = progress(data),
+        videos, nav, fr = first, history = kind == "history", list = title.takeIf { kind != "history" }, progressOf = progress(data),
         footer = rest?.let { r -> { TvFooter(r) } },
         more = rest?.let { r -> { if (r.loaded) r.more() else if (r.error == null) r.ensure() } },
         moreKey = rest?.items?.size ?: 0,
@@ -520,17 +520,17 @@ private fun TvClearHistory() {
 @Composable
 private fun TvPlaylist(item: PlaylistItem, model: AppModel, nav: Nav) {
     val app = VidsApp.app
-    val pager = keep("list") { Pager(model.scope, { it: Video -> it.id }) { app.account.playlistFeed(item) ?: app.catalog.playlist(item.url) }.also { it.load() } }
+    val pager = keep("list") { Pager(model.scope, { it: Video -> it.id }) { app.feeds.playlist(item) }.also { it.load() } }
     val play = remember { FocusRequester() }
     TvFocus(play, key = pager.items.isNotEmpty(), enabled = pager.items.isNotEmpty())
     TvVideoGrid(
-        pager.items, nav,
+        pager.items, nav, list = item.name,
         header = {
             Column {
                 TvTitle(item.name, listOfNotNull(item.by.ifBlank { null }, "Playlist", item.count.takeIf { it >= 0 }?.let { videos(it.toInt()) }).joinToString(" · "))
                 if (pager.items.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                    TvButton("Play all", Icons.Rounded.PlayArrow, fr = play) { nav.openVideo(pager.items.first(), pager.items) }
-                    TvButton("Shuffle", Icons.Rounded.Shuffle) { val m = pager.items.shuffled(); nav.openVideo(m.first(), m) }
+                    TvButton("Play all", Icons.Rounded.PlayArrow, fr = play) { nav.openVideo(pager.items.first(), pager.items, item.name) }
+                    TvButton("Shuffle", Icons.Rounded.Shuffle) { val m = pager.items.shuffled(); nav.openVideo(m.first(), m, item.name) }
                 }
             }
         },
@@ -584,7 +584,7 @@ private fun TvChannel(url: String, model: AppModel, nav: Nav) {
                 }
                 val lists = pager.items.mapNotNull { (it as? Hit.P)?.playlist }
                 if (lists.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(top = 12.dp)) {
-                    lists.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { row.forEach { pl -> TvPlaylistCard(pl, "playlist/${pl.url}") { nav.push(Page.PlaylistOf(pl)) } } } }
+                    lists.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { row.forEach { pl -> TvPlaylistCard(pl, "playlist/${pl.url}") { nav.openList(pl) } } } }
                 }
             }
         },

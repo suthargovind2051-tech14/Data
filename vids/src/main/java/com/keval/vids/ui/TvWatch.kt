@@ -1,5 +1,7 @@
 package com.keval.vids.ui
 
+import com.keval.vids.player.WatchTime
+import com.keval.music.core.vids.Hit
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -247,7 +249,7 @@ fun TvWatch(nav: Nav) {
         }
         AnimatedVisibility(controls && error == null, enter = fadeIn(tween(150)), exit = fadeOut(tween(250)), modifier = Modifier.fillMaxSize()) {
             TvControls(
-                v, watch, playing, pos, dur, buffered, playBtn,
+                nav, v, watch, playing, pos, dur, buffered, playBtn,
                 onSeek = { exo.seekTo(it); poke++ },
                 onPanel = { panel = it },
                 onOpen = { r -> controls = true; nav.openVideo(r) },
@@ -261,6 +263,7 @@ fun TvWatch(nav: Nav) {
 
 @Composable
 private fun TvControls(
+    nav: Nav,
     v: Video,
     w: Watch?,
     playing: Boolean,
@@ -284,7 +287,10 @@ private fun TvControls(
     val disliked = v.id in dislikedSet
     val subscribed = data.subs.any { it.url.trimEnd('/') == v.channelUrl.trimEnd('/') }
     val later = data.later.any { it.id == v.id }
-    val related = w?.related.orEmpty()
+    val side by player.side.collectAsState()
+    val up by player.upNext.collectAsState()
+    // In a Mix or playlist what follows in it comes first, then YouTube's suggestions.
+    val related = remember(side.items, up.queue, up.place) { (up.left.map { Hit.V(it) } + side.items.filter { it is Hit.V || it is Hit.P }).distinctBy(::hitKey) }
     // Up next peeks in from below and opens up when the remote goes down to it.
     var inNext by remember { mutableStateOf(false) }
     val nextHeight by animateDpAsState(if (inNext) 212.dp else 46.dp, label = "next")
@@ -318,10 +324,13 @@ private fun TvControls(
                 }
             }
             if (related.isNotEmpty()) {
-                Text("Up next", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 56.dp, top = 2.dp))
+                Row(Modifier.padding(start = 56.dp, top = 2.dp, end = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (up.title.isNotBlank() && up.left.isNotEmpty()) "Up next in ${up.title}" else "Up next", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (side.note.isNotBlank()) Text(side.note, color = Color(0xFFDADADA), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp))
+                }
                 Box(Modifier.fillMaxWidth().height(nextHeight).clipToBounds().onFocusChanged { inNext = it.hasFocus }) {
                     Box(Modifier.padding(start = 56.dp - TV_START).wrapContentHeight(Alignment.Top, unbounded = true)) {
-                        TvRow(related, { it.id }, more = { player.loadMoreRelated() }) { _, r -> TvVideoCard(r, onClick = { onOpen(r) }, lines = 1, onFocus = poke) }
+                        TvRow(related, ::hitKey, more = { player.loadMoreRelated() }) { _, r -> TvHitCard(r, nav, "next", lines = 1, onOpen = onOpen, onFocus = { poke() }) }
                     }
                 }
             } else Spacer(Modifier.height(TV_TOP))
@@ -491,6 +500,7 @@ fun TvShorts(model: AppModel, nav: Nav) {
     LaunchedEffect(Unit) { pager.ensure() }
     val ctx = LocalContext.current
     val exo = remember { Sources.newPlayer(ctx, app.player.dataSources, focus = true).apply { repeatMode = Player.REPEAT_MODE_ONE } }
+    val time = remember { WatchTime(exo, app.account) }
     val cache = remember { mutableStateMapOf<String, Watch>() }
     var index by remember { mutableIntStateOf(0) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -502,7 +512,7 @@ fun TvShorts(model: AppModel, nav: Nav) {
     DisposableEffect(Unit) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) exo.pause() }
         lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs); exo.release() }
+        onDispose { lifecycle.removeObserver(obs); time.end(); exo.release() }
     }
     LaunchedEffect(pager.items.isNotEmpty()) {
         if (pager.items.isNotEmpty()) {
@@ -516,18 +526,21 @@ fun TvShorts(model: AppModel, nav: Nav) {
         while (true) {
             val d = exo.duration
             progress = if (d > 0) (exo.currentPosition.toFloat() / d).coerceIn(0f, 1f) else 0f
+            time.tick()
             delay(100)
         }
     }
     LaunchedEffect(index, pager.items.isNotEmpty()) {
         val v = pager.items.getOrNull(index) ?: return@LaunchedEffect
         if (index >= pager.items.size - 4) pager.more()
+        time.end()
         exo.stop()
         exo.clearMediaItems()
         val w = cache[v.id] ?: withContext(Dispatchers.IO) { runCatching { app.catalog.watch(v.id) }.getOrNull() }?.also { cache[v.id] = it }
         if (w != null) withContext(Dispatchers.Main) {
             val picture = Quality.pick(w.sources, 1080, upright = true, rank = Codecs::rank) { Codecs.canPlay(it, upright = true) }
             exo.setMediaSource(Sources.build(app.player.dataSources, w, picture, null))
+            time.begin(w.video.copy(short = true), 0)
             exo.prepare()
             app.player.exo.pause()
             exo.play()

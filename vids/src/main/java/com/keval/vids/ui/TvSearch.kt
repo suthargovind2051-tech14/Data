@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.keval.music.core.YouTubeLinks
 import com.keval.music.core.vids.Hit
-import com.keval.music.core.vids.SearchFilter
 import com.keval.music.core.vids.Video
 import com.keval.vids.VidsApp
 import kotlinx.coroutines.Dispatchers
@@ -90,7 +89,7 @@ fun TvSearch(model: AppModel, nav: Nav, host: Host) {
     fun look(q: String) {
         if (q == query) return
         query = q
-        pager = if (q.isBlank()) null else Pager(model.scope, ::hitKey) { app.catalog.search(q, SearchFilter.ALL) }.also { it.load() }
+        pager = if (q.isBlank()) null else Pager(model.scope, ::hitKey) { app.feeds.search(q) }.also { it.load() }
     }
     fun submit(raw: String) {
         val q = raw.trim()
@@ -103,9 +102,9 @@ fun TvSearch(model: AppModel, nav: Nav, host: Host) {
     LaunchedEffect(text) {
         delay(200)
         suggestions = withContext(Dispatchers.IO) { runCatching { app.account.searchSuggestions(text) ?: if (text.isBlank()) emptyList() else app.catalog.suggestions(text) }.getOrDefault(emptyList()) }
-        // Results come by themselves once you pause.
-        delay(700)
-        if (text.trim().length >= 2 || text.isBlank()) look(text.trim())
+        // Results come by themselves once you stop typing; half a word isn't searched for as you.
+        delay(1_300)
+        if (text.trim().length >= 3 || text.isBlank()) look(text.trim())
     }
 
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
@@ -119,10 +118,11 @@ fun TvSearch(model: AppModel, nav: Nav, host: Host) {
         }
     }) {
         val hits = pager
-        val videos = hits?.items.orEmpty().mapNotNull { (it as? Hit.V)?.video }
+        val videos = hits?.items.orEmpty().filter { it is Hit.V || it is Hit.P }
+        val shorts = hits?.items.orEmpty().flatMap { (it as? Hit.S)?.shorts.orEmpty() }.distinctBy { it.id }
         val channels = hits?.items.orEmpty().mapNotNull { (it as? Hit.C)?.channel }
-        TvVideoGrid(
-            videos, nav, onOpen = { if (query.isNotBlank()) lib.addSearch(query) },
+        TvHitGrid(
+            videos, nav, onOpen = { v -> if (query.isNotBlank()) lib.addSearch(query); nav.openVideo(v) },
             header = {
                 Column(Modifier.padding(top = TV_TOP)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -147,6 +147,11 @@ fun TvSearch(model: AppModel, nav: Nav, host: Host) {
                         Text("Channels", color = TvColors.ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 26.dp))
                         Box(Modifier.offset(x = -TV_START)) { TvRow(channels, { it.url }, gap = 14.dp) { _, c -> TvChannelCard(c, spot = "channel/${c.url}") { nav.openChannel(c.url, c.name) } } }
                     }
+                    if (shorts.isNotEmpty()) {
+                        Text("Shorts", color = TvColors.ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 26.dp))
+                        Box(Modifier.offset(x = -TV_START)) { TvRow(shorts, { it.id }, gap = 16.dp) { _, s -> TvShortCard(s, "short/${s.id}") { nav.openShort(model, s, shorts) } } }
+                    }
+                    if (hits != null && hits.note.isNotBlank()) Text(hits.note, color = TvColors.ink2, fontSize = 15.sp, modifier = Modifier.padding(top = 22.dp))
                     if (videos.isNotEmpty()) Text("Videos", color = TvColors.ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = if (channels.isEmpty()) 26.dp else 8.dp))
                 }
             },

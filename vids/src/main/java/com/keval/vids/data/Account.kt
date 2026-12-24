@@ -5,17 +5,22 @@ import android.webkit.CookieManager
 import android.widget.Toast
 import com.keval.music.core.vids.Channel
 import com.keval.music.core.vids.Feed
+import com.keval.music.core.vids.Hit
 import com.keval.music.core.vids.PlaylistItem
+import com.keval.music.core.vids.SearchFilter
 import com.keval.music.core.vids.Video
 import com.keval.music.core.vids.YtAccountApi
 import com.keval.music.core.vids.YtSub
 import com.keval.music.core.vids.feedOf
 import com.keval.music.core.vids.historyFeed
+import com.keval.music.core.vids.hitsOf
 import com.keval.music.core.vids.toVideo
 import com.keval.music.core.yt.WebAccount
 import com.keval.music.core.yt.WebNext
 import com.keval.music.core.yt.WebPage
+import com.keval.music.core.yt.WebSearch
 import com.keval.music.core.yt.WebVideo
+import com.keval.music.core.yt.WebViewing
 import com.keval.music.core.yt.YtSite
 import com.keval.music.core.yt.YtWeb
 import com.keval.music.core.yt.YtWebException
@@ -25,6 +30,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel as Queue
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,11 +71,11 @@ data class AccountState(
  * subscribing, saving, Watch later and comments happen on YouTube at once; and what you watch
  * here is added to your YouTube history.
  */
-class YtAccount(private val app: Context, private val library: Library, private val client: OkHttpClient) {
+class YtAccount(private val app: Context, private val library: Library, private val client: OkHttpClient, private val country: String = "IN") {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs = app.getSharedPreferences("account", Context.MODE_PRIVATE)
     private val vault = SessionVault(app, "youtube")
-    private val web = YtWeb(client, YtSite.YOUTUBE, { vault.load() })
+    private val web = YtWeb(client, YtSite.YOUTUBE, { vault.load() }, gl = country)
     private val _state = MutableStateFlow(
         AccountState(
             signedIn = vault.load() != null,
@@ -104,7 +110,6 @@ class YtAccount(private val app: Context, private val library: Library, private 
         }
         library.onSub = { c, on -> if (state.value.signedIn) pushSub(c, on) }
         library.onLater = { v, on -> if (state.value.signedIn) push { if (on) addToPlaylist("WL", v.id) else removeFromPlaylist("WL", v.id) } }
-        library.onWatched = { v -> watched(v) }
     }
 
     fun requestSignIn() {
@@ -123,7 +128,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
     }
 
     /** Asks YouTube who [cookies] belong to, before they're kept. Fails with YouTube's reason. */
-    suspend fun check(cookies: String): WebAccount = withContext(Dispatchers.IO) { YtWeb(client, YtSite.YOUTUBE, { cookies }).account() }
+    suspend fun check(cookies: String): WebAccount = withContext(Dispatchers.IO) { YtWeb(client, YtSite.YOUTUBE, { cookies }, gl = country).account() }
 
     /** The sign-in page finished: keep the session and bring your account in. */
     fun onWebSignIn(cookies: String, me: WebAccount? = null) {
@@ -207,15 +212,30 @@ class YtAccount(private val app: Context, private val library: Library, private 
         }
     }
 
-    /** You watched [v] here: it goes into your YouTube history too. */
-    fun watched(v: Video) {
-        if (!state.value.signedIn || !recordHistory()) return
-        scope.launch {
-            val done = runCatching { call { markWatched(v.id, v.durationSec) } }.getOrDefault(false)
-            // YouTube didn't take it from the app: its own page will (when nothing's playing).
-            if (!done) marker.add(v.id)
+    /** One video being watched here: it goes into your YouTube history, with the parts you really saw. */
+    inner class Viewing internal constructor(private val v: Video, at: Double) {
+        private val parts = Queue<YtWeb.(WebViewing) -> Unit>(Queue.UNLIMITED)
+
+        init {
+            scope.launch {
+                val links = runCatching { call { viewing(v.id)?.also { viewingStarted(it, at) } } }.getOrNull()
+                // YouTube didn't take it from the app: its own page will (when nothing's playing).
+                if (links == null) { parts.close(); marker.add(v.id); return@launch }
+                for (tell in parts) runCatching { call { tell(links) } }
+            }
         }
+
+        /** You watched from [from] to [to] seconds. */
+        fun part(from: Double, to: Double, last: Boolean) {
+            parts.trySend { viewingWatched(it, from, to, v.durationSec, last) }
+            if (last) close()
+        }
+
+        fun close() { parts.close() }
     }
+
+    /** You opened [v] at [at] seconds; null when it doesn't go into your YouTube history. */
+    fun viewing(v: Video, at: Double): Viewing? = if (state.value.signedIn && recordHistory()) Viewing(v, at) else null
 
     /** Brings in your history, subscriptions, Liked videos, Watch later and playlists. */
     suspend fun sync() {
@@ -277,10 +297,21 @@ class YtAccount(private val app: Context, private val library: Library, private 
 
     /** The videos in one of your playlists (private ones too), a page at a time. */
     fun playlistFeed(p: PlaylistItem): Feed<Video>? {
+        if (p.mix && state.value.signedIn) return mixFeed(p.id, p.first, emptySet())
         val id = YtAccountApi.playlistId(p.url) ?: return null
         if (!state.value.signedIn || library.data.value.ytPlaylists.none { it.url == p.url }) return null
         return feedOf(read { playlistPage(id) }, ::page)
     }
+
+    /** A Mix as YouTube makes it for you; the page after is asked for from its last video, so it goes on. */
+    private fun mixFeed(id: String, from: String, seen: Set<String>): Feed<Video> {
+        val videos = read { watchList(id, from) }.map { it.toVideo() }.filter { it.id !in seen }
+        val last = videos.lastOrNull()?.id
+        return Feed(videos, if (last != null) { { mixFeed(id, last, seen + videos.map { it.id }) } } else null)
+    }
+
+    /** The videos of the Mix [id] around [videoId]. */
+    suspend fun mix(id: String, videoId: String): List<Video> = call { watchList(id, videoId) }.map { it.toVideo() }
 
     // ---- YouTube's own lists for you. These block, and fail with a reason. ----
 
@@ -296,8 +327,19 @@ class YtAccount(private val app: Context, private val library: Library, private 
 
     /** YouTube's home for you: suggestions, Shorts and your topics. */
     fun home(): WebPage = read { home() }
-    fun homeFeed(first: WebPage): Feed<Video> = feedOf(first, ::page)
-    fun topicFeed(token: String): Feed<Video> = feedOf(page(token), ::page)
+    fun homeFeed(first: WebPage): Feed<Hit> = hitsOf(first, ::page)
+    fun topicFeed(token: String): Feed<Hit> = hitsOf(page(token), ::page)
+
+    /** YouTube's search results for you. YouTube keeps the words in your search history, as on its own site. */
+    fun search(q: String, filter: SearchFilter): Feed<Hit> {
+        val kind = when (filter) {
+            SearchFilter.ALL -> WebSearch.ALL
+            SearchFilter.VIDEOS -> WebSearch.VIDEOS
+            SearchFilter.CHANNELS -> WebSearch.CHANNELS
+            SearchFilter.PLAYLISTS -> WebSearch.PLAYLISTS
+        }
+        return hitsOf(read { search(q, kind) }) { token -> read { searchNext(token) } }
+    }
     fun subscriptionFeed(): Feed<Video> = feedOf(read { subscriptionVideos() }, ::page)
 
     /** Shorts picked for you; [start] are the ones already on your home. */
@@ -322,11 +364,11 @@ class YtAccount(private val app: Context, private val library: Library, private 
     private class Asked(val id: String, val at: Long, val answer: Deferred<WebNext?>)
     @Volatile private var asked: Asked? = null
 
-    /** What YouTube suggests after a video, for you, and how you rated it (asked once per video). */
-    suspend fun next(videoId: String): WebNext? {
+    /** What YouTube suggests after a video, for you, and how you rated it (asked once per video, unless [fresh]). */
+    suspend fun next(videoId: String, fresh: Boolean = false): WebNext? {
         if (!state.value.signedIn) return null
         val now = System.currentTimeMillis()
-        val a = asked?.takeIf { it.id == videoId && now - it.at < 60_000 }
+        val a = asked?.takeIf { !fresh && it.id == videoId && now - it.at < 60_000 }
             ?: Asked(videoId, now, scope.async { runCatching { call { next(videoId) } }.getOrNull() }).also { asked = it }
         return a.answer.await()
     }

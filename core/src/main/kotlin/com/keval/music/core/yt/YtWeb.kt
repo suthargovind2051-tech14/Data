@@ -75,21 +75,43 @@ data class WebVideo(
 /** One of the topics YouTube shows above its home ("Music", "Live", ones picked for you). */
 data class WebChip(val title: String, val token: String)
 
+/** One thing in a list, in the place YouTube gives it. */
+sealed interface WebItem {
+    data class V(val video: WebVideo) : WebItem
+    data class P(val playlist: WebPlaylist) : WebItem
+    data class C(val channel: WebChannel) : WebItem
+    /** A row of Shorts between the videos. */
+    data class S(val shorts: List<WebVideo>) : WebItem
+}
+
+/** What to show in a search. */
+enum class WebSearch(val params: String?) { ALL(null), VIDEOS("EgIQAQ%3D%3D"), CHANNELS("EgIQAg%3D%3D"), PLAYLISTS("EgIQAw%3D%3D") }
+
 /** A page of one of YouTube's own lists; [next] opens the page after it. */
 data class WebPage(
     val videos: List<WebVideo>,
     val next: String? = null,
     val shorts: List<WebVideo> = emptyList(),
     val chips: List<WebChip> = emptyList(),
+    /** Everything on the page in YouTube's order: videos, Mixes, playlists, channels and rows of Shorts. */
+    val items: List<WebItem> = videos.map { WebItem.V(it) },
 )
 
 /** What YouTube shows beside a video, for you. */
-data class WebNext(val related: WebPage, val rating: String?, val autoplayId: String?)
+data class WebNext(val related: WebPage, val rating: String?, val autoplay: WebVideo?) {
+    val autoplayId: String? get() = autoplay?.id
+}
 
 data class WebChannel(val id: String, val name: String, val avatar: String = "", val subscribers: String = "")
 
 /** One of your playlists. [contains]: whether it already has the video asked about. */
-data class WebPlaylist(val id: String, val title: String, val thumb: String = "", val count: Int = -1, val owner: String = "", val contains: Boolean? = null)
+data class WebPlaylist(val id: String, val title: String, val thumb: String = "", val count: Int = -1, val owner: String = "", val contains: Boolean? = null, /** The video it starts with, when YouTube says. */ val first: String = "") {
+    /** A Mix: a list YouTube makes for you, which goes on as you watch. */
+    val mix: Boolean get() = id.startsWith("RD")
+}
+
+/** The "this was watched" links YouTube hands its players for one viewing of a video. */
+class WebViewing(val playback: String, val watchtime: String?, val key: String)
 
 class YtWebException(
     val code: Int,
@@ -281,14 +303,31 @@ class YtWeb(
     /** The page after another one, or a topic's videos ([WebChip.token]). */
     fun nextPage(token: String): WebPage = page(more(token))
 
-    private fun page(r: JsonObject) = WebPage(YtParse.videos(r).filter { !it.upcoming }, YtParse.nextPage(r), YtParse.shorts(r), YtParse.chips(r))
+    private fun page(r: JsonObject): WebPage {
+        val items = YtParse.items(r).filter { (it as? WebItem.V)?.video?.upcoming != true }
+        return WebPage(YtParse.videos(r).filter { !it.upcoming }, YtParse.nextPage(r), YtParse.shorts(r), YtParse.chips(r), items)
+    }
+
+    /** YouTube's results for you, in its order. */
+    fun search(query: String, kind: WebSearch = WebSearch.ALL): WebPage =
+        page(post("search", buildJsonObject { put("query", query); kind.params?.let { put("params", it) } }))
+
+    fun searchNext(token: String): WebPage = page(post("search", buildJsonObject { put("continuation", token) }))
+
+    /** A list as YouTube plays it, around [videoId]: how a Mix is read, and how it goes on from its last video. */
+    fun watchList(playlistId: String, videoId: String = ""): List<WebVideo> = YtParse.panel(
+        post("next", buildJsonObject {
+            if (videoId.isNotBlank()) put("videoId", videoId)
+            put("playlistId", playlistId.removePrefix("VL"))
+        }),
+    )
 
     /** What YouTube suggests after [videoId] for you, how you rated it, and what it would play next. */
     fun next(videoId: String): WebNext {
         val r = post("next", buildJsonObject { put("videoId", videoId) })
-        val side = YtParse.firstObject(r, "secondaryResults")
-        val autoplay = YtParse.firstObject(r, "autoplayVideo")?.let { YtParse.firstObject(it, "watchEndpoint")?.str("videoId") }
-        return WebNext(side?.let { page(it) } ?: WebPage(emptyList()), YtParse.likeStatus(r), autoplay)
+        val side = YtParse.firstObject(r, "secondaryResults")?.let { page(it) } ?: WebPage(emptyList())
+        val pick = YtParse.autoplay(r)
+        return WebNext(side, YtParse.likeStatus(r), pick?.let { p -> side.videos.firstOrNull { it.id == p.id } ?: p })
     }
 
     /** More suggestions beside a video. */
@@ -398,11 +437,11 @@ class YtWeb(
     }
 
     /**
-     * Adds a video to your history the way the website's own player does: YouTube hands the
-     * player "this was watched" links, which are then called. False when YouTube didn't hand them
-     * out (it sometimes keeps them for its own pages); the app then has YouTube's page do it.
+     * The "this was watched" links YouTube hands the player for [videoId], which the website's own
+     * player calls as you watch. Null when YouTube doesn't hand them out (it sometimes keeps them
+     * for its own pages); the app then has YouTube's page do it.
      */
-    fun markWatched(videoId: String, seconds: Long = 0): Boolean {
+    fun viewing(videoId: String): WebViewing? {
         val ask = buildJsonObject {
             put("videoId", videoId)
             putJsonObject("playbackContext") { putJsonObject("contentPlaybackContext") { put("html5Preference", "HTML5_PREF_WANTS") } }
@@ -414,17 +453,26 @@ class YtWeb(
             runCatching { post("player", ask, "", client).obj("playbackTracking") }.getOrElse { e ->
                 if (client == null && e is YtWebException && e.signedOut) throw e else null
             }
-        } ?: return false
-        val playback = tracking.obj("videostatsPlaybackUrl")?.str("baseUrl") ?: return false
-        val c = cookies() ?: return false
-        val cpn = (1..16).map { CPN[random.nextInt(CPN.length)] }.joinToString("")
-        fun ping(url: String, extra: String) {
-            val full = url + (if ('?' in url) "&" else "?") + "ver=2&cpn=$cpn&cmt=0&el=detailpage$extra"
-            http.newCall(Request.Builder().url(full).header("Cookie", c).header("User-Agent", USER_AGENT).header("Referer", site.origin + "/").build()).execute().close()
-        }
-        ping(playback, "")
-        tracking.obj("videostatsWatchtimeUrl")?.str("baseUrl")?.let { ping(it, "&st=0&et=$seconds") }
-        return true
+        } ?: return null
+        val playback = tracking.obj("videostatsPlaybackUrl")?.str("baseUrl") ?: return null
+        return WebViewing(playback, tracking.obj("videostatsWatchtimeUrl")?.str("baseUrl"), (1..16).map { CPN[random.nextInt(CPN.length)] }.joinToString(""))
+    }
+
+    /** The video began at [at] seconds: it goes into your history. */
+    fun viewingStarted(v: WebViewing, at: Double = 0.0) = ping(v.playback, v, at, "")
+
+    /** You watched from [from] to [to] seconds: what YouTube's suggestions learn from. [last]: you left the video. */
+    fun viewingWatched(v: WebViewing, from: Double, to: Double, length: Long, last: Boolean = false) {
+        val url = v.watchtime ?: return
+        ping(url, v, to, "&st=${sec(from)}&et=${sec(to)}" + (if (length > 0) "&len=$length" else "") + "&state=" + if (last) "paused&final=1" else "playing")
+    }
+
+    private fun sec(s: Double) = String.format(java.util.Locale.US, "%.3f", s.coerceAtLeast(0.0))
+
+    private fun ping(url: String, v: WebViewing, at: Double, extra: String) {
+        val c = cookies() ?: return
+        val full = url + (if ('?' in url) "&" else "?") + "ver=2&cpn=${v.key}&cmt=${sec(at)}&el=detailpage$extra"
+        http.newCall(Request.Builder().url(full).header("Cookie", c).header("User-Agent", USER_AGENT).header("Referer", site.origin + "/").build()).execute().close()
     }
 
     /**
@@ -508,15 +556,59 @@ object YtParse {
         return WebAccount(name, text(h["channelHandle"]), thumb(h["accountPhoto"]), channelId, text(h["email"]))
     }
 
+    /** Everything in a list, in page order: videos, Mixes, playlists, channels and rows of Shorts. */
+    fun items(root: JsonElement): List<WebItem> {
+        val out = ArrayList<WebItem>()
+        walk(root) { key, value ->
+            val o = value as? JsonObject ?: return@walk true
+            when (key) {
+                in VIDEO -> { classicVideo(o)?.let { out += WebItem.V(it) }; false }
+                "lockupViewModel" -> {
+                    if (o.str("contentType") == "LOCKUP_CONTENT_TYPE_VIDEO") lockupVideo(o)?.let { out += WebItem.V(it) }
+                    else lockupList(o)?.let { out += WebItem.P(it) }
+                    false
+                }
+                in LISTS -> { classicList(o)?.let { out += WebItem.P(it) }; false }
+                "channelRenderer", "gridChannelRenderer" -> { channel(o)?.let { out += WebItem.C(it) }; false }
+                "shortsLockupViewModel", "reelItemRenderer" -> {
+                    val s = shorts(JsonObject(mapOf(key to value)))
+                    val before = out.lastOrNull() as? WebItem.S
+                    if (before != null) out[out.lastIndex] = WebItem.S(before.shorts + s) else if (s.isNotEmpty()) out += WebItem.S(s)
+                    false
+                }
+                in ADS -> false
+                else -> true
+            }
+        }
+        return out.map { if (it is WebItem.S) WebItem.S(it.shorts.distinctBy { v -> v.id }) else it }.distinctBy {
+            when (it) { is WebItem.V -> "v" + it.video.id; is WebItem.P -> "p" + it.playlist.id; is WebItem.C -> "c" + it.channel.id; is WebItem.S -> "s" + it.shorts.first().id }
+        }
+    }
+
+    /** The list beside a video that plays from one (a Mix or a playlist). */
+    fun panel(root: JsonElement): List<WebVideo> = all(root, "playlistPanelVideoRenderer").mapNotNull { (it as? JsonObject)?.let(::classicVideo) }.distinctBy { it.id }
+
+    /** What YouTube plays by itself after a video. */
+    fun autoplay(r: JsonElement): WebVideo? {
+        val card = firstObject(r, "playerOverlayAutoplayRenderer")
+        val id = firstObject(r, "autoplayVideo")?.let { firstObject(it, "watchEndpoint")?.str("videoId") } ?: card?.str("videoId") ?: return null
+        if (card?.str("videoId") != id) return WebVideo(id, "", thumb = "https://i.ytimg.com/vi/$id/hqdefault.jpg")
+        val by = card["byline"]
+        return WebVideo(
+            id, text(card["videoTitle"]), channel = text(by), channelId = by?.let { firstObject(it, "browseEndpoint")?.str("browseId") }.orEmpty(),
+            seconds = seconds(all(card, "thumbnailOverlayTimeStatusRenderer").firstNotNullOfOrNull { text((it as? JsonObject)?.get("text")).ifBlank { null } }.orEmpty()),
+            thumb = thumb(card["background"]).ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" },
+            views = text(card["shortViewCountText"]), published = text(card["publishedTimeText"]),
+        )
+    }
+
     /** Videos in page order: classic renderers and the newer lockups. */
     fun videos(root: JsonElement): List<WebVideo> {
         val out = ArrayList<WebVideo>()
         walk(root) { key, value ->
             val o = value as? JsonObject ?: return@walk true
             when (key) {
-                "videoRenderer", "gridVideoRenderer", "compactVideoRenderer", "playlistVideoRenderer", "playlistPanelVideoRenderer" -> {
-                    classicVideo(o)?.let(out::add); false
-                }
+                in VIDEO -> { classicVideo(o)?.let(out::add); false }
                 "lockupViewModel" -> {
                     if (o.str("contentType") == "LOCKUP_CONTENT_TYPE_VIDEO") lockupVideo(o)?.let(out::add)
                     false
@@ -578,7 +670,7 @@ object YtParse {
             when (key) {
                 "chipCloudChipRenderer", "chipViewModel" -> { chips = true; false }
                 "continuationItemRenderer", "continuationItemViewModel" -> { firstString(value, "token")?.let { token = it }; false }
-                "videoRenderer", "lockupViewModel", "compactVideoRenderer", "shelfRenderer", "richShelfRenderer", "reelShelfRenderer" -> false
+                "videoRenderer", "lockupViewModel", "compactVideoRenderer", "shelfRenderer", "richShelfRenderer", "reelShelfRenderer", "gridShelfViewModel" -> false
                 else -> true
             }
         }
@@ -629,7 +721,11 @@ object YtParse {
         ((Json.parseToJsonElement(body) as JsonArray)[1] as JsonArray).mapNotNull { ((it as? JsonArray)?.firstOrNull() as? JsonPrimitive)?.contentOrNull }
     }.getOrDefault(emptyList()).filter { it.isNotBlank() }
 
+    private val VIDEO = setOf("videoRenderer", "gridVideoRenderer", "compactVideoRenderer", "playlistVideoRenderer", "playlistPanelVideoRenderer")
+    /** Playlists and Mixes ("radio" is YouTube's own word for a Mix). */
+    private val LISTS = setOf("gridPlaylistRenderer", "playlistRenderer", "compactPlaylistRenderer", "radioRenderer", "compactRadioRenderer", "gridRadioRenderer")
     private val ADS = setOf("adSlotRenderer", "promotedVideoRenderer", "searchPyvRenderer", "promotedSparklesWebRenderer")
+    private val LIST_IDS = listOf("PL", "RD", "OL", "UU", "FL", "LL", "WL", "EL")
     private val BUTTONS = setOf("buttonRenderer", "buttonViewModel", "menuServiceItemRenderer", "listItemViewModel", "compactLinkRenderer")
 
     private fun classicVideo(o: JsonObject): WebVideo? {
@@ -646,6 +742,33 @@ object YtParse {
             avatar = thumb(o["channelThumbnailSupportedRenderers"] ?: o["channelThumbnail"]),
             live = all(o, "style").any { (it as? JsonPrimitive)?.contentOrNull.let { s -> s == "LIVE" || s == "BADGE_STYLE_TYPE_LIVE_NOW" } },
             upcoming = "upcomingEventData" in o,
+            short = all(o, "thumbnailOverlayTimeStatusRenderer").any { (it as? JsonObject)?.str("style") == "SHORTS" },
+        )
+    }
+
+    private fun classicList(o: JsonObject): WebPlaylist? {
+        val id = o.str("playlistId") ?: return null
+        val count = text(o["videoCountText"] ?: o["videoCountShortText"]).ifBlank { o.str("videoCount").orEmpty() }
+        return WebPlaylist(
+            id, text(o["title"]), thumb(o["thumbnail"] ?: o["thumbnails"]), count.filter(Char::isDigit).toIntOrNull() ?: -1,
+            owner = text(o["shortBylineText"] ?: o["longBylineText"]), first = o.obj("navigationEndpoint")?.obj("watchEndpoint")?.str("videoId").orEmpty(),
+        )
+    }
+
+    /** A playlist, podcast or Mix card; null for cards that open something else (a game, a film). */
+    private fun lockupList(o: JsonObject): WebPlaylist? {
+        val id = o.str("contentId")?.takeIf { i -> o.str("contentType") == "LOCKUP_CONTENT_TYPE_PLAYLIST" || LIST_IDS.any { i.startsWith(it) } } ?: return null
+        val meta = o.obj("metadata")?.obj("lockupMetadataViewModel")
+        val pictures = o.obj("contentImage") ?: JsonObject(emptyMap())
+        val badge = all(pictures, "thumbnailBadgeViewModel").mapNotNull { (it as? JsonObject)?.str("text") }.firstOrNull { it.any(Char::isDigit) }
+        // The badge's own little icon is a "sources" too: the picture is the one with an address.
+        val image = all(pictures, "sources").firstNotNullOfOrNull { s -> ((s as? JsonArray)?.lastOrNull() as? JsonObject)?.str("url") }
+        val by = (all(meta ?: JsonObject(emptyMap()), "metadataRows").firstOrNull() as? JsonArray)?.firstOrNull()
+            ?.let { row -> ((row as? JsonObject)?.get("metadataParts") as? JsonArray)?.map { text((it as? JsonObject)?.get("text")) } }.orEmpty()
+        val watch = all(o.obj("rendererContext") ?: JsonObject(emptyMap()), "watchEndpoint").firstNotNullOfOrNull { (it as? JsonObject)?.str("videoId") }
+        return WebPlaylist(
+            id, meta?.obj("title")?.str("content").orEmpty(), image.orEmpty(), badge?.filter(Char::isDigit)?.toIntOrNull() ?: -1,
+            owner = by.filter { it.isNotBlank() && it != "Playlist" && !it.startsWith("Updated") && !it.startsWith("View full") }.firstOrNull().orEmpty(), first = watch.orEmpty(),
         )
     }
 
@@ -719,19 +842,8 @@ object YtParse {
         walk(root) { key, value ->
             val o = value as? JsonObject ?: return@walk true
             when (key) {
-                "lockupViewModel" -> {
-                    if (o.str("contentType") == "LOCKUP_CONTENT_TYPE_PLAYLIST") o.str("contentId")?.let { id ->
-                        val meta = o.obj("metadata")?.obj("lockupMetadataViewModel")
-                        val badge = all(o.obj("contentImage") ?: JsonObject(emptyMap()), "thumbnailBadgeViewModel").mapNotNull { (it as? JsonObject)?.str("text") }.firstOrNull { it.any(Char::isDigit) }
-                        val image = all(o.obj("contentImage") ?: JsonObject(emptyMap()), "sources").firstOrNull()?.let { s -> (s as? JsonArray)?.lastOrNull()?.let { (it as? JsonObject)?.str("url") } }
-                        out += WebPlaylist(id, meta?.obj("title")?.str("content").orEmpty(), image.orEmpty(), badge?.filter(Char::isDigit)?.toIntOrNull() ?: -1)
-                    }
-                    false
-                }
-                "gridPlaylistRenderer", "playlistRenderer" -> {
-                    o.str("playlistId")?.let { id -> out += WebPlaylist(id, text(o["title"]), thumb(o["thumbnail"]), text(o["videoCountText"] ?: o["videoCountShortText"]).filter(Char::isDigit).toIntOrNull() ?: -1) }
-                    false
-                }
+                "lockupViewModel" -> { if (o.str("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO") lockupList(o)?.let(out::add); false }
+                in LISTS -> { classicList(o)?.let(out::add); false }
                 else -> true
             }
         }
@@ -771,14 +883,16 @@ object YtParse {
         walk(root) { key, value ->
             val o = value as? JsonObject ?: return@walk true
             if (key != "channelRenderer" && key != "gridChannelRenderer") return@walk true
-            o.str("channelId")?.let { id ->
-                // The subscriber count sits in videoCountText on this page (YouTube's quirk).
-                val subs = listOf(text(o["subscriberCountText"]), text(o["videoCountText"])).firstOrNull { it.contains("subscriber", ignoreCase = true) }.orEmpty()
-                out += WebChannel(id, text(o["title"]), thumb(o["thumbnail"]), subs)
-            }
+            channel(o)?.let(out::add)
             false
         }
         return out.distinctBy { it.id }
+    }
+
+    private fun channel(o: JsonObject): WebChannel? = o.str("channelId")?.let { id ->
+        // The subscriber count sits in videoCountText on these pages (YouTube's quirk).
+        val subs = listOf(text(o["subscriberCountText"]), text(o["videoCountText"])).firstOrNull { it.contains("subscriber", ignoreCase = true) }.orEmpty()
+        WebChannel(id, text(o["title"]), thumb(o["thumbnail"]), subs)
     }
 
     fun likeStatus(r: JsonObject): String? = firstString(r, "likeStatus")

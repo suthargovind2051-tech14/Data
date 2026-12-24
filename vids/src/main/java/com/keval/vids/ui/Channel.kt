@@ -145,9 +145,10 @@ fun ChannelScreen(url: String, name: String, nav: Nav) {
                 } else {
                     items(pager.items, key = { tab + hitKey(it) }) { h ->
                         when (h) {
-                            is Hit.V -> VideoRow(h.video, onClick = { nav.openVideo(h.video, pager.items.mapNotNull { (it as? Hit.V)?.video }) }, onMore = { menu = h.video }, showChannel = false)
-                            is Hit.P -> PlaylistRow(h.playlist) { nav.push(Page.PlaylistOf(h.playlist)) }
+                            is Hit.V -> VideoRow(h.video, onClick = { nav.openVideo(h.video) }, onMore = { menu = h.video }, showChannel = false)
+                            is Hit.P -> PlaylistRow(h.playlist) { nav.openList(h.playlist) }
                             is Hit.C -> ChannelRow(h.channel, data.subs.any { it.url == h.channel.url }, onClick = { nav.openChannel(h.channel.url, h.channel.name) }, onSub = { lib.toggleSub(h.channel) })
+                            is Hit.S -> Unit
                         }
                     }
                 }

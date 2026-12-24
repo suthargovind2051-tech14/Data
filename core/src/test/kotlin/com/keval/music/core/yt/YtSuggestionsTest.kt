@@ -1,7 +1,9 @@
 package com.keval.music.core.yt
 
 import com.keval.music.core.vids.VidsText
+import com.keval.music.core.vids.Hit
 import com.keval.music.core.vids.feedOf
+import com.keval.music.core.vids.hitsOf
 import com.keval.music.core.vids.toVideo
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -74,6 +76,85 @@ class YtSuggestionsTest {
         assertEquals(listOf("ddddddddddd"), feed.more().items.map { it.id })
         assertEquals("PAGE2", server.takeRequest().json()["continuation"]!!.jsonPrimitive.content)
         assertFalse(feedOf(web.nextPage("CHIP1"), web::nextPage).hasMore)
+    }
+
+    private fun mix(id: String, first: String) = """{"lockupViewModel":{"contentId":"$id","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST",
+      "contentImage":{"collectionThumbnailViewModel":{"primaryThumbnail":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/vi/$first/hq.jpg"}]},"overlays":[{"thumbnailOverlayBadgeViewModel":{"thumbnailBadges":[
+        {"thumbnailBadgeViewModel":{"icon":{"sources":[{"clientResource":{"imageName":"MIX"}}]},"text":"Mix"}}]}}]}}}},
+      "metadata":{"lockupMetadataViewModel":{"title":{"content":"Mix - Kesariya"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Arijit Singh, Pritam, and more"}}]}]}}}},
+      "rendererContext":{"commandContext":{"onTap":{"innertubeCommand":{"watchEndpoint":{"videoId":"$first","playlistId":"$id"}}}}}}}"""
+
+    @Test fun homeKeepsMixesAndShortsWhereYouTubePutsThem() {
+        val withMix = home.replace("""{"richItemRenderer":{"content":{"videoRenderer":{"videoId":"bbbbbbbbbbb"""", """{"richItemRenderer":{"content":${mix("RDkkk", "kkkkkkkkkkk")}}},{"richItemRenderer":{"content":{"videoRenderer":{"videoId":"bbbbbbbbbbb"""")
+        answer(withMix, """{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[{"richItemRenderer":{"content":${mix("PLnext", "")}}}]}}]}""")
+        val feed = hitsOf(web.home(), web::nextPage)
+        assertEquals(listOf("V", "S", "P", "V"), feed.items.map { it::class.simpleName })
+        assertEquals("sssssssssss", (feed.items[1] as Hit.S).shorts.single().id)
+        val m = (feed.items[2] as Hit.P).playlist
+        assertTrue(m.mix); assertEquals("RDkkk", m.id); assertEquals("kkkkkkkkkkk", m.first)
+        assertEquals("Mix - Kesariya", m.name); assertEquals("Arijit Singh, Pritam, and more", m.by); assertEquals(-1, m.count); assertEquals("https://i.ytimg.com/vi/kkkkkkkkkkk/hq.jpg", m.thumb)
+        val p = (feed.more().items.single() as Hit.P).playlist
+        assertFalse(p.mix); assertEquals("https://www.youtube.com/playlist?list=PLnext", p.url)
+    }
+
+    @Test fun searchIsYouTubesOwnInItsOrder() {
+        answer("""{"contents":{"twoColumnSearchResultsRenderer":{"primaryContents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[
+            {"adSlotRenderer":{"x":{"videoRenderer":{"videoId":"advertadver","title":{"simpleText":"Buy"}}}}},
+            {"channelRenderer":{"channelId":"UCa","title":{"simpleText":"Arijit Singh"},"subscriberCountText":{"simpleText":"@arijit"},"videoCountText":{"simpleText":"12.3M subscribers"}}},
+            {"videoRenderer":{"videoId":"aaaaaaaaaaa","title":{"runs":[{"text":"Kesariya"}]},"lengthText":{"simpleText":"4:28"}}},
+            {"radioRenderer":{"playlistId":"RDEMx","title":{"simpleText":"Mix - Arijit Singh"},"thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/m.jpg"}]},"navigationEndpoint":{"watchEndpoint":{"videoId":"mmmmmmmmmmm","playlistId":"RDEMx"}}}},
+            {"gridShelfViewModel":{"contents":[{"shortsLockupViewModel":{"onTap":{"innertubeCommand":{"reelWatchEndpoint":{"videoId":"s1s1s1s1s1s"}}}}},{"shortsLockupViewModel":{"onTap":{"innertubeCommand":{"reelWatchEndpoint":{"videoId":"s2s2s2s2s2s"}}}}}]}},
+            {"shelfRenderer":{"title":{"simpleText":"People also watched"},"content":{"verticalListRenderer":{"items":[{"videoRenderer":{"videoId":"bbbbbbbbbbb","title":{"simpleText":"Channa Mereya"}}}]}}}}]}},
+            {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"S2"}}}}]}}}}}""",
+            """{"onResponseReceivedCommands":[{"appendContinuationItemsAction":{"continuationItems":[{"itemSectionRenderer":{"contents":[${lockup("ccccccccccc")}]}}]}}]}""", "{}")
+        val first = web.search("arijit")
+        val sent = server.takeRequest()
+        assertEquals("/youtubei/v1/search?prettyPrint=false", sent.path)
+        assertTrue(sent.getHeader("Authorization")!!.startsWith("SAPISIDHASH"), "asked as you")
+        val body = sent.json()
+        assertEquals("arijit", body["query"]!!.jsonPrimitive.content); assertNull(body["params"])
+        val feed = hitsOf(first, web::searchNext)
+        assertEquals(listOf("C", "V", "P", "S", "V"), feed.items.map { it::class.simpleName })
+        assertEquals(12_300_000, (feed.items[0] as Hit.C).channel.subscribers)
+        assertEquals("mmmmmmmmmmm", (feed.items[2] as Hit.P).playlist.first)
+        assertEquals(2, (feed.items[3] as Hit.S).shorts.size)
+        assertEquals("ccccccccccc", (feed.more().items.single() as Hit.V).video.id)
+        assertEquals("S2", server.takeRequest().json()["continuation"]!!.jsonPrimitive.content)
+        web.search("arijit", WebSearch.PLAYLISTS)
+        assertEquals("EgIQAw%3D%3D", server.takeRequest().json()["params"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun aMixIsReadAsYouTubePlaysIt() {
+        answer("""{"contents":{"twoColumnWatchNextResults":{"secondaryResults":{"secondaryResults":{"results":[${lockup("qqqqqqqqqqq")}]}},
+          "playlist":{"playlist":{"title":"Mix - Kesariya","contents":[{"playlistPanelVideoRenderer":{"videoId":"kkkkkkkkkkk","title":{"simpleText":"Kesariya"},"longBylineText":{"runs":[{"text":"Sony"}]},"lengthText":{"simpleText":"4:28"}}},
+          {"playlistPanelVideoRenderer":{"videoId":"lllllllllll","title":{"simpleText":"Raataan"}}}]}}}}}""")
+        assertEquals(listOf("kkkkkkkkkkk", "lllllllllll"), web.watchList("RDkkk", "kkkkkkkkkkk").map { it.id }, "the Mix, not what's beside it")
+        val b = server.takeRequest().json()
+        assertEquals("RDkkk", b["playlistId"]!!.jsonPrimitive.content); assertEquals("kkkkkkkkkkk", b["videoId"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun autoplayIsTheOneYouTubeShowsAtTheEnd() {
+        answer("""{"contents":{"twoColumnWatchNextResults":{"secondaryResults":{"secondaryResults":{"results":[${lockup("qqqqqqqqqqq")}]}},"autoplay":{"autoplay":{"sets":[{"autoplayVideo":{"watchEndpoint":{"videoId":"nextnextnex"}}}]}}}},
+          "playerOverlays":{"playerOverlayRenderer":{"autoplay":{"playerOverlayAutoplayRenderer":{"title":{"simpleText":"Up next"},"videoTitle":{"simpleText":"The real next"},"byline":{"runs":[{"text":"Its channel"}]},"videoId":"nextnextnex",
+          "thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"text":{"simpleText":"10:00"}}}]}}}}}""")
+        val a = web.next("zzzzzzzzzzz").autoplay!!
+        assertEquals("nextnextnex", a.id); assertEquals("The real next", a.title); assertEquals("Its channel", a.channel); assertEquals(600, a.seconds)
+    }
+
+    @Test fun whatYouWatchedIsToldAsYouTubesPlayerDoes() {
+        val at = server.url("/").toString()
+        answer("""{"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"${at}api/stats/playback?docid=v"},"videostatsWatchtimeUrl":{"baseUrl":"${at}api/stats/watchtime?docid=v"}}}""", "", "", "")
+        val v = web.viewing("vvvvvvvvvvv")!!
+        web.viewingStarted(v, 30.0)
+        web.viewingWatched(v, 30.0, 42.5, 600)
+        web.viewingWatched(v, 100.0, 101.0, 600, last = true)
+        server.takeRequest()
+        val start = server.takeRequest().requestUrl!!; val part = server.takeRequest().requestUrl!!; val end = server.takeRequest().requestUrl!!
+        assertEquals("/api/stats/playback", start.encodedPath); assertEquals("30.000", start.queryParameter("cmt"))
+        assertEquals("/api/stats/watchtime", part.encodedPath); assertEquals("30.000", part.queryParameter("st")); assertEquals("42.500", part.queryParameter("et")); assertNull(part.queryParameter("final"))
+        assertEquals("1", end.queryParameter("final")); assertEquals("101.000", end.queryParameter("et"))
+        assertEquals(1, listOf(start, part, end).map { it.queryParameter("cpn") }.toSet().size, "one viewing")
+        assertEquals(16, start.queryParameter("cpn")!!.length)
     }
 
     @Test fun suggestionsBesideAVideo() {

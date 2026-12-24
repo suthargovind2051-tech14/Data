@@ -85,7 +85,7 @@ fun TvSettings(nav: Nav) {
                 st.error?.let { e -> item { Text(e, color = V.red, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 18.dp)) } }
                 if (st.ended) item { TvSetting("Sign in again", "YouTube ended this sign-in") { app.account.requestSignIn() } }
                 if (st.error != null && st.details.isNotBlank()) item { TvSetting("What went wrong", "Details you can take a picture of") { back = it; details = true } }
-                if (st.signedIn) item { TvSetting("Add to YouTube history", "Videos you watch here show in your YouTube history", on = ytHistory) { s.ytHistory.value = !ytHistory } }
+                if (st.signedIn) item { TvSetting("Add to YouTube history", "What you watch and search for here goes into your YouTube history", on = ytHistory) { s.ytHistory.value = !ytHistory } }
                 item { TvGroup("Playing") }
                 item { TvSetting("Autoplay next video", "When a video ends, play the next one", on = autoplay) { s.autoplay.value = !autoplay } }
                 item { TvSetting("Video quality", MODES[wifi.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality", "", MODES, wifi) { m -> s.wifiMode.value = m } } }

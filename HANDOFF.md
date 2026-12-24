@@ -1,11 +1,11 @@
 # Unskip (was Play Pro): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 24 December 2026, for version 1.0.104.
+Prepared 24 December 2026, for version 1.0.105.
 
 ## 1. What to attach to the new chat
 
-1. `Unskip-1.0.104-source.zip` (the full project, with this file inside)
+1. `Unskip-1.0.105-source.zip` (the full project, with this file inside)
 2. This file, `HANDOFF.md`
 
 First message you can paste:
@@ -22,7 +22,7 @@ Unskip plays YouTube videos without ads, on phones, tablets, rear seat screens t
 |---|---|
 | App name | Unskip, set once in `gradle.properties` (`appName`). It was Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.104, versionCode 104 |
+| This version | 1.0.105, versionCode 105 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -30,6 +30,17 @@ Unskip plays YouTube videos without ads, on phones, tablets, rear seat screens t
 It started inside the Vibe Music project and shares that project's `core` engine. This zip is standalone and no longer needs Vibe Music.
 
 ## 3. What it does today
+
+**New in 1.0.105: signed in, the lists are YouTube's own**
+The owner asked for "same content" as YouTube in suggestions, what plays next and autoplay. Signing in with 1.0.104 worked on the owner's phone (their word, 24 December 2026), so the sign-in was left as it is.
+1. **Search** asks YouTube as the account (`YtWeb.search`), in YouTube's order, with its Mixes, playlists and Shorts, on phone, TV, rear screen and in the car. YouTube keeps the words in the account's search history, as on its own site. With "Add to YouTube history" off, search uses the general catalog and says so. The TV search waits 1.5 seconds and three letters, so half words don't go into the account's search history.
+2. **Mixes and playlists** keep their place in Home, beside a video and in search (`Hit.P`; a Mix is a list whose id starts with RD). A Mix plays at once and goes on without end (`VidsPlayer.openMix`, `growMix`); its songs show above the suggestions. In the car a Mix is a folder.
+3. **What plays next** is YouTube's own pick, whatever it is (a live stream, a Short, one that isn't in the list beside the video). It's asked for while the video loads, so everyone's suggestions no longer show first; pressing Next too early waits for the pick (at most 12 seconds). Only playlists, Mixes, Liked and Watch later play through as lists. A video picked from Home, search, history, subscriptions or a channel is followed by YouTube's pick, on TV and in the car too.
+4. **A list that isn't YouTube's own says so**, with Try again (`Feed.note`, `Side.note`). Before, the app's own mix took its place without a word.
+5. **What was really watched** goes to YouTube: the start, then the stretches seen (`WatchTime`, `YtWeb.viewingWatched`). Up to 1.0.104 every opened video was reported as watched to the end, which taught YouTube the wrong things.
+6. **Country** comes from the mobile network, then the time zone, then the language setting (`data/Country.kt`). It was always India. The language asked for stays English, because dates and view counts are read from English text.
+
+What can't be the same: YouTube reshuffles Home each time it's opened, and its phone app, TV app and website each arrange their own. Unskip matches the website for the same account. Premieres that haven't started are left out, and so are adverts.
 
 **New in 1.0.104**
 1. **More than one way from Google to YouTube.** On the owner's phone 1.0.103 ended on YouTube's error page (`youtube.com/oops`, "There was an issue while signing you in to YouTube") after Google's page. The same page shows in a clean browser when YouTube's own step (`/signin?action_handle_signin=true`) opens before YouTube has any session, whatever `app=` says. So Google had passed the phone on without giving YouTube the session; why is not known. The app now starts with the way most free YouTube apps use (back to music.youtube.com, without that step), and goes on by itself to youtube.com's own link, a sign-in started by YouTube, and YouTube's home. "Try again" starts with another one.
@@ -146,6 +157,7 @@ vids/src/main/java/com/keval/vids/
   VidsApp.kt            creates the catalog, library, settings, account and the one player
   MainActivity.kt       phone or TV choice, incoming links, picture-in-picture, voice search
   player/VidsPlayer.kt  opening videos, picking quality, expired links, decoder fallback, next video
+  player/WatchTime.kt   which parts were really watched, for YouTube's suggestions
   player/Codecs.kt      what the device can decode
   player/PlaybackService.kt   background play, notification, and the Android Auto service (lists, search, voice)
   player/SessionPlayer.kt     what the car and the notification see of the player (queue, next, previous)
@@ -153,6 +165,7 @@ vids/src/main/java/com/keval/vids/
   data/Store.kt         library.json (history, likes, later, subscriptions, searches) and Settings
   data/Account.kt       YouTube account: sync, actions, its own lists, clearing history
   data/Feeds.kt         what fills Home, Shorts, Subscriptions and search, signed in or out
+  data/Country.kt       the country YouTube is asked as
   data/SignInReport.kt  the details behind Copy details: no email, password, link or key in them
   data/WebSession.kt    encrypted cookies; the hidden page that records history
   ui/Root.kt            navigation, tabs, mini player, and AppModel (what fills Home, Shorts, Subscriptions)
@@ -171,13 +184,13 @@ core/src/main/kotlin/com/keval/music/core/
   everything else       Vibe Music's engine, not used by Unskip except small shared helpers
 ```
 
-## 7. State of 1.0.104
+## 7. State of 1.0.105
 
 | Check | Result |
 |---|---|
-| Release APK | Builds, signed with the same key, versionCode 104 |
-| Engine tests (`core`) | 312 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
-| App tests | 85 passed, with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, and four rear seat sizes |
+| Release APK | Builds, signed with the same key, versionCode 105 |
+| Engine tests (`core`) | 322 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
+| App tests | 97 passed, with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, search, Mixes and what plays next, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, and four rear seat sizes |
 | Live Google Drive | Not tested: the build machine can't open Google Drive. The folder page is read the way the owner's MoneyWise app reads it |
 | Google's sign-in page | Opens with an email in its address, checked with a made-up one. No real account was used |
 | Live YouTube | Not tested from the build machine, which can't open YouTube |
@@ -191,7 +204,7 @@ Design and wording choices in these versions were left to the builder ("Do whate
 
 ## 8. Known issues and risks
 
-1. **YouTube's pages can change.** The signed-in lists and "clear all watch history" read YouTube's own web answers. If YouTube renames things, the lists fall back to the older ones and clearing says it could not reach YouTube.
+1. **YouTube's pages can change.** The signed-in lists and "clear all watch history" read YouTube's own web answers. If YouTube renames things, the lists fall back to general ones (with a note on the screen) and clearing says it could not reach YouTube.
 2. **Two trending lists came back empty** in the check of 1.0.100 (`trending_music`, `trending_movies_and_shows`). This matters only signed out.
 3. **The extractor is behind.** The app uses NewPipeExtractor v0.26.5; v0.27.2 is out. When videos stop opening, updating it is the first thing to try. v0.27.2 brings in Kotlin 2.5.0 and does not compile with this project's 2.2.0, so Kotlin has to go up with it.
 4. **"Confirm you're not a bot" on cloud machines** is YouTube blocking the machine's address. Check on a phone.

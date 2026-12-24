@@ -3,6 +3,9 @@ package com.keval.vids
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasText
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.keval.music.core.vids.Hit
 import com.keval.vids.ui.AppModel
 import com.keval.vids.ui.Host
 import com.keval.vids.ui.Nav
@@ -125,12 +129,12 @@ class TvScreensTest {
     fun homeMenuAndPlayerWorkWithTheRemote() {
         start(signedIn = false)
         val list = model.home("All").items
-        assertTrue("first card focused: ${focusedText()}", focusedText().contains(list[0].title))
+        assertTrue("first card focused: ${focusedText()}", focusedText().contains(list[0].v.title))
         shot("1-home")
 
         press(Key.DirectionRight)
         settle()
-        assertTrue("second card focused", focusedText().contains(list[1].title))
+        assertTrue("second card focused", focusedText().contains(list[1].v.title))
 
         // Down and up again comes back to the same card.
         waitFor("the next row") { model.shorts.items.isNotEmpty() }
@@ -191,7 +195,7 @@ class TvScreensTest {
         press(Key.DirectionDown)
         settle(900)
         shot("7b-up-next")
-        assertTrue("on a video of Up next: ${focusedText()}", focusedText().contains(app.player.watch.value!!.related[0].title))
+        assertTrue("on a video of Up next: ${focusedText()}", focusedText().contains((app.player.side.value.items[0] as Hit.V).video.title))
         back()
         back()
         waitFor("back to browse", 10_000) { !nav.watchOpen }
@@ -242,8 +246,10 @@ class TvScreensTest {
         press(Key.DirectionCenter) // c
         press(Key.DirectionLeft, 2)
         press(Key.DirectionCenter) // a
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter) // b
         settle(400)
-        waitFor("suggestions") { rule.onAllNodes(hasText("ca one")).fetchSemanticsNodes().isNotEmpty() }
+        waitFor("suggestions") { rule.onAllNodes(hasText("cab one")).fetchSemanticsNodes().isNotEmpty() }
         settle(1_200)
         waitFor("results by themselves") { settle(100); rule.onAllNodes(hasText("Videos")).fetchSemanticsNodes().isNotEmpty() }
         settle()
@@ -260,7 +266,7 @@ class TvScreensTest {
         waitFor("search again") { !nav.watchOpen }
         settle(900)
         assertEquals("the search is still there", at, focusedText())
-        assertTrue("remembered", "ca" in app.library.data.value.searches)
+        assertTrue("remembered", "cab" in app.library.data.value.searches)
         assertTrue(results.fetchSemanticsNodes().isNotEmpty())
     }
 
@@ -296,7 +302,7 @@ class TvScreensTest {
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
         settle(700)
-        assertEquals("saved", model.home("All").items[0].id, app.library.data.value.later[0].id)
+        assertEquals("saved", model.home("All").items[0].v.id, app.library.data.value.later[0].id)
         assertEquals("back on the card", card, focusedText())
     }
 
@@ -357,5 +363,40 @@ class TvScreensTest {
         waitFor("a way on") { settle(200); rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
         assertEquals("the remote has somewhere to go", "Go to Home", focusedText())
         shot("14-history-cleared")
+    }
+
+    @Test
+    fun mixesSearchAndNotesWithTheRemote() {
+        app.youTube.mixes = true
+        start()
+        press(Key.DirectionRight); press(Key.DirectionRight); settle()
+        assertTrue("the Mix is third, as on YouTube: ${focusedText()}", focusedText().contains("Mix - Evening drive"))
+        shot("20-home-mix")
+        press(Key.DirectionCenter)
+        waitFor("the Mix's songs") { app.player.upNext.value.left.size == 8 }
+        assertTrue(nav.watchOpen)
+        assertEquals("mixhome____", app.player.video.value?.id)
+        settle(1_000)
+        press(Key.DirectionDown); settle()
+        find("", Key.DirectionDown, 1)
+        shot("21-mix-playing")
+        rule.runOnUiThread { app.player.next() }
+        waitFor("the next song of the Mix") { app.player.video.value?.id == "mixsong1___" }
+        rule.runOnUiThread { nav.watchOpen = false; nav.push(com.keval.vids.ui.Page.Search) }
+        settle()
+        "chai".forEach { c -> rule.onNodeWithContentDescription(c.toString()).performClick() }
+        waitFor("your results") { rule.mainClock.advanceTimeBy(200); app.youTube.searched.contains("chai") }
+        assertEquals("only the whole word is searched for", listOf("chai"), app.youTube.searched.toList())
+        settle(1_500)
+        shot("22-search")
+        // YouTube stops answering for the account: Home says so, and Try again brings it back.
+        app.youTube.broken += "FEwhat"
+        rule.runOnUiThread { nav.pop(); nav.goTab(0); model.home("All").load(refresh = true) }
+        waitFor("general picks") { model.home("All").note.isNotBlank() }
+        settle(1_000)
+        shot("23-note")
+        app.youTube.broken.clear()
+        rule.onNodeWithText("Try again").performClick()
+        waitFor("yours again") { model.home("All").note.isBlank() && !model.home("All").refreshing }
     }
 }

@@ -74,7 +74,7 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf<Video?>(null) }
 
-    val pager = remember(query, filter) { query?.let { q -> Pager(scope, ::hitKey) { app.catalog.search(q, filter) }.also { it.load() } } }
+    val pager = remember(query, filter) { query?.let { q -> Pager(scope, ::hitKey) { app.feeds.search(q, filter) }.also { it.load() } } }
     val list = rememberLazyListState()
     val wide = wideScreen
     if (pager != null) LoadMore(list, pager)
@@ -142,11 +142,13 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
         } else if (pager != null) {
             ChipRow(SearchFilter.entries.map { it.label }, filter.label, onSelect = { l -> filter = SearchFilter.entries.first { it.label == l } }, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
             LazyColumn(state = list, modifier = Modifier.weight(1f)) {
+                if (pager.note.isNotBlank()) item(key = "note") { NoteBar(pager.note, Modifier.padding(bottom = 8.dp)) { pager.load(refresh = true) } }
                 items(pager.items, key = { hitKey(it) }) { h ->
                     when (h) {
                         is Hit.V -> if (wide) VideoRow(h.video, onClick = { nav.openVideo(h.video) }, onMore = { menu = h.video }, thumb = 240.dp) else VideoCard(h.video, onClick = { nav.openVideo(h.video) }, onChannel = { nav.openChannel(h.video.channelUrl, h.video.channel) }, onMore = { menu = h.video })
                         is Hit.C -> ChannelRow(h.channel, data.subs.any { it.url == h.channel.url }, onClick = { nav.openChannel(h.channel.url, h.channel.name) }, onSub = { lib.toggleSub(h.channel) })
-                        is Hit.P -> PlaylistRow(h.playlist) { nav.push(Page.PlaylistOf(h.playlist)) }
+                        is Hit.P -> PlaylistRow(h.playlist) { nav.openList(h.playlist) }
+                        is Hit.S -> ShortsShelf(h.shorts) { s -> nav.openShort(model, s, h.shorts) }
                     }
                 }
                 item {

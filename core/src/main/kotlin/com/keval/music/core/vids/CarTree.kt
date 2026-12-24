@@ -15,9 +15,9 @@ interface CarSource {
     val playlists: List<PlaylistItem>
     val topics: List<String>
     /** YouTube's suggestions (your own when signed in). */
-    fun suggestions(): Feed<Video>
+    fun suggestions(): Feed<Hit>
     fun subscriptions(): Feed<Video>
-    fun topic(name: String): Feed<Video>
+    fun topic(name: String): Feed<Hit>
     fun playlist(item: PlaylistItem): Feed<Video>
     fun channel(channel: Channel): Feed<Video>
     fun search(query: String): Feed<Hit>
@@ -51,17 +51,27 @@ data class CarQueue(val videos: List<Video>, val index: Int, val from: String)
  * car asks for whole lists at once, so long ones come in parts with a "More" folder at the end.
  */
 class CarTree(private val src: CarSource, private val clock: () -> Long = System::currentTimeMillis) {
-    private class Kept(val at: Long, var feed: Feed<Video>) {
-        val videos = ArrayList<Video>()
+    private class Kept(val at: Long, var feed: Feed<Hit>) {
+        val note = feed.note
+        /** Videos, and the Mixes and playlists between them, in YouTube's order. */
+        val rows = ArrayList<Hit>()
+        val videos: List<Video> get() = rows.mapNotNull { (it as? Hit.V)?.video }
+        val playlists: List<PlaylistItem> get() = rows.mapNotNull { (it as? Hit.P)?.playlist }
         private val seen = HashSet<String>()
         init { add(feed.items) }
-        fun add(l: List<Video>) = l.forEach { if (!it.short && seen.add(it.id)) videos += it }
+        fun add(l: List<Hit>) = l.forEach {
+            when (it) {
+                is Hit.V -> if (!it.video.short && seen.add(it.video.id)) rows += it
+                is Hit.P -> if (seen.add(it.playlist.url)) rows += it
+                else -> Unit
+            }
+        }
 
-        /** Loads pages until there are [n] videos or no more; a page that fails ends it for now. */
+        /** Loads pages until there are [n] rows or no more; a page that fails ends it for now. */
         @Synchronized fun fill(n: Int) {
             var pages = 0
-            while (videos.size < n && feed.hasMore && pages++ < 8) {
-                val before = videos.size
+            while (rows.size < n && feed.hasMore && pages++ < 8) {
+                val before = rows.size
                 val next = runCatching { feed.more() }.getOrElse { if (before == 0) throw it else return }
                 feed = next
                 add(next.items)
@@ -101,7 +111,7 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
         if (part > 1) return part(base, part)
         return when {
             base == ROOT -> root()
-            base == HOME -> keepWatching() + part(HOME, 1, if (src.signedIn) "Suggested for you" else "Recommended")
+            base == HOME -> keepWatching() + part(HOME, 1, if (list(HOME).note.isNotBlank()) "General picks, not from your account" else if (src.signedIn) "Suggested for you" else "Recommended")
             base == SUBS -> subscriptions()
             base == LIBRARY -> library()
             base == EXPLORE -> src.topics.map { CarNode(TOPIC + it, it, icon = CarIcon.EXPLORE) }
@@ -132,8 +142,11 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
         add(CarNode(HISTORY, "History", icon = CarIcon.HISTORY))
         add(CarNode(LATER, "Watch later", icon = CarIcon.LATER))
         add(CarNode(LIKED, "Liked videos", icon = CarIcon.LIKED))
-        src.playlists.forEach { p -> add(CarNode(PLAYLIST + p.url, p.name, if (p.count >= 0) count(p.count.toInt(), "video") else "", art = p.thumb, icon = CarIcon.PLAYLIST, group = "Playlists")) }
+        src.playlists.forEach { p -> add(folder(p, "Playlists")) }
     }
+
+    private fun folder(p: PlaylistItem, group: String) =
+        CarNode(PLAYLIST + p.url, p.name, if (p.mix) "Mix" else if (p.count >= 0) count(p.count.toInt(), "video") else p.by, art = p.thumb, icon = CarIcon.PLAYLIST, group = group)
 
     private fun count(n: Int, one: String) = "$n $one${if (n == 1) "" else "s"}"
 
@@ -142,11 +155,11 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
         val k = list(base)
         k.fill(n * PART)
         val from = (n - 1) * PART
-        val here = k.videos.drop(from).take(PART)
+        val here = k.rows.drop(from).take(PART)
         val done = src.history.associate { it.video.id to progress(it) }
         val id = if (n == 1) base else "$base$SEP$n"
-        val rows = here.map { node(it, id, group, done[it.id]) }
-        val more = k.videos.size > n * PART || k.feed.hasMore
+        val rows = here.mapNotNull { h -> if (h is Hit.V) node(h.video, id, group, done[h.video.id]) else (h as? Hit.P)?.let { folder(it.playlist, group) } }
+        val more = k.rows.size > n * PART || k.feed.hasMore
         return when {
             rows.isEmpty() && n == 1 -> listOf(CarNode(NOTE + base, "Nothing here yet", icon = CarIcon.INFO))
             more && rows.isNotEmpty() -> rows + CarNode("$base$SEP${n + 1}", "More", icon = CarIcon.MORE, group = group)
@@ -158,21 +171,31 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
         // What's on the phone is always read fresh; YouTube's lists are kept a few minutes.
         val mine = base in setOf(HISTORY, LIKED, LATER, KEEP)
         kept[base]?.let { k -> if (clock() - k.at < (if (mine) 30_000 else KEEP_MS)) return k }
-        val feed: Feed<Video> = when {
+        val feed: Feed<Hit> = when {
             base == HOME -> src.suggestions()
+            base.startsWith(TOPIC) -> src.topic(base.removePrefix(TOPIC))
+            else -> videos(base).mapItems { Hit.V(it) }
+        }
+        return Kept(clock(), feed).also { kept[base] = it }
+    }
+
+    private fun videos(base: String): Feed<Video> =
+        when {
             base == SUBS -> src.subscriptions()
             base == HISTORY -> withRest(src.history.map { it.video }, "history")
             base == LIKED -> withRest(src.liked, "liked")
             base == LATER -> withRest(src.later, "later")
             base == KEEP -> Feed(started().map { it.video })
-            base.startsWith(TOPIC) -> src.topic(base.removePrefix(TOPIC))
-            base.startsWith(PLAYLIST) -> base.removePrefix(PLAYLIST).let { url -> src.playlist(src.playlists.firstOrNull { it.url == url } ?: PlaylistItem(url, "")) }
+            base.startsWith(PLAYLIST) -> base.removePrefix(PLAYLIST).let { url -> src.playlist(listed(url) ?: PlaylistItem(url, "")) }
             base.startsWith(CHANNEL) -> base.removePrefix(CHANNEL).let { url -> src.channel(src.channels.firstOrNull { it.url == url } ?: Channel(url, "")) }
             base.startsWith(SEARCH) -> Feed(hits(base.removePrefix(SEARCH)).mapNotNull { (it as? Hit.V)?.video })
             else -> Feed(emptyList())
         }
-        return Kept(clock(), feed).also { kept[base] = it }
-    }
+
+    /** A playlist or Mix by its address: yours, or one seen in a list or a search. */
+    private fun listed(url: String): PlaylistItem? = src.playlists.firstOrNull { it.url == url }
+        ?: kept.values.firstNotNullOfOrNull { k -> k.playlists.firstOrNull { it.url == url } }
+        ?: searches.values.firstNotNullOfOrNull { l -> l.firstNotNullOfOrNull { h -> (h as? Hit.P)?.playlist?.takeIf { it.url == url } } }
 
     private fun withRest(here: List<Video>, kind: String): Feed<Video> = Feed(here, if (src.signedIn) { { src.rest(kind) ?: Feed(emptyList()) } } else null)
 
@@ -191,7 +214,7 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
             base == LATER -> "Watch later"
             base == CHANNELS -> "All channels"
             base.startsWith(TOPIC) -> base.removePrefix(TOPIC)
-            base.startsWith(PLAYLIST) -> src.playlists.firstOrNull { it.url == base.removePrefix(PLAYLIST) }?.name ?: "Playlist"
+            base.startsWith(PLAYLIST) -> listed(base.removePrefix(PLAYLIST))?.name ?: "Playlist"
             base.startsWith(CHANNEL) -> src.channels.firstOrNull { it.url == base.removePrefix(CHANNEL) }?.name ?: "Channel"
             base.startsWith(SEARCH) -> base.removePrefix(SEARCH)
             base.startsWith(NOTE) -> "Note"
@@ -211,8 +234,8 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
         // After a restart the list is read again; if it's gone or changed, the video plays by itself.
         val videos = runCatching { list(base).apply { if (videos.none { it.id == vid }) fill(PART) }.videos.toList() }.getOrDefault(emptyList())
         val i = videos.indexOfFirst { it.id == vid }
-        // Suggestions aren't a list to play through: YouTube picks what follows each one.
-        if (i < 0 || base == HOME || base == KEEP) return CarQueue(listOf(videos.getOrNull(i) ?: known(from, vid) ?: Video(vid, "")), 0, from)
+        // Only a playlist (or Liked, Watch later) plays through: after anything else YouTube picks what follows.
+        if (i < 0 || !(base.startsWith(PLAYLIST) || base == LIKED || base == LATER)) return CarQueue(listOf(videos.getOrNull(i) ?: known(from, vid) ?: Video(vid, "")), 0, from)
         return CarQueue(videos, i, from)
     }
 
@@ -232,7 +255,7 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
         kept.remove(from)
         return all.mapNotNull { (it as? Hit.V)?.video }.filter { !it.short }.map { node(it, from, "Videos") } +
             all.mapNotNull { (it as? Hit.C)?.channel }.map { CarNode(CHANNEL + it.url, it.name, VidsText.subscribers(it.subscribers), art = it.avatar, group = "Channels") } +
-            all.mapNotNull { (it as? Hit.P)?.playlist }.map { CarNode(PLAYLIST + it.url, it.name, it.by, art = it.thumb, icon = CarIcon.PLAYLIST, group = "Playlists") }
+            all.mapNotNull { (it as? Hit.P)?.playlist }.map { folder(it, "Playlists") }
     }
 
     /** What to play for a spoken request; null when nothing fits. */
@@ -257,7 +280,7 @@ class CarTree(private val src: CarSource, private val clock: () -> Long = System
         k.fill(1)
         val videos = k.videos.toList()
         if (videos.isEmpty()) return null
-        return if (base == HOME) CarQueue(videos.take(1), 0, base) else CarQueue(videos, 0, base)
+        return if (base == HOME || base.startsWith(SEARCH)) CarQueue(videos.take(1), 0, base) else CarQueue(videos, 0, base)
     }
 
     /** What you watched last, to carry on after the car or the phone restarts. */

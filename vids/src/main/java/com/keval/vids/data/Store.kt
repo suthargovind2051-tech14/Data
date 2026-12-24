@@ -74,7 +74,6 @@ class Library(private val file: File) {
             d.copy(history = (listOf(Watched(v, old?.positionMs ?: 0, now())) + d.history.filter { it.video.id != v.id }).take(MAX_HISTORY),
                 hidden = WatchHistory.watchedAgain(v.id, d.hidden))
         }
-        onWatched?.invoke(v)
     }
 
     fun position(id: String): Long = data.value.history.firstOrNull { it.video.id == id }?.positionMs ?: 0
@@ -104,7 +103,6 @@ class Library(private val file: File) {
     var onLike: ((Video, Boolean) -> Unit)? = null
     var onSub: ((Channel, Boolean) -> Unit)? = null
     var onLater: ((Video, Boolean) -> Unit)? = null
-    var onWatched: ((Video) -> Unit)? = null
 
     // Liked and Watch later.
     fun isLiked(id: String) = data.value.liked.any { it.id == id }

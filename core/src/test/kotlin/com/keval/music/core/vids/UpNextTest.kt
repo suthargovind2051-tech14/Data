@@ -15,13 +15,36 @@ class UpNextTest {
         assertEquals(1, u.index)
         assertEquals("a", u.previous()?.id)
         assertEquals("c", u.next()?.id)
-        u = u.open(u.next()!!).suggest(listOf(v("live", live = true), v("short", short = true), v("a"), v("s1"), v("s2")), "s2")
+        u = u.open(u.next()!!).suggest(listOf(v("live", live = true), v("short", short = true), v("a"), v("s1"), v("s2")), v("s2"))
         assertEquals("liked", u.from, "still the same list")
-        assertEquals("s2", u.next()?.id, "YouTube's own next one first, without live, Shorts or repeats")
-        assertEquals(listOf("a", "b", "c", "s2", "s1"), u.ids())
+        assertEquals("s2", u.next()?.id, "YouTube's own next one first")
+        assertEquals(listOf("a", "b", "c", "s2", "live", "short", "s1"), u.ids(), "then the others in YouTube's order, without repeats")
         u = u.open(v("s2"))
         assertEquals("", u.from)
         assertEquals("c", u.previous()?.id)
+    }
+
+    @Test fun youTubesPickIsFollowedWhateverItIs() {
+        val side = listOf(v("x"), v("y"))
+        assertEquals("live", UpNext().open(v("a")).suggest(side, v("live", live = true)).next()?.id, "a live stream")
+        assertEquals("sh", UpNext().open(v("a")).suggest(side, v("sh", short = true)).next()?.id, "a Short")
+        assertEquals("p", UpNext().open(v("a")).suggest(side, v("p")).next()?.id, "one that isn't in the list beside the video")
+        var u = UpNext().open(v("b")).open(v("a")).suggest(side, v("b"))
+        assertEquals("b", u.next()?.id, "one you just came from")
+        assertEquals("b", u.items[u.index + 1].id)
+        u = UpNext().open(v("a")).suggest(listOf(v("l", live = true), v("s", short = true), v("x")), null)
+        assertEquals("x", u.next()?.id, "without a pick, no live streams or Shorts")
+    }
+
+    @Test fun aMixGoesOnAsYouWatch() {
+        var u = UpNext().open(v("a")).inMix(listOf(v("a"), v("b"), v("c")), "Mix - A", "RDa").suggest(listOf(v("x")), v("x"))
+        assertEquals(listOf("b", "c"), u.left.map { it.id }); assertEquals(1, u.place); assertEquals("b", u.next()?.id)
+        u = u.open(u.next()!!)
+        assertEquals("Mix - A", u.title); assertEquals("RDa", u.mix)
+        u = u.inMix(listOf(v("c"), v("d")), "Mix - A", "RDa")
+        assertEquals(listOf("a", "b", "c", "d"), u.queue.map { it.id }); assertEquals(2, u.place)
+        u = u.open(v("other"))
+        assertEquals("", u.title); assertEquals("", u.mix); assertEquals(0, u.place)
     }
 
     @Test fun backAndForwardWithoutAList() {

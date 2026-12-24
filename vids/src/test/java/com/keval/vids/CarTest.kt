@@ -110,7 +110,7 @@ class CarTest {
 
     @Test fun aSuggestionGoesOnWithYouTubesNextOne() {
         car.setMediaItem(rows("home")[0]); car.play()
-        until("suggestions") { car.mediaItemCount > 1 && app.player.upNext.value.autoplayId != null }
+        until("suggestions") { car.mediaItemCount > 1 && app.player.upNext.value.autoplay != null }
         until("YouTube's pick") { car.hasNextMediaItem() && car.getMediaItemAt(1).mediaId.contains("mine13") }
         assertEquals(0, car.currentMediaItemIndex)
         car.seekToNext()
@@ -121,12 +121,13 @@ class CarTest {
     @Test fun searchAndVoice() {
         get(car.search("lofi beats on Unskip", null))
         val found = get(car.getSearchResult("lofi beats on Unskip", 0, 50, null)).value!!
-        assertEquals("lofi beats result 1", found[0].mediaMetadata.title.toString())
-        assertEquals("Channels", found.last().mediaMetadata.extras!!.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE))
+        assertEquals("your own results", "Yours 1", found[0].mediaMetadata.title.toString())
+        assertEquals("Playlists", found.last().mediaMetadata.extras!!.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE))
 
         fun say(words: String) { car.setMediaItem(MediaItem.Builder().setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery(words).build()).build()); car.play() }
         say("play kesariya on unskip")
-        until("a search") { app.player.upNext.value.items.getOrNull(1)?.title == "kesariya result 2" }
+        until("a search") { app.youTube.searched.contains("kesariya") && app.player.video.value?.id?.startsWith("found11") == true }
+        until("then YouTube's pick") { app.player.upNext.value.next()?.id?.startsWith("mine13") == true }
         say("play my watch later")
         until("Watch later") { app.player.video.value!!.id.startsWith("later11") }
         say("play my road trip playlist")

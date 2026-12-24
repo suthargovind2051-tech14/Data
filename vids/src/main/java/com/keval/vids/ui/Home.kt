@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import com.keval.music.core.vids.Hit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,18 +66,28 @@ fun HomeScreen(model: AppModel, nav: Nav) {
         ChipRow(model.homeChips, chip, onSelect = { model.homeChip = it }, modifier = Modifier.padding(bottom = 12.dp))
         PullToRefreshBox(isRefreshing = pager.refreshing, onRefresh = { pager.load(refresh = true) }, modifier = Modifier.weight(1f)) {
             LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
-                videoGrid(pager.items, columns, after = { i ->
-                    if (i == 0 && chip == "All" && model.shorts.items.isNotEmpty()) {
+                if (pager.note.isNotBlank()) item(key = "note") { NoteBar(pager.note, Modifier.padding(bottom = 6.dp)) { pager.load(refresh = true) } }
+                // YouTube's own list has its Shorts in place; a list made here gets a row after the first videos.
+                val ownShorts = pager.items.any { it is Hit.S }
+                hitGrid(pager.items, columns, after = { i ->
+                    if (i == 0 && chip == "All" && !ownShorts && model.shorts.items.isNotEmpty()) {
                         ShortsShelf(model.shorts.items.take(12)) { s -> model.shortsStart = s.id; nav.goTab(1) }
                     }
-                }) { v ->
-                    VideoCard(
-                        v,
-                        onClick = { nav.openVideo(v) },
-                        onChannel = { nav.openChannel(v.channelUrl, v.channel) },
-                        onMore = { menu = v },
-                        progress = progressOf[v.id],
-                    )
+                }) { h ->
+                    when (h) {
+                        is Hit.V -> h.video.let { v ->
+                            VideoCard(
+                                v,
+                                onClick = { nav.openVideo(v) },
+                                onChannel = { nav.openChannel(v.channelUrl, v.channel) },
+                                onMore = { menu = v },
+                                progress = progressOf[v.id],
+                            )
+                        }
+                        is Hit.P -> ListCard(h.playlist) { nav.openList(h.playlist) }
+                        is Hit.S -> ShortsShelf(h.shorts) { s -> nav.openShort(model, s, h.shorts) }
+                        is Hit.C -> Unit
+                    }
                 }
                 item { ListFooter(pager) }
             }

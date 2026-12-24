@@ -40,6 +40,11 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.source.SingleSampleMediaSource
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.keval.music.core.vids.Hit
+import com.keval.music.core.vids.PlaylistItem
+import com.keval.music.core.vids.hits
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -116,6 +121,17 @@ object Sources {
             .build()
 }
 
+/** How long YouTube gets to say what follows for you before everyone's suggestions stand in. */
+private const val ANSWER_MS = 12_000L
+
+/** What shows beside a video: YouTube's own list for you, in its order (videos, Mixes, playlists). */
+data class Side(
+    val items: List<Hit> = emptyList(),
+    val loading: Boolean = false,
+    /** Why these aren't your own suggestions, or blank. */
+    val note: String = "",
+)
+
 /** How the size is chosen, with YouTube's names. */
 enum class QualityMode(val title: String) {
     AUTO("Auto (recommended)"),
@@ -181,6 +197,13 @@ class VidsPlayer(
     private val _upNext = MutableStateFlow(UpNext())
     /** The list around what's playing: what came before and what's next. */
     val upNext: StateFlow<UpNext> = _upNext.asStateFlow()
+    private val _side = MutableStateFlow(Side())
+    /** What's suggested beside the video. */
+    val side: StateFlow<Side> = _side.asStateFlow()
+    private val time = WatchTime(exo, account)
+    /** The video ended or Next was pressed before YouTube said what follows: play it once it's known. */
+    private var waitingForNext = false
+    private var mixJob: Job? = null
     private val _picks = MutableStateFlow(0)
     /** Goes up when a video is picked away from the app's own screens (the car, a voice request). */
     val picks: StateFlow<Int> = _picks.asStateFlow()
@@ -216,6 +239,7 @@ class VidsPlayer(
                 delay(5_000)
                 if (exo.isPlaying) {
                     savePosition()
+                    time.tick()
                     checkSmooth()
                 }
             }
@@ -229,8 +253,11 @@ class VidsPlayer(
     }
 
     /** Opens [v] and plays it, from where you stopped unless [startMs] is given. */
-    fun open(v: Video, startMs: Long? = null, queue: List<Video>? = null, from: String? = null) {
-        _upNext.value = _upNext.value.open(v, queue, from)
+    fun open(v: Video, startMs: Long? = null, queue: List<Video>? = null, from: String? = null, title: String = "") {
+        _upNext.value = _upNext.value.open(v, queue, from, title)
+        waitingForNext = false
+        mixJob?.cancel()
+        growMix()
         val same = _video.value?.id == v.id
         if (same && _watch.value != null && _error.value == null) {
             if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
@@ -239,6 +266,7 @@ class VidsPlayer(
             return
         }
         savePosition()
+        time.end()
         openJob?.cancel()
         _video.value = if (same) _video.value?.let { old -> v.copy(title = v.title.ifBlank { old.title }) } else v
         _watch.value = null
@@ -252,8 +280,8 @@ class VidsPlayer(
         refetched = false
         decoderFallbacks = 0
         moreRelated = null
-        relatedJob?.cancel()
         slow = 0
+        suggest(v.id)
         exo.stop()
         exo.clearMediaItems()
         // Pressing pause while the video loads counts: it opens paused.
@@ -265,47 +293,113 @@ class VidsPlayer(
                 val full = w.copy(video = w.video.copy(thumb = w.video.thumb.ifBlank { v.thumb }))
                 _video.value = full.video
                 _watch.value = full
-                _upNext.value = _upNext.value.fill(full.video).suggest(full.related, null)
-                suggest(full.video.id)
+                _upNext.value = _upNext.value.fill(full.video)
+                if (!account.state.value.signedIn) general(full, "")
                 library.watched(full.video)
                 val saved = library.position(v.id)
                 val durMs = full.video.durationSec * 1000
                 val resume = saved.takeIf { it > 5_000 && (durMs == 0L || it < durMs - 15_000) } ?: 0L
-                play(full, startMs ?: if (full.video.live) 0 else resume, exo.playWhenReady)
+                val start = startMs ?: if (full.video.live) 0 else resume
+                time.begin(full.video, start)
+                play(full, start, exo.playWhenReady)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _error.value = e.message ?: "Couldn't play this video."
+                if (!account.state.value.signedIn) _side.value = Side()
             } finally {
                 _loading.value = false
             }
         }
     }
 
-    /** Signed in: YouTube's own suggestions for you take the place of everyone's. */
-    private fun suggest(id: String) {
+    /**
+     * What's beside the video and what follows it. Signed in it's YouTube's own for you, asked for
+     * while the video loads; everyone's suggestions only stand in when YouTube doesn't answer.
+     */
+    private fun suggest(id: String, fresh: Boolean = false) {
+        relatedJob?.cancel()
+        moreRelated = null
+        _side.value = Side(loading = true)
+        if (!account.state.value.signedIn) return
         relatedJob = scope.launch {
-            val mine = account.next(id) ?: return@launch
-            val videos = mine.related.videos.map { it.toVideo() }.filter { it.id != id }
-            if (videos.isEmpty() || _watch.value?.video?.id != id) return@launch
-            moreRelated = mine.related.next
-            _watch.value = _watch.value?.copy(related = videos)
-            _upNext.value = _upNext.value.suggest(videos, mine.autoplayId)
+            val mine = withTimeoutOrNull(ANSWER_MS) { account.next(id, fresh) }
+            val items = mine?.related?.hits().orEmpty().filter { (it as? Hit.V)?.video?.id != id }
+            if (_video.value?.id != id) return@launch
+            if (mine != null && (items.isNotEmpty() || mine.autoplay != null)) {
+                moreRelated = mine.related.next
+                _side.value = Side(items)
+                _upNext.value = _upNext.value.suggest(items.mapNotNull { (it as? Hit.V)?.video }, mine.autoplay?.toVideo())
+                goOn()
+            } else {
+                val w = watch.first { it?.video?.id == id } ?: return@launch
+                general(w, if (account.state.value.ended) "Your YouTube sign-in ended, so these are general picks." else "YouTube didn't answer for your account, so these are general picks.")
+            }
         }
     }
+
+    /** What YouTube suggests to anyone after this video. */
+    private fun general(w: Watch, note: String) {
+        _side.value = Side(w.related.map { Hit.V(it) }, note = note)
+        _upNext.value = _upNext.value.suggest(w.related, null)
+        goOn()
+    }
+
+    private fun goOn() { if (waitingForNext) next() }
+
+    /** Asks YouTube again for your own suggestions beside this video. */
+    fun reloadSide() { _video.value?.let { suggest(it.id, fresh = true) } }
 
     /** Loads more suggestions beside the video, when there are more. */
     fun loadMoreRelated() {
         val token = moreRelated ?: return
-        val id = _watch.value?.video?.id ?: return
+        val id = _video.value?.id ?: return
         if (relatedJob?.isActive == true) return
         relatedJob = scope.launch {
             val page = runCatching { account.moreRelated(token) }.getOrNull() ?: return@launch
-            val w = _watch.value?.takeIf { it.video.id == id } ?: return@launch
+            if (_video.value?.id != id) return@launch
             moreRelated = page.next
-            val all = (w.related + page.videos.map { it.toVideo() }).filter { it.id != id }.distinctBy { it.id }
-            _watch.value = w.copy(related = all)
-            _upNext.value = _upNext.value.suggest(all)
+            val all = (_side.value.items + page.hits()).filter { (it as? Hit.V)?.video?.id != id }.distinctBy { hitId(it) }
+            _side.value = _side.value.copy(items = all)
+            _upNext.value = _upNext.value.suggest(all.mapNotNull { (it as? Hit.V)?.video })
+        }
+    }
+
+    private fun hitId(h: Hit): Any = when (h) { is Hit.V -> h.video.id; is Hit.P -> h.playlist.url; is Hit.C -> h.channel.url; is Hit.S -> h.shorts.map { it.id } }
+
+    // ---- Mixes ----
+
+    /** Plays a Mix the way YouTube does: its first video at once, with the rest following. */
+    fun openMix(p: PlaylistItem) {
+        if (p.first.isNotBlank()) { open(Video(p.first, "")); _upNext.value = _upNext.value.inMix(emptyList(), p.name, p.id) }
+        mixJob?.cancel()
+        mixJob = scope.launch {
+            val videos = mix(p.id, p.first, p.url)
+            when {
+                videos.isEmpty() -> if (p.first.isBlank()) report("Couldn't open this Mix.")
+                p.first.isBlank() -> { open(videos.first()); _upNext.value = _upNext.value.inMix(videos, p.name, p.id) }
+                _upNext.value.mix == p.id -> _upNext.value = _upNext.value.inMix(videos, p.name, p.id)
+            }
+            mixJob = null
+            goOn()
+        }
+    }
+
+    private suspend fun mix(id: String, videoId: String, url: String): List<Video> {
+        val mine = if (account.state.value.signedIn) runCatching { account.mix(id, videoId) }.getOrNull().orEmpty() else emptyList()
+        return mine.ifEmpty { withContext(Dispatchers.IO) { runCatching { catalog.playlist(url).items }.getOrDefault(emptyList()) } }
+    }
+
+    /** A Mix has no end: near the end of what's loaded, YouTube is asked how it goes on. */
+    private fun growMix() {
+        val up = _upNext.value
+        if (up.mix.isBlank() || up.left.size > 5) return
+        val last = up.queue.lastOrNull()?.id ?: return
+        mixJob = scope.launch {
+            val more = mix(up.mix, last, PlaylistItem.url(up.mix, last))
+            if (_upNext.value.mix == up.mix && more.isNotEmpty()) _upNext.value = _upNext.value.inMix(more, up.title, up.mix)
+            mixJob = null
+            goOn()
         }
     }
 
@@ -474,7 +568,14 @@ class VidsPlayer(
     }
 
     /** Plays the next video: the next in the list you started, else what YouTube suggests. */
-    fun next() { _upNext.value.next()?.let { open(it) } }
+    fun next() {
+        val up = _upNext.value
+        // In a list the next one is known; otherwise YouTube's own pick, once it has said which.
+        val coming = if (up.mix.isNotBlank()) mixJob?.isActive == true else _side.value.loading && _video.value != null
+        if (up.left.isEmpty() && coming) { waitingForNext = true; return }
+        waitingForNext = false
+        up.next()?.let { open(it) }
+    }
 
     /** Back to the start, or to the video before when it only just started. */
     fun previous() {
@@ -490,10 +591,14 @@ class VidsPlayer(
 
     fun close() {
         savePosition()
+        time.end()
         openJob?.cancel()
         exo.stop()
         exo.clearMediaItems()
         relatedJob?.cancel()
+        mixJob?.cancel()
+        waitingForNext = false
+        _side.value = Side()
         _video.value = null
         _watch.value = null
         _source.value = null
@@ -540,7 +645,7 @@ class VidsPlayer(
             refetched = true
             scope.launch {
                 runCatching { withContext(Dispatchers.IO) { catalog.watch(w.video.id) } }
-                    .onSuccess { fresh -> _watch.value = fresh.copy(related = w.related.ifEmpty { fresh.related }); play(fresh, at, true) }
+                    .onSuccess { fresh -> _watch.value = fresh; play(fresh, at, true) }
                     .onFailure { _error.value = it.message ?: "Couldn't play this video." }
             }
             return

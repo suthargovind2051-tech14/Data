@@ -75,6 +75,7 @@ import com.keval.music.core.vids.Watch
 import com.keval.vids.VidsApp
 import com.keval.vids.player.Codecs
 import com.keval.vids.player.Sources
+import com.keval.vids.player.WatchTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,6 +90,7 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
     LaunchedEffect(Unit) { pager.ensure() }
     val ctx = LocalContext.current
     val exo = remember { Sources.newPlayer(ctx, app.player.dataSources, focus = true).apply { repeatMode = Player.REPEAT_MODE_ONE } }
+    val time = remember { WatchTime(exo, app.account) }
     var playing by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -108,6 +110,7 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
         onDispose {
             lifecycle.removeObserver(obs)
             exo.removeListener(l)
+            time.end()
             exo.release()
         }
     }
@@ -115,6 +118,7 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
         while (true) {
             val d = exo.duration
             progress = if (d > 0) (exo.currentPosition.toFloat() / d).coerceIn(0f, 1f) else 0f
+            time.tick()
             delay(100)
         }
     }
@@ -139,12 +143,14 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
                 val page = state.currentPage
                 val v = pager.items.getOrNull(page) ?: return@LaunchedEffect
                 ready = false
+                time.end()
                 exo.stop()
                 exo.clearMediaItems()
                 val w = cache[v.id] ?: withContext(Dispatchers.IO) { runCatching { app.catalog.watch(v.id) }.getOrNull() }?.also { cache[v.id] = it }
                 if (w != null && state.currentPage == page) withContext(Dispatchers.Main) {
                     val picture = Quality.pick(w.sources, 1080, upright = true, rank = Codecs::rank) { Codecs.canPlay(it, upright = true) }
                     exo.setMediaSource(Sources.build(app.player.dataSources, w, picture, null))
+                    time.begin(w.video.copy(short = true), 0)
                     exo.prepare()
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                         app.player.exo.pause()

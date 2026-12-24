@@ -3,14 +3,17 @@ package com.keval.vids.data
 import com.keval.music.core.vids.ChannelTab
 import com.keval.music.core.vids.Feed
 import com.keval.music.core.vids.Hit
+import com.keval.music.core.vids.PlaylistItem
 import com.keval.music.core.vids.SearchFilter
 import com.keval.music.core.vids.Video
 import com.keval.music.core.vids.VideoCatalog
 import com.keval.music.core.vids.interleave
 import com.keval.music.core.vids.keep
 import com.keval.music.core.vids.mapItems
+import com.keval.music.core.vids.noted
 import com.keval.music.core.yt.WebChip
 import com.keval.music.core.yt.WebVideo
+import com.keval.music.core.yt.YtWebException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -24,8 +27,9 @@ import kotlinx.coroutines.sync.withPermit
 
 /**
  * What fills Home, Shorts and Subscriptions on the phone, the TV and in the car. Signed in,
- * it's YouTube's own lists for your account; signed out (or when YouTube doesn't answer for
- * your account), it's made here from what you watched and what's popular.
+ * it's YouTube's own lists for your account, in YouTube's order; signed out it's made here from
+ * what you watched and what's popular. When YouTube doesn't answer for your account the lists
+ * made here stand in, and say so ([Feed.note]).
  */
 class Feeds(private val catalog: VideoCatalog, private val library: Library, private val account: YtAccount) {
     private val _topics = MutableStateFlow(TOPICS)
@@ -46,12 +50,44 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
     private fun searchVideos(q: String): Feed<Video> =
         catalog.search(q, SearchFilter.VIDEOS).mapItems { (it as? Hit.V)?.video }.keep { !it.short }
 
+    private fun Feed<Video>.hits(): Feed<Hit> = mapItems { Hit.V(it) }
+
+    /** Why a list made here stands in for YouTube's own. */
+    private fun standIn(what: String, e: Throwable?): String = when {
+        !signedIn -> ""
+        (e as? YtWebException)?.signedOut == true || account.state.value.ended -> "Your YouTube sign-in ended, so $what."
+        e != null -> "YouTube didn't answer for your account, so $what."
+        else -> "YouTube has nothing for your account here yet, so $what."
+    }
+
+    /** Search: YouTube's own results for you when signed in, everyone's otherwise. */
+    fun search(q: String, filter: SearchFilter = SearchFilter.ALL): Feed<Hit> {
+        // Searching as you puts the words in your YouTube search history, so it follows the same switch.
+        if (!signedIn) return catalog.search(q, filter)
+        if (!account.recordHistory()) return catalog.search(q, filter).noted("Add to YouTube history is off, so these results are general ones.")
+        val mine = runCatching { account.search(q, filter) }
+        mine.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }
+        val all = catalog.search(q, filter)
+        return if (all.items.isEmpty()) all else all.noted(standIn("these results are general ones", mine.exceptionOrNull()))
+    }
+
+    /** A playlist's videos; a Mix as YouTube makes it for you when signed in. */
+    fun playlist(p: PlaylistItem): Feed<Video> {
+        if (!p.mix) return account.playlistFeed(p) ?: catalog.playlist(p.url)
+        return runCatching { account.playlistFeed(p) }.getOrNull()?.takeIf { it.items.isNotEmpty() } ?: catalog.playlist(p.url)
+    }
+
     /** Home for a topic ("All" is your suggestions). */
-    suspend fun home(topic: String): Feed<Video> {
+    suspend fun home(topic: String): Feed<Hit> {
         if (topic == ALL) return suggestions()
+        var why: Throwable? = null
         chips.firstOrNull { it.title == topic }?.let { c ->
-            runCatching { account.topicFeed(c.token) }.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }
+            runCatching { account.topicFeed(c.token) }.onFailure { why = it }.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }
         }
+        return general(topic).hits().noted(standIn("these are general picks", why))
+    }
+
+    private fun general(topic: String): Feed<Video> {
         KIOSKS[topic]?.let { id ->
             val f = runCatching { catalog.kiosk(id).keep { !it.short } }.getOrNull()
             if (f != null && f.items.isNotEmpty()) return f
@@ -59,11 +95,12 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
         return searchVideos(SEARCHES[topic] ?: topic)
     }
 
-    private suspend fun suggestions(): Feed<Video> {
+    private suspend fun suggestions(): Feed<Hit> {
+        var why: Throwable? = null
         if (signedIn) {
-            val page = runCatching { account.home() }.getOrNull()
+            val page = runCatching { account.home() }.onFailure { why = it }.getOrNull()
             // A new account, or one with history turned off, has no suggestions of its own yet.
-            if (page != null && page.videos.isNotEmpty()) {
+            if (page != null && page.items.isNotEmpty()) {
                 homeShorts = page.shorts
                 if (page.chips.isNotEmpty()) {
                     chips = page.chips
@@ -72,7 +109,7 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
                 return account.homeFeed(page)
             }
         }
-        return mixed()
+        return mixed().hits().noted(standIn("these are general picks", why))
     }
 
     /** What follows your recent videos, mixed with what's trending. */
@@ -139,8 +176,10 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
 
     /** The newest videos of everyone you subscribe to, newest first. */
     suspend fun subscriptions(): Feed<Video> {
-        if (signedIn) runCatching { account.subscriptionFeed() }.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }
-        return channelsNewest()
+        if (!signedIn) return channelsNewest()
+        val mine = runCatching { account.subscriptionFeed() }
+        mine.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }
+        return channelsNewest().let { f -> if (f.items.isEmpty()) f else f.noted(standIn("this list is put together from your channels", mine.exceptionOrNull())) }
     }
 
     private suspend fun channelsNewest(): Feed<Video> = coroutineScope {

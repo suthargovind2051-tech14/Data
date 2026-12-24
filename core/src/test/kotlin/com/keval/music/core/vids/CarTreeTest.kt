@@ -21,9 +21,10 @@ private class FakeSource : CarSource {
     var homeLoads = 0
     fun pages(name: String, n: Int, of: Int): Feed<Video> = Feed((0 until 30).map { v("$name${n * 30 + it}") }, if (n + 1 < of) { { net(); pages(name, n + 1, of) } } else null)
     private fun net() { if (offline) throw VidsException("Check your internet connection.") }
-    override fun suggestions(): Feed<Video> { net(); homeLoads++; return pages("s", 0, 6) }
+    var home: () -> Feed<Hit> = { pages("s", 0, 6).mapItems { Hit.V(it) } }
+    override fun suggestions(): Feed<Hit> { net(); homeLoads++; return home() }
     override fun subscriptions(): Feed<Video> { net(); return pages("n", 0, 1) }
-    override fun topic(name: String): Feed<Video> { net(); return pages(name, 0, 1) }
+    override fun topic(name: String): Feed<Hit> { net(); return pages(name, 0, 1).mapItems { Hit.V(it) } }
     override fun playlist(item: PlaylistItem): Feed<Video> { net(); return Feed(listOf(v("p1"), v("p2"), v("p3"))) }
     override fun channel(channel: Channel): Feed<Video> { net(); return Feed(listOf(v("c1"), v("c2"))) }
     override fun search(query: String): Feed<Hit> {
@@ -72,14 +73,33 @@ class CarTreeTest {
         assertEquals(listOf("s52"), tree.queue(second[2].id)!!.videos.map { it.id })
     }
 
+    @Test fun mixesKeepTheirPlaceAmongTheSuggestions() {
+        val mix = PlaylistItem(PlaylistItem.url("RDmix", "abcdefghijk"), "Mix - Kesariya", by = "Arijit Singh and more")
+        src.home = { Feed(listOf(Hit.V(FakeSource.v("a")), Hit.P(mix), Hit.V(FakeSource.v("b")), Hit.S(listOf(FakeSource.v("s"))))) }
+        val home = tree.children(CarTree.HOME).drop(1)
+        assertEquals(listOf("Title a", "Mix - Kesariya", "Title b"), home.map { it.title })
+        assertEquals("Mix", home[1].subtitle)
+        assertFalse(home[1].playable)
+        assertEquals("Mix - Kesariya", tree.item(home[1].id)?.title)
+        val inside = tree.children(home[1].id)
+        assertEquals(listOf("p1", "p2", "p3"), tree.queue(inside[0].id)!!.videos.map { it.id }, "a Mix plays through")
+    }
+
+    @Test fun aListThatIsntYouTubesSaysSo() {
+        src.home = { src.pages("s", 0, 1).mapItems<Video, Hit> { Hit.V(it) }.noted("YouTube didn't answer") }
+        assertEquals("General picks, not from your account", tree.children(CarTree.HOME)[1].group)
+    }
+
     @Test fun libraryListsPlayAsLists() {
         val lib = tree.children(CarTree.LIBRARY)
         assertEquals(listOf("History", "Watch later", "Liked videos", "Road Trip"), lib.map { it.title })
         val history = tree.children(CarTree.HISTORY)
         assertEquals(listOf("h1", "h2", "h3", "h9"), history.map { it.video!!.id }, "with the older ones from YouTube")
         val q = tree.queue(history[1].id)!!
-        assertEquals(listOf("h1", "h2", "h3", "h9"), q.videos.map { it.id })
-        assertEquals(1, q.index)
+        assertEquals(listOf("h2"), q.videos.map { it.id }, "history isn't a playlist: YouTube picks what follows")
+        val liked = tree.queue(tree.children(CarTree.LIKED)[1].id)!!
+        assertEquals(listOf("l1", "l2"), liked.videos.map { it.id })
+        assertEquals(1, liked.index)
         val pl = tree.children(lib.last().id)
         assertEquals("v|playlist:https://yt/pl1|p1", pl[0].id)
         assertEquals("Road Trip", tree.item(lib.last().id)?.title)
@@ -136,7 +156,7 @@ class CarTreeTest {
     @Test fun searchHasHeadings() {
         val r = tree.search(" lofi ")
         assertEquals(listOf("Videos", "Videos", "Channels", "Playlists"), r.map { it.group })
-        assertEquals(listOf("r1", "r2"), tree.queue(r[0].id)!!.videos.map { it.id }, "no Shorts")
+        assertEquals(listOf("r1"), tree.queue(r[0].id)!!.videos.map { it.id }, "after a result YouTube picks what follows")
         assertEquals("p1", tree.children(r.last().id)[0].video!!.id)
         assertEquals(emptyList(), tree.search("nothing"))
         assertEquals(emptyList(), tree.search(" "))

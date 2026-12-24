@@ -1,5 +1,7 @@
 package com.keval.vids.ui
 
+import androidx.compose.material.icons.rounded.Sensors
+import com.keval.music.core.vids.Hit
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyListScope
@@ -159,6 +161,44 @@ fun LazyListScope.videoGrid(videos: List<Video>, columns: Int, prefix: String = 
     }
 }
 
+/** Like [videoGrid], for lists with Mixes, playlists and rows of Shorts between the videos: each keeps YouTube's place. */
+fun LazyListScope.hitGrid(hits: List<Hit>, columns: Int, prefix: String = "", after: (@Composable (Int) -> Unit)? = null, card: @Composable (Hit) -> Unit) {
+    val rows = ArrayList<List<Hit>>()
+    var row = ArrayList<Hit>()
+    val shelves = ArrayList<Hit>()
+    hits.forEach { h ->
+        // A row of Shorts takes the whole width; the videos around it keep their rows full.
+        if (h is Hit.S) { if (row.isEmpty()) rows += listOf(h) else shelves += h; return@forEach }
+        row += h
+        if (row.size == columns.coerceAtLeast(1)) { rows += row; row = ArrayList(); shelves.forEach { rows += listOf(it) }; shelves.clear() }
+    }
+    if (row.isNotEmpty()) rows += row
+    shelves.forEach { rows += listOf(it) }
+    itemsIndexed(rows, key = { _, r -> prefix + hitKey(r.first()) }) { i, r ->
+        if (columns <= 1 || r.first() is Hit.S) card(r.first())
+        else Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            r.forEach { h -> Box(Modifier.weight(1f).padding(horizontal = 6.dp)) { card(h) } }
+            repeat(columns - r.size) { Spacer(Modifier.weight(1f)) }
+        }
+        after?.invoke(i)
+    }
+}
+
+/** Says why a list isn't YouTube's own for you, and asks YouTube again. */
+@Composable
+fun NoteBar(note: String, modifier: Modifier = Modifier, onRetry: () -> Unit) {
+    if (note.isBlank()) return
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).background(V.chip).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(note, style = Type.meta.copy(fontSize = 13.sp, lineHeight = 18.sp), color = V.ink, modifier = Modifier.weight(1f))
+        Box(Modifier.padding(start = 8.dp).height(40.dp).clip(RoundedCornerShape(50)).clickable(onClick = onRetry).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Text("Try again", style = Type.button, color = V.ink)
+        }
+    }
+}
+
 // ---- Pictures ------------------------------------------------------------------------------------
 
 private val AVATAR_COLORS = listOf(0xFF2F8F6B, 0xFF3D5AA8, 0xFFB5651D, 0xFF8E44AD, 0xFF1E7F4F, 0xFFC0392B, 0xFF2C7FA8)
@@ -292,22 +332,43 @@ fun ChannelRow(channel: Channel, subscribed: Boolean, onClick: () -> Unit, onSub
     }
 }
 
+/** "Mix", or how many videos a playlist has. */
 @Composable
-fun PlaylistRow(p: PlaylistItem, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)) {
-        Box(Modifier.width(168.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(V.chip)) {
+private fun ListBadge(p: PlaylistItem, modifier: Modifier) {
+    Row(modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xCC000000)).padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (p.mix) Icons.Rounded.Sensors else Icons.AutoMirrored.Outlined.PlaylistAdd, null, tint = Color.White, modifier = Modifier.size(14.dp))
+        Text(if (p.mix) " Mix" else if (p.count >= 0) " ${p.count} videos" else " Playlist", color = Color.White, style = Type.badge)
+    }
+}
+
+/** A Mix or playlist among the videos of a feed: a full-width picture on a small stack. */
+@Composable
+fun ListCard(p: PlaylistItem, onClick: () -> Unit) {
+    val r = if (wideScreen) 10.dp else 0.dp
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(r)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth(0.92f).height(4.dp).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(V.ink2.copy(alpha = 0.45f)))
+        Spacer(Modifier.height(2.dp))
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(r)).background(V.chip)) {
             AsyncImage(model = p.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Row(
-                Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xCC000000)).padding(horizontal = 4.dp, vertical = 1.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                Text(if (p.count >= 0) " ${p.count} videos" else " Playlist", color = Color.White, style = Type.badge)
-            }
+            ListBadge(p, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+        }
+        Column(Modifier.fillMaxWidth().padding(start = if (wideScreen) 4.dp else 12.dp, end = 12.dp, top = 12.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(p.name, style = Type.cardTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(p.by.ifBlank { if (p.mix) "Mix" else "Playlist" }, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun PlaylistRow(p: PlaylistItem, thumb: Dp = 168.dp, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)) {
+        Box(Modifier.width(thumb).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(V.chip)) {
+            AsyncImage(model = p.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            ListBadge(p, Modifier.align(Alignment.BottomEnd).padding(6.dp))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(p.name, style = Type.rowTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOf(p.by, "Playlist").filter { it.isNotBlank() }.joinToString(" · "), style = Type.meta, color = V.ink2, maxLines = 1)
+            Text(listOf(p.by, if (p.mix) "Mix" else "Playlist").filter { it.isNotBlank() }.joinToString(" · "), style = Type.meta, color = V.ink2, maxLines = 1)
         }
     }
 }
@@ -395,6 +456,8 @@ class Pager<T>(private val scope: CoroutineScope, private val key: (T) -> String
     var error by mutableStateOf<String?>(null); private set
     var loaded by mutableStateOf(false); private set
     var loadingMore by mutableStateOf(false); private set
+    /** Why this isn't YouTube's own list for you, or blank. */
+    var note by mutableStateOf(""); private set
     /** The full count when the source says (comments). */
     var total by mutableIntStateOf(-1); private set
     private var feed: Feed<T>? = null
@@ -417,6 +480,7 @@ class Pager<T>(private val scope: CoroutineScope, private val key: (T) -> String
                 feed = f
                 items = f.items.distinctBy(key)
                 total = f.total
+                note = f.note
                 loaded = true
             } catch (e: CancellationException) {
                 throw e

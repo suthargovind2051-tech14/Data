@@ -3,6 +3,7 @@ package com.keval.vids
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.keval.music.core.vids.Hit
 import com.keval.vids.data.Feeds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -95,24 +96,24 @@ class AccountTest {
     @Test fun signedInListsAreYouTubesOwnAndKeepLoading() = runBlocking {
         signIn()
         val home = withContext(Dispatchers.IO) { app.feeds.home(Feeds.ALL) }
-        assertEquals("Suggested 1", home.items[0].title)
-        assertEquals("Coke Studio", home.items[0].channel)
+        assertEquals("Suggested 1", home.items[0].v.title)
+        assertEquals("Coke Studio", home.items[0].v.channel)
         assertEquals(listOf("All", "Bollywood"), app.feeds.topics.value)
         var f = home; var n = home.items.size
         while (f.hasMore) { f = withContext(Dispatchers.IO) { f.more() }; n += f.items.size }
         assertEquals("all five pages", 100, n)
-        assertEquals("Bollywood 1", withContext(Dispatchers.IO) { app.feeds.home("Bollywood") }.items[0].title)
+        assertEquals("Bollywood 1", withContext(Dispatchers.IO) { app.feeds.home("Bollywood") }.items[0].v.title)
         assertEquals("New upload 1", withContext(Dispatchers.IO) { app.feeds.subscriptions() }.items[0].title)
         assertTrue(withContext(Dispatchers.IO) { app.feeds.shorts() }.items.all { it.short })
-        f = withContext(Dispatchers.IO) { app.account.savedFeed("history") }; n = f.items.size
-        while (f.hasMore) { f = withContext(Dispatchers.IO) { f.more() }; n += f.items.size }
+        var h = withContext(Dispatchers.IO) { app.account.savedFeed("history") }; n = h.items.size
+        while (h.hasMore) { h = withContext(Dispatchers.IO) { h.more() }; n += h.items.size }
         assertEquals(120, n)
     }
 
     @Test fun signedOutListsStillWork() = runBlocking {
-        assertEquals("Popular 1", withContext(Dispatchers.IO) { app.feeds.home(Feeds.ALL) }.items[0].title)
-        assertEquals("Popular 1", withContext(Dispatchers.IO) { app.feeds.home("Music") }.items[0].title)
-        assertEquals("recipes result 1", withContext(Dispatchers.IO) { app.feeds.home("Cooking") }.items[0].title)
+        assertEquals("Popular 1", withContext(Dispatchers.IO) { app.feeds.home(Feeds.ALL) }.items[0].v.title)
+        assertEquals("Popular 1", withContext(Dispatchers.IO) { app.feeds.home("Music") }.items[0].v.title)
+        assertEquals("recipes result 1", withContext(Dispatchers.IO) { app.feeds.home("Cooking") }.items[0].v.title)
         assertEquals(Feeds.TOPICS, app.feeds.topics.value)
         app.library.watched(video("a")); app.library.watched(video("b"))
         app.account.clearHistory(onYouTube = false)
@@ -124,10 +125,10 @@ class AccountTest {
         signIn()
         shadowOf(app).declareComponentUnbindable(android.content.ComponentName(app, com.keval.vids.player.PlaybackService::class.java))
         app.player.open(video("start"))
-        until("your suggestions") { app.player.watch.value?.related?.firstOrNull()?.title == "Picked for you 1" }
+        until("your suggestions") { (app.player.side.value.items.firstOrNull() as? Hit.V)?.video?.title == "Picked for you 1" }
         assertEquals("YouTube's own next one", "mine13".padEnd(11, '_'), app.player.upNext.value.next()?.id)
         app.player.loadMoreRelated()
-        until("more") { app.player.watch.value!!.related.size > 20 }
+        until("more") { app.player.side.value.items.size > 20 }
         app.player.close()
     }
 

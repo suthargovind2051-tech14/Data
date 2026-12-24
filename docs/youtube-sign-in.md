@@ -61,8 +61,12 @@ deletes it.
   opens and every 5 minutes while it is open.
 - Like, dislike, subscribe, Watch later, save to playlist, new playlist, comments and replies
   happen on YouTube straight away.
-- Videos you watch in Unskip are added to your YouTube history (Settings → Add to YouTube
-  history turns this off).
+- Videos you watch in Unskip are added to your YouTube history, with the parts you really watched,
+  and your searches go into your YouTube search history. YouTube's suggestions learn from both, as
+  they do on its own site. Settings → Add to YouTube history turns this off; search results are
+  then general ones.
+- Home, Shorts, Subscriptions, search, the list beside a video, Mixes and what plays next are
+  YouTube's own for your account. When YouTube doesn't answer, general ones stand in and say so.
 
 **Vibe Music (YouTube Music)**
 - Liked songs stay the same on both sides: a like or unlike in Vibe Music reaches YouTube Music at

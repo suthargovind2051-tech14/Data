@@ -5,6 +5,7 @@ import com.keval.music.core.vids.CarTree
 import com.keval.music.core.vids.VideoCatalog
 import com.keval.vids.car.LibrarySource
 import com.keval.vids.data.Feeds
+import com.keval.vids.data.country
 import com.keval.vids.data.Library
 import com.keval.vids.data.YtAccount
 import com.keval.vids.data.Settings
@@ -12,7 +13,6 @@ import com.keval.vids.data.Updater
 import com.keval.vids.player.VidsPlayer
 import okhttp3.OkHttpClient
 import java.io.File
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 open class VidsApp : Application() {
@@ -44,11 +44,11 @@ open class VidsApp : Application() {
         super.onCreate()
         app = this
         val http = client()
-        val country = Locale.getDefault().country.takeIf { it.length == 2 } ?: "IN"
+        val country = country(this)
         catalog = catalog(http, country)
         library = Library(File(filesDir, "library.json"))
         settings = Settings(this)
-        account = YtAccount(this, library, http).also { a ->
+        account = YtAccount(this, library, http, country).also { a ->
             a.playing = { player.playing.value }
             a.recordHistory = { settings.ytHistory.value }
         }

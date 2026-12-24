@@ -35,23 +35,40 @@ data class Channel(
 )
 
 @Serializable
-data class PlaylistItem(val url: String, val name: String, val thumb: String = "", val count: Long = -1, val by: String = "")
+data class PlaylistItem(val url: String, val name: String, val thumb: String = "", val count: Long = -1, val by: String = "") {
+    val id: String get() = YtAccountApi.playlistId(url).orEmpty()
+    /** A Mix: made for you by YouTube; it plays at once and goes on as you watch. */
+    val mix: Boolean get() = id.startsWith("RD")
+    /** The video it starts with, when known. */
+    val first: String get() = Regex("[?&]v=([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1).orEmpty()
+
+    companion object {
+        fun url(id: String, first: String = "") = if (first.isBlank()) "https://www.youtube.com/playlist?list=$id" else "https://www.youtube.com/watch?v=$first&list=$id"
+    }
+}
 
 /** A search or channel result. */
 sealed interface Hit {
     data class V(val video: Video) : Hit
     data class C(val channel: Channel) : Hit
     data class P(val playlist: PlaylistItem) : Hit
+    /** A row of Shorts between the videos, where YouTube puts one. */
+    data class S(val shorts: List<Video>) : Hit
 }
 
 /** A page of a list; [more] loads the next page while [hasMore]. [total] is the full count when known. */
-class Feed<T>(val items: List<T>, private val next: (() -> Feed<T>)? = null, val total: Int = -1) {
+class Feed<T>(
+    val items: List<T>, private val next: (() -> Feed<T>)? = null, val total: Int = -1,
+    /** Why this isn't YouTube's own list for your account, or blank when it is (or you're signed out). */
+    val note: String = "",
+) {
     val hasMore: Boolean get() = next != null
     fun more(): Feed<T> = next?.invoke() ?: Feed(emptyList())
 }
 
-fun <T> Feed<T>.keep(p: (T) -> Boolean): Feed<T> = Feed(items.filter(p), if (hasMore) { { more().keep(p) } } else null, total)
-fun <T, R> Feed<T>.mapItems(f: (T) -> R?): Feed<R> = Feed(items.mapNotNull(f), if (hasMore) { { more().mapItems(f) } } else null, total)
+fun <T> Feed<T>.keep(p: (T) -> Boolean): Feed<T> = Feed(items.filter(p), if (hasMore) { { more().keep(p) } } else null, total, note)
+fun <T, R> Feed<T>.mapItems(f: (T) -> R?): Feed<R> = Feed(items.mapNotNull(f), if (hasMore) { { more().mapItems(f) } } else null, total, note)
+fun <T> Feed<T>.noted(note: String): Feed<T> = Feed(items, if (hasMore) { { more() } } else null, total, note)
 
 /** One from each list in turn. */
 fun <T> interleave(lists: List<List<T>>): List<T> {

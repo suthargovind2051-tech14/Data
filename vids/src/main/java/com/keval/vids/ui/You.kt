@@ -118,6 +118,7 @@ fun SubsScreen(model: AppModel, nav: Nav) {
                 item(key = "chips") {
                     ChipRow(listOf("All", "Today", "Videos", "Live", "Continue watching"), filter, onSelect = { filter = it }, modifier = Modifier.padding(vertical = 10.dp))
                 }
+                if (pager.note.isNotBlank()) item(key = "note") { NoteBar(pager.note, Modifier.padding(bottom = 8.dp)) { pager.load(refresh = true) } }
                 videoGrid(shown, columns) { v ->
                     val w = started[v.id]
                     VideoCard(
@@ -338,7 +339,7 @@ fun SettingsScreen(nav: Nav) {
                         if (st.syncing) "Syncing..." else "History, likes, Watch later, playlists and subscriptions · ${if (st.lastSync > 0) "synced ${ago(st.lastSync)}" else "not synced yet"}",
                     ) { account.syncNow() }
                 }
-                item { SwitchRow("Add to YouTube history", "Videos you watch here show in your YouTube history", ytHistory) { s.ytHistory.value = it } }
+                item { SwitchRow("Add to YouTube history", "What you watch and search for here goes into your YouTube history", ytHistory) { s.ytHistory.value = it } }
                 item { ValueRow("Sign out", "Your likes and subscriptions stay in $APP_NAME") { account.signOut() } }
             } else {
                 item { ValueRow("Sign in to YouTube", "Sync your history, likes, Watch later, playlists and subscriptions, and comment") { account.requestSignIn() } }

@@ -6,7 +6,6 @@ import com.keval.music.core.vids.ChannelTab
 import com.keval.music.core.vids.Feed
 import com.keval.music.core.vids.Hit
 import com.keval.music.core.vids.PlaylistItem
-import com.keval.music.core.vids.SearchFilter
 import com.keval.music.core.vids.Video
 import com.keval.music.core.vids.VideoCatalog
 import com.keval.music.core.vids.mapItems
@@ -34,11 +33,11 @@ class LibrarySource(
     override val playlists get() = data.ytPlaylists
     override val topics get() = feeds.topics.value.filter { it != Feeds.ALL }
 
-    override fun suggestions(): Feed<Video> = runBlocking { feeds.home(Feeds.ALL) }
+    override fun suggestions(): Feed<Hit> = runBlocking { feeds.home(Feeds.ALL) }
     override fun subscriptions(): Feed<Video> = runBlocking { feeds.subscriptions() }
-    override fun topic(name: String): Feed<Video> = runBlocking { feeds.home(name) }
-    override fun playlist(item: PlaylistItem): Feed<Video> = account.playlistFeed(item) ?: catalog.playlist(item.url)
+    override fun topic(name: String): Feed<Hit> = runBlocking { feeds.home(name) }
+    override fun playlist(item: PlaylistItem): Feed<Video> = feeds.playlist(item)
     override fun channel(channel: Channel): Feed<Video> = catalog.channelTab(catalog.channel(channel.url), ChannelTab.VIDEOS).mapItems { (it as? Hit.V)?.video }
-    override fun search(query: String): Feed<Hit> = catalog.search(query, SearchFilter.ALL)
+    override fun search(query: String): Feed<Hit> = feeds.search(query)
     override fun rest(kind: String): Feed<Video>? = if (signedIn) account.savedFeed(kind) else null
 }

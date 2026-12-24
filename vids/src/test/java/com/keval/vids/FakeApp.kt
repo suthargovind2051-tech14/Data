@@ -63,6 +63,8 @@ class FakeApp : VidsApp() {
 fun video(id: String, title: String = "Video $id", channel: String = "Channel", sec: Long = 600) =
     Video(id.padEnd(11, '_'), Samples.title(id, title), Samples.channel(id, channel), "https://www.youtube.com/channel/UC$channel", durationSec = sec, views = 1_200_000, uploaded = "3 days ago")
 
+val Hit.v: Video get() = (this as Hit.V).video
+
 class FakeCatalog : VideoCatalog(OkHttpClient()) {
     var http: OkHttpClient? = null
     @Volatile var offline = false
@@ -118,11 +120,28 @@ class FakeYouTube : Interceptor {
 
     private fun item(id: String, title: String, extra: String = "") = """{"videoRenderer":{"videoId":"$id","title":{"simpleText":"${Samples.title(id, title)}"},"ownerText":{"runs":[{"text":"${Samples.channel(id, "Coke Studio")}","navigationEndpoint":{"browseEndpoint":{"browseId":"UCcoke"}}}]},
         "lengthText":{"simpleText":"4:05"},"shortViewCountText":{"simpleText":"1.2M views"},"publishedTimeText":{"simpleText":"2 days ago"}$extra}}"""
+    /** Mixes, playlists and live streams between the videos, as YouTube has them. */
+    @Volatile var mixes = false
+    /** What YouTube would play next, when it isn't one of those beside the video. */
+    @Volatile var pick: String? = null
+    /** What was searched for, and with which filter. */
+    val searched = CopyOnWriteArrayList<String>()
+    /** The "this was watched" calls. */
+    val pings = CopyOnWriteArrayList<okhttp3.HttpUrl>()
+    /** YouTube hands out the links for them. */
+    @Volatile var tracking = false
+    /** Lets answers about what's beside a video wait. */
+    @Volatile var slow = 0L
+
+    private fun mix(first: String) = """{"lockupViewModel":{"contentId":"RD$first","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST","contentImage":{"collectionThumbnailViewModel":{"primaryThumbnail":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/vi/$first/hq.jpg"}]}}}}},
+        "metadata":{"lockupMetadataViewModel":{"title":{"content":"Mix - Evening drive"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Coke Studio and more"}}]}]}}}},
+        "rendererContext":{"commandContext":{"onTap":{"innertubeCommand":{"watchEndpoint":{"videoId":"$first","playlistId":"RD$first"}}}}}}}"""
+    private fun panel(id: String) = """{"playlistPanelVideoRenderer":{"videoId":"$id","title":{"simpleText":"${Samples.title(id, "Mix song $id")}"},"longBylineText":{"runs":[{"text":"${Samples.channel(id, "Coke Studio")}"}]},"lengthText":{"simpleText":"4:05"}}}"""
     private fun next(token: String) = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
     private fun menu(id: String) = ""","menu":{"menuRenderer":{"items":[{"menuServiceItemRenderer":{"text":{"simpleText":"Remove from watch history"},"serviceEndpoint":{"feedbackEndpoint":{"feedbackToken":"RM:$id"}}}}]}}"""
 
-    private fun list(name: String, title: String, page: Int, pages: Int) =
-        """{"x":[${(1..20).joinToString(",") { item("$name$page$it".padEnd(11, '_'), "$title ${(page - 1) * 20 + it}") }}${if (page < pages) "," + next("$name:${page + 1}") else ""}]}"""
+    private fun list(name: String, title: String, page: Int, pages: Int, extra: (Int) -> String = { "" }) =
+        """{"x":[${(1..20).joinToString(",") { extra(it) + item("$name$page$it".padEnd(11, '_'), "$title ${(page - 1) * 20 + it}") }}${if (page < pages) "," + next("$name:${page + 1}") else ""}]}"""
 
     private fun historyPage(from: Int): String {
         val part = history.drop(from).take(50)
@@ -141,16 +160,25 @@ class FakeYouTube : Interceptor {
                 if (t == "CLEAR") history.clear() else history.remove(t.removePrefix("RM:"))
                 """{"isProcessed":true}"""
             }
+            path.endsWith("/next") && "\"playlistId\":\"RD" in body -> {
+                val at = Regex(""""videoId":"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
+                val from = at.removePrefix("mixsong").trimEnd('_').toIntOrNull() ?: 0
+                """{"contents":{"playlist":{"contents":[${(listOf(at) + (from + 1..from + 8).map { "mixsong$it".padEnd(11, '_') }).joinToString(",") { panel(it) }}]}}}"""
+            }
+            path.endsWith("/search") -> {
+                searched += Regex(""""query":"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty() + Regex(""""params":"([^"]+)"""").find(body)?.let { " " + it.groupValues[1] }.orEmpty()
+                if (searched.last().startsWith("nothing at all")) "{}" else if (token != null) list("found", "Yours", 2, 2) else """{"a":{"channelRenderer":{"channelId":"UCcoke","title":{"simpleText":"Coke Studio"}}},"b":${list("found", "Yours", 1, 2) { if (it == 3) mix("mixfirst___") + "," else "" }}}"""
+            }
             path.endsWith("/next") && token != null -> list("more", "More beside", token.substringAfter(':').toInt(), 3)
-            path.endsWith("/next") -> """{"secondaryResults":${list("mine", "Picked for you", 1, 1).dropLast(2)},${next("beside:1")}]},"likeStatus":"INDIFFERENT","autoplayVideo":{"watchEndpoint":{"videoId":"${"mine13".padEnd(11, '_')}"}}}"""
+            path.endsWith("/next") -> """{"secondaryResults":${list("mine", "Picked for you", 1, 1) { if (mixes && it == 2) mix("mixbeside__") + "," else "" }.dropLast(2)},${next("beside:1")}]},"likeStatus":"INDIFFERENT","autoplayVideo":{"watchEndpoint":{"videoId":"${pick ?: "mine13".padEnd(11, '_')}"}}}"""
             path.endsWith("reel_item_watch") -> """{"sequenceContinuation":"S1"}"""
             path.endsWith("reel_watch_sequence") -> """{"entries":[${(1..6).joinToString(",") { """{"reelWatchEndpoint":{"videoId":"${"short$it".padEnd(11, '_')}"}}""" }}]}"""
-            path.endsWith("/player") -> "{}"
+            path.endsWith("/player") -> if (tracking) """{"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"https://s.youtube.com/api/stats/playback?docid=x"},"videostatsWatchtimeUrl":{"baseUrl":"https://s.youtube.com/api/stats/watchtime?docid=x"}}}""" else "{}"
             token?.startsWith("history:") == true -> historyPage(token.substringAfter(':').toInt())
             token?.startsWith("home:") == true -> list("home", "Suggested", token.substringAfter(':').toInt(), 5)
             token == "TOPIC" -> list("topic", "Bollywood", 1, 1)
             token?.startsWith("subs:") == true -> list("subs", "New upload", token.substringAfter(':').toInt(), 3)
-            id == "FEwhat_to_watch" -> """{"chips":[{"chipCloudChipRenderer":{"text":{"simpleText":"Bollywood"},"continuationCommand":{"token":"TOPIC"}}}],"list":${list("home", "Suggested", 1, 5)}}"""
+            id == "FEwhat_to_watch" -> """{"chips":[{"chipCloudChipRenderer":{"text":{"simpleText":"Bollywood"},"continuationCommand":{"token":"TOPIC"}}}],"list":${list("home", "Suggested", 1, 5) { if (mixes && it == 3) mix("mixhome____") + "," else "" }}}"""
             id == "FEsubscriptions" -> list("subs", "New upload", 1, 3)
             id == "FEhistory" -> historyPage(0)
             id == "FEchannels" -> """{"x":[{"channelRenderer":{"channelId":"UCcoke","title":{"simpleText":"Coke Studio"}}}]}"""
@@ -168,6 +196,8 @@ class FakeYouTube : Interceptor {
         asked += req.url.encodedPath + " " + Regex(""""(browseId|continuation|feedbackTokens|videoId)":\[?"([^"]+)"""").find(body)?.groupValues?.get(2).orEmpty()
         if (req.url.host in shut) throw java.net.UnknownHostException(req.url.host)
         if (offline) throw java.net.UnknownHostException("www.youtube.com")
+        if ("/api/stats/" in req.url.encodedPath) pings += req.url
+        if (slow > 0 && req.url.encodedPath.endsWith("/next")) Thread.sleep(slow)
         val code = if (ended) 401 else if (broken.any { it in asked.last() }) 500 else 200
         val text = if (req.url.host.endsWith("youtube.com") && "/youtubei/" in req.url.encodedPath) answer(req.url.encodedPath, body) else ""
         return Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("x").body(text.toResponseBody("application/json".toMediaType())).build()

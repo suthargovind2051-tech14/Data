@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import android.content.res.Configuration
@@ -267,21 +268,56 @@ fun WatchScreen(nav: Nav, host: Host) {
     }
 }
 
+/** The Mix or playlist playing: its name, your place in it and what's next; a tap opens the whole list. */
+@Composable
+private fun QueuePanel(nav: Nav) {
+    val up by VidsApp.app.player.upNext.collectAsState()
+    if (up.title.isBlank() || up.place <= 0 || up.queue.size < 2) return
+    var open by remember(up.title) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(V.chip)) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(up.left.firstOrNull()?.let { "Next: " + it.title } ?: up.title, style = Type.rowTitle, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (up.mix.isNotBlank()) up.title else up.title + " · " + up.place + "/" + up.queue.size, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, if (open) "Close the list" else "Show the list", tint = V.ink, modifier = Modifier.size(26.dp))
+        }
+        if (open) {
+            val list = rememberLazyListState(initialFirstVisibleItemIndex = (up.place - 1).coerceAtLeast(0))
+            LazyColumn(Modifier.fillMaxWidth().height(300.dp), state = list) {
+                items(up.queue, key = { it.id }) { v ->
+                    val now = v.id == up.current?.id
+                    Box(Modifier.background(if (now) V.ink.copy(alpha = 0.08f) else Color.Transparent)) { VideoRow(v, onClick = { if (!now) nav.openVideo(v) }, thumb = 104.dp) }
+                }
+            }
+        }
+    }
+}
+
 /** What YouTube suggests next, beside the video on a wide screen. */
 @Composable
 private fun UpNextColumn(nav: Nav, modifier: Modifier) {
     val player = VidsApp.app.player
-    val watch by player.watch.collectAsState()
+    val video by player.video.collectAsState()
+    val side by player.side.collectAsState()
     var menu by remember { mutableStateOf<Video?>(null) }
     val list = rememberLazyListState()
     val thumb = if (LocalConfiguration.current.screenWidthDp < 760) 104.dp else 132.dp
-    LaunchedEffect(watch?.video?.id) { list.scrollToItem(0) }
+    LaunchedEffect(video?.id) { list.scrollToItem(0) }
     LazyColumn(modifier, state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
-        val w = watch
-        if (w == null) item { SkeletonCards(5, rows = true) }
+        item(key = "queue") { QueuePanel(nav) }
+        if (side.note.isNotBlank()) item(key = "note") { NoteBar(side.note) { player.reloadSide() } }
+        if (side.loading) item { SkeletonCards(5, rows = true) }
         else {
-            items(w.related, key = { it.id }) { r -> VideoRow(r, onClick = { nav.openVideo(r) }, onMore = { menu = r }, thumb = thumb) }
-            item(key = "more") { LaunchedEffect(w.related.size) { player.loadMoreRelated() }; Spacer(Modifier.height(24.dp)) }
+            items(side.items, key = { hitKey(it) }) { h ->
+                when (h) {
+                    is Hit.V -> VideoRow(h.video, onClick = { nav.openVideo(h.video) }, onMore = { menu = h.video }, thumb = thumb)
+                    is Hit.P -> PlaylistRow(h.playlist, thumb = thumb) { nav.openList(h.playlist) }
+                    is Hit.S -> ShortsShelf(h.shorts) { s -> nav.openVideo(s.copy(short = true), h.shorts, "Shorts") }
+                    is Hit.C -> Unit
+                }
+            }
+            item(key = "more") { LaunchedEffect(side.items.size) { player.loadMoreRelated() }; Spacer(Modifier.height(24.dp)) }
         }
     }
     menu?.let { r -> VideoMenu(r, onDismiss = { menu = null }, onChannel = { nav.openChannel(r.channelUrl, r.channel) }) }
@@ -507,6 +543,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
     val player = app.player
     val lib = app.library
     val watch by player.watch.collectAsState()
+    val side by player.side.collectAsState()
     val data by lib.data.collectAsState()
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf<Video?>(null) }
@@ -605,17 +642,24 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
                 }
             }
         }
+        if (!beside) item(key = "queue") { QueuePanel(nav) }
         if (!beside) item(key = "upnext") {
             val chips = listOfNotNull("All", v.channel.takeIf { it.isNotBlank() && v.channelUrl.isNotBlank() }?.let { "From $it" })
             ChipRow(chips, upNext, onSelect = { upNext = it }, modifier = Modifier.padding(top = 14.dp, bottom = 12.dp))
         }
         if (beside) Unit
         else if (upNext == "All") {
-            if (w == null) item(key = "loading") { SkeletonCards(2) }
-            else items(w.related, key = { "r" + it.id }) { r ->
-                VideoCard(r, onClick = { nav.openVideo(r) }, onChannel = { nav.openChannel(r.channelUrl, r.channel) }, onMore = { menu = r })
+            if (side.note.isNotBlank()) item(key = "note") { NoteBar(side.note, Modifier.padding(bottom = 6.dp)) { player.reloadSide() } }
+            if (side.loading) item(key = "loading") { SkeletonCards(2) }
+            else items(side.items, key = { "r" + hitKey(it) }) { h ->
+                when (h) {
+                    is Hit.V -> h.video.let { r -> VideoCard(r, onClick = { nav.openVideo(r) }, onChannel = { nav.openChannel(r.channelUrl, r.channel) }, onMore = { menu = r }) }
+                    is Hit.P -> ListCard(h.playlist) { nav.openList(h.playlist) }
+                    is Hit.S -> ShortsShelf(h.shorts) { s -> nav.openVideo(s.copy(short = true), h.shorts, "Shorts") }
+                    is Hit.C -> Unit
+                }
             }
-            if (w != null) item(key = "more") { LaunchedEffect(w.related.size) { player.loadMoreRelated() } }
+            if (!side.loading) item(key = "more") { LaunchedEffect(side.items.size) { player.loadMoreRelated() } }
         } else {
             items(fromChannel.items.filter { it.id != v.id }, key = { "c" + it.id }) { r ->
                 VideoCard(r, onClick = { nav.openVideo(r) }, onChannel = null, onMore = { menu = r })

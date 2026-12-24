@@ -17,10 +17,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import coil3.ColorImage
 import coil3.ImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -29,6 +32,7 @@ import coil3.intercept.Interceptor as CoilInterceptor
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.keval.music.core.vids.Hit
 import com.keval.vids.ui.AppModel
 import com.keval.vids.ui.Host
 import com.keval.vids.ui.Nav
@@ -124,7 +128,7 @@ class TouchScreensTest {
         assertFalse("full screen first", seen("Comments"))
         shot("$name-2-full")
         rule.onNodeWithContentDescription("Full screen").performClick()
-        waitFor("your suggestions") { app.player.watch.value!!.related[0].title.startsWith("Picked") }
+        waitFor("your suggestions") { (app.player.side.value.items[0] as Hit.V).video.title.startsWith("Picked") }
         rule.mainClock.advanceTimeBy(500)
         rule.onNodeWithText("Picked for you 1").assertIsDisplayed()
         assertTrue(seen("Subscribe") || seen("Subscribed"))
@@ -190,7 +194,7 @@ class TouchScreensTest {
         rule.onNodeWithText("Suggested 1").assertIsDisplayed()
         shot("phone-1-home")
         rule.onNodeWithText("Suggested 1").performClick()
-        waitFor("your suggestions") { app.player.watch.value?.related?.firstOrNull()?.title?.startsWith("Picked") == true }
+        waitFor("your suggestions") { (app.player.side.value.items.firstOrNull() as? Hit.V)?.video?.title?.startsWith("Picked") == true }
         rule.mainClock.advanceTimeBy(500)
         assertTrue(seen("Comments"))
         shot("phone-2-watch")
@@ -205,6 +209,42 @@ class TouchScreensTest {
         rule.runOnIdle { nav.push(Page.Saved("history")) }
         rule.waitForIdle()
         shot("phone-3-history")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun phoneMixesAndSearch() = mixes("phone")
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-notnight-mdpi") fun headrestMixesAndSearch() = mixes("headrest")
+
+    /** Mixes keep YouTube's place on Home and beside a video, a Mix plays on, and search is the account's own. */
+    private fun mixes(name: String) {
+        app.youTube.mixes = true
+        start()
+        waitFor("Shorts") { model.shorts.items.isNotEmpty() }
+        rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Suggested 1"))).performScrollToIndex(if (name == "phone") 2 else 0)
+        shot("$name-mix-1-home")
+        rule.onNodeWithText("Mix - Evening drive").performClick()
+        waitFor("the Mix's songs") { app.player.upNext.value.left.size == 8 }
+        waitFor("your suggestions") { !app.player.side.value.loading }
+        assertTrue(nav.watchOpen)
+        rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle()
+        if (name == "headrest") { rule.onNodeWithContentDescription("Full screen").performClick(); rule.waitForIdle() }
+        assertTrue("where you are in the Mix", seen("Next: Mix song mixsong1___"))
+        shot("$name-mix-2-playing")
+        rule.onNodeWithContentDescription("Show the list").performClick()
+        shot("$name-mix-3-list")
+        rule.onNodeWithContentDescription("Close the list").performClick()
+        rule.runOnUiThread { nav.watchOpen = false; nav.push(Page.Search) }
+        rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("chai")
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performImeAction()
+        waitFor("your results") { seen("Yours 1") || seen("Coke Studio") }
+        assertEquals(listOf("chai"), app.youTube.searched.toList())
+        shot("$name-mix-4-search")
+        app.youTube.broken += "/search"
+        rule.onNodeWithText("Videos").performClick()
+        waitFor("general results") { seen("chai result 1") }
+        assertTrue("says so", rule.onAllNodesWithText("these results are general ones", substring = true).fetchSemanticsNodes().isNotEmpty())
+        shot("$name-mix-5-note")
     }
 
     private fun update(name: String) {

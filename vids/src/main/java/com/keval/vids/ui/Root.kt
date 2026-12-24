@@ -112,9 +112,22 @@ class Nav {
     var watchOpen by mutableStateOf(false)
     var fullscreen by mutableStateOf(false)
 
-    fun openVideo(v: Video, queue: List<Video>? = null) {
-        VidsApp.app.player.open(v, queue = queue)
+    /** [queue] is a playlist to play through; without one YouTube's own pick follows. */
+    fun openVideo(v: Video, queue: List<Video>? = null, title: String = "") {
+        VidsApp.app.player.open(v, queue = queue, title = title)
         watchOpen = true
+    }
+
+    /** A Mix plays at once, as on YouTube; a playlist opens its page. */
+    fun openList(p: PlaylistItem) {
+        if (!p.mix) { push(Page.PlaylistOf(p)); return }
+        VidsApp.app.player.openMix(p)
+        watchOpen = true
+    }
+
+    /** A Short from a row of them: in the Shorts player when it's there, else by itself. */
+    fun openShort(model: AppModel, v: Video, row: List<Video>) {
+        if (model.shorts.items.any { it.id == v.id }) { model.shortsStart = v.id; goTab(1) } else openVideo(v.copy(short = true), row, "Shorts")
     }
 
     fun openChannel(url: String, name: String) {
@@ -141,7 +154,8 @@ class Nav {
 fun hitKey(h: Hit): String = when (h) {
     is Hit.V -> "v" + h.video.id
     is Hit.C -> "c" + h.channel.url
-    is Hit.P -> "p" + h.playlist.url
+    is Hit.P -> "p" + h.playlist.id.ifBlank { h.playlist.url }
+    is Hit.S -> "s" + h.shorts.firstOrNull()?.id
 }
 
 /** The app's lists, kept while you move between tabs. */
@@ -155,12 +169,12 @@ class AppModel(val scope: CoroutineScope) {
     var homeChip by mutableStateOf(Feeds.ALL)
     /** Goes up when you sign in or out, so every list loads again. */
     private var account by mutableIntStateOf(0)
-    private val homePagers = HashMap<String, Pager<Video>>()
+    private val homePagers = HashMap<String, Pager<Hit>>()
     val homeLists = HashMap<String, LazyListState>()
 
-    fun home(chip: String): Pager<Video> {
+    fun home(chip: String): Pager<Hit> {
         account
-        return homePagers.getOrPut(chip) { Pager(scope, { it.id }) { feeds.home(chip) } }
+        return homePagers.getOrPut(chip) { Pager(scope, ::hitKey) { feeds.home(chip) } }
     }
 
     val shorts = Pager(scope, { it.id }) { feeds.shorts() }
@@ -386,7 +400,7 @@ private fun MiniPlayer(onOpen: () -> Unit, onClose: () -> Unit) {
 @Composable
 fun PlaylistScreen(item: PlaylistItem, nav: Nav) {
     val scope = rememberCoroutineScope()
-    val pager = remember(item.url) { Pager(scope, { it.id }) { VidsApp.app.account.playlistFeed(item) ?: VidsApp.app.catalog.playlist(item.url) }.also { it.load() } }
+    val pager = remember(item.url) { Pager(scope, { it.id }) { VidsApp.app.feeds.playlist(item) }.also { it.load() } }
     val state = rememberLazyListState()
     LoadMore(state, pager)
     var menu by remember { mutableStateOf<Video?>(null) }
@@ -402,7 +416,7 @@ fun PlaylistScreen(item: PlaylistItem, nav: Nav) {
                     Text(listOfNotNull(item.by.ifBlank { null }, "Playlist", item.count.takeIf { it >= 0 }?.let { "$it videos" }).joinToString(" · "), style = Type.meta, color = V.ink2)
                     if (pager.items.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                         Row(
-                            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(V.on).clickable { nav.openVideo(pager.items.first(), pager.items) },
+                            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(V.on).clickable { nav.openVideo(pager.items.first(), pager.items, item.name) },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
                             Icon(Icons.Rounded.PlayArrow, null, tint = V.onInk, modifier = Modifier.size(22.dp))
@@ -411,7 +425,7 @@ fun PlaylistScreen(item: PlaylistItem, nav: Nav) {
                         Row(
                             Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(V.chip).clickable {
                                 val mixed = pager.items.shuffled()
-                                nav.openVideo(mixed.first(), mixed)
+                                nav.openVideo(mixed.first(), mixed, item.name)
                             },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                         ) {
@@ -421,7 +435,7 @@ fun PlaylistScreen(item: PlaylistItem, nav: Nav) {
                     }
                 }
             }
-            videoGrid(pager.items, columns) { v -> VideoRow(v, onClick = { nav.openVideo(v, pager.items) }, onMore = { menu = v }) }
+            videoGrid(pager.items, columns) { v -> VideoRow(v, onClick = { nav.openVideo(v, pager.items, item.name) }, onMore = { menu = v }) }
             item { ListFooter(pager) }
         }
     }
@@ -487,7 +501,7 @@ fun SavedScreen(kind: String, nav: Nav) {
                             },
                         )
                     }
-                    videoGrid(videos, columns) { v -> VideoRow(v, onClick = { nav.openVideo(v, videos) }, onMore = { menu = v }, progress = if (kind == "history") progress[v.id] else null) }
+                    videoGrid(videos, columns) { v -> VideoRow(v, onClick = { if (kind == "history") nav.openVideo(v) else nav.openVideo(v, videos, title) }, onMore = { menu = v }, progress = if (kind == "history") progress[v.id] else null) }
                     if (rest != null) item { ListFooter(rest) }
                 }
             }
