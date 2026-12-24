@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.keval.music.core.YouTubeLinks
 import com.keval.music.core.vids.Hit
+import com.keval.music.core.vids.MusicFilter
+import com.keval.music.core.vids.MusicItem
 import com.keval.music.core.vids.Video
 import com.keval.vids.VidsApp
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +82,9 @@ fun TvSearch(model: AppModel, nav: Nav, host: Host) {
     var text by keep("text") { mutableStateOf("") }
     var query by keep("query") { mutableStateOf("") }
     var pager by keep("pager") { mutableStateOf<Pager<Hit>?>(null) }
+    // On the Music side it looks for songs, albums, artists and playlists.
+    val music = nav.music
+    var found by keep("found") { mutableStateOf<Pager<MusicItem>?>(null) }
     var suggestions by keep("suggestions") { mutableStateOf<List<String>>(emptyList()) }
     /** The device's own keyboard, for other alphabets. */
     var typing by remember { mutableStateOf(false) }
@@ -89,7 +94,8 @@ fun TvSearch(model: AppModel, nav: Nav, host: Host) {
     fun look(q: String) {
         if (q == query) return
         query = q
-        pager = if (q.isBlank()) null else Pager(model.scope, ::hitKey) { app.feeds.search(q) }.also { it.load() }
+        found = if (q.isBlank() || !music) null else Pager(model.scope, { i: MusicItem -> i.key }) { app.songs.search(q, MusicFilter.ALL) }.also { it.load() }
+        pager = if (q.isBlank() || music) null else Pager(model.scope, ::hitKey) { app.feeds.search(q) }.also { it.load() }
     }
     fun submit(raw: String) {
         val q = raw.trim()
@@ -140,10 +146,11 @@ fun TvSearch(model: AppModel, nav: Nav, host: Host) {
                         val recent = data.searches.filter { text.isBlank() || it.contains(text, ignoreCase = true) }
                         val list = (if (text.isBlank()) recent.take(6) + suggestions else suggestions + recent).distinct().take(6)
                         Column(Modifier.weight(1f)) {
-                            Text(if (text.isBlank() && list.isNotEmpty()) "Recent searches" else if (list.isNotEmpty()) "Suggestions" else "Type or use your voice to find videos and channels.", color = TvColors.ink2, fontSize = 15.sp, modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 8.dp))
+                            Text(if (text.isBlank() && list.isNotEmpty()) "Recent searches" else if (list.isNotEmpty()) "Suggestions" else if (music) "Type or use your voice to find songs, albums and artists." else "Type or use your voice to find videos and channels.", color = TvColors.ink2, fontSize = 15.sp, modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 8.dp))
                             list.forEach { s -> SuggestionRow(s, s in data.searches) { submit(s) } }
                         }
                     }
+                    found?.let { TvMusicFound(it, query, nav) }
                     if (channels.isNotEmpty()) {
                         Text("Channels", color = TvColors.ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 26.dp))
                         Box(Modifier.offset(x = -TV_START)) { TvRow(channels, { it.url }, gap = 14.dp) { _, c -> TvChannelCard(c, spot = "channel/${c.url}") { nav.openChannel(c.url, c.name) } } }

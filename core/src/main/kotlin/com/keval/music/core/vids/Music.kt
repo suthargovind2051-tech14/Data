@@ -1,0 +1,316 @@
+package com.keval.music.core.vids
+
+import com.keval.music.core.Track
+import com.keval.music.core.yt.YtParse
+import com.keval.music.core.yt.YtSite
+import com.keval.music.core.yt.YtWeb
+import com.keval.music.core.yt.YtWebException
+import com.keval.music.core.yt.obj
+import com.keval.music.core.yt.str
+import com.keval.music.core.radio.YtmRadio
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.add
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+
+/** One thing on the Music side. */
+sealed interface MusicItem {
+    val key: String
+    val title: String
+    val sub: String
+    val art: String
+
+    /** A song or music video. It's a [Video] like any other, so the player, history and likes are shared. */
+    data class Song(val video: Video, val album: String = "") : MusicItem {
+        override val key get() = "s" + video.id
+        override val title get() = video.title
+        override val sub get() = video.channel
+        override val art get() = video.image
+    }
+
+    /** An album, playlist, artist or mood: something that opens. */
+    data class Group(val id: String, override val title: String, override val sub: String = "", override val art: String = "", val params: String = "") : MusicItem {
+        override val key get() = "g$id$params"
+        val kind: Kind get() = when {
+            id.startsWith("MPRE") -> Kind.ALBUM
+            id.startsWith("VL") -> Kind.PLAYLIST
+            id.startsWith("UC") || id.startsWith("MPLAUC") -> Kind.ARTIST
+            else -> Kind.PAGE
+        }
+    }
+
+    enum class Kind { ALBUM, PLAYLIST, ARTIST, PAGE }
+}
+
+/** A titled row or list on a page. [rows]: songs in a list rather than cards. */
+data class MusicShelf(val title: String, val items: List<MusicItem>, val rows: Boolean = false) {
+    val songs: List<Video> get() = items.mapNotNull { (it as? MusicItem.Song)?.video }
+}
+
+data class MusicPage(
+    val shelves: List<MusicShelf>,
+    val title: String = "",
+    val sub: String = "",
+    val about: String = "",
+    val art: String = "",
+    /** The moods above Home. */
+    val moods: List<MusicItem.Group> = emptyList(),
+    val next: String? = null,
+) {
+    val songs: List<Video> get() = shelves.flatMap { it.songs }.distinctBy { it.id }
+    val empty: Boolean get() = shelves.all { it.items.isEmpty() }
+}
+
+enum class MusicFilter(val label: String, internal val params: String?) {
+    ALL("All", null), SONGS("Songs", "EgWKAQIIAWoKEAkQBRAKEAMQBA=="), VIDEOS("Videos", "EgWKAQIQAWoKEAkQChAFEAMQBA=="),
+    ALBUMS("Albums", "EgWKAQIYAWoKEAkQChAFEAMQBA=="), ARTISTS("Artists", "EgWKAQIgAWoKEAkQChAFEAMQBA=="),
+    PLAYLISTS("Playlists", "EgeKAQQoAEABagoQAxAEEAoQCRAF"),
+}
+
+/**
+ * YouTube Music's own pages: home, moods, explore, charts, albums, playlists, artists, search and
+ * the radio that follows a song. Signed in ([account]) they're made for you; signed out, or when
+ * YouTube turns the account away, they're everyone's. Calls block; run them off the main thread.
+ */
+open class MusicCatalog(
+    private val http: OkHttpClient,
+    private val account: () -> YtWeb? = { null },
+    private val gl: String = "IN",
+    private val hl: String = "en",
+    private val base: String = YtSite.MUSIC.origin,
+) {
+    private val radio = YtmRadio(http, account, base, gl, hl)
+    @Volatile private var visitor: String? = null
+
+    open fun home(mood: MusicItem.Group? = null): MusicPage = open(mood ?: MusicItem.Group(HOME, ""))
+    open fun explore(): MusicPage = browse(EXPLORE, "")
+
+    /** Whatever [g] opens: an album's songs, an artist's page, a mood's playlists. */
+    open fun open(g: MusicItem.Group): MusicPage {
+        val page = browse(g.id, g.params)
+        // An album's rows have no pictures or singers of their own.
+        if (g.kind != MusicItem.Kind.ALBUM) return page
+        val art = page.art.ifBlank { g.art }
+        val by = page.sub.ifBlank { g.sub }
+        return page.copy(art = art, shelves = page.shelves.map { s ->
+            if (!s.rows) s else s.copy(items = s.items.map { i ->
+                if (i is MusicItem.Song) i.copy(video = i.video.copy(thumb = art, channel = i.video.channel.takeIf { it.isNotBlank() && !it.first().isDigit() } ?: by), album = page.title) else i
+            })
+        })
+    }
+
+    open fun more(token: String): MusicPage = MusicParse.page(ask("browse", JsonObject(emptyMap()), "&ctoken=$token&continuation=$token&type=next"))
+
+    open fun search(query: String, filter: MusicFilter = MusicFilter.ALL): MusicPage =
+        MusicParse.page(ask("search", buildJsonObject { put("query", query); filter.params?.let { put("params", it) } }))
+
+    open fun searchMore(token: String): MusicPage = MusicParse.page(ask("search", JsonObject(emptyMap()), "&ctoken=$token&continuation=$token&type=next"))
+
+    /** The songs that follow [videoId], the song itself first. */
+    open fun radio(videoId: String): List<Video> = radio.start(videoId).songs.map { it.toVideo() }
+
+    /** What goes with a song: others like it, playlists it's in and its singers. */
+    open fun related(videoId: String): List<MusicShelf> = tab(videoId, "MPTR")?.let { MusicParse.page(it).shelves.filter { s -> s.title.isNotBlank() } }.orEmpty()
+
+    /** The words of a song as YouTube Music has them, or null. */
+    open fun words(videoId: String): String? =
+        tab(videoId, "MPLY")?.let { YtParse.firstObject(it, "musicDescriptionShelfRenderer") }?.let { YtParse.text(it["description"]) }?.takeIf { it.isNotBlank() }
+
+    private fun tab(videoId: String, kind: String): JsonObject? {
+        val next = ask("next", buildJsonObject { put("videoId", videoId); put("isAudioOnly", true) })
+        var id: String? = null
+        YtParse.walk(next) { k, v -> if (id == null && k == "browseId") (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it.startsWith(kind) }?.let { id = it }; id == null }
+        return id?.let { ask("browse", buildJsonObject { put("browseId", it) }) }
+    }
+
+    /** Your own library: playlists, albums and artists. Empty when signed out. */
+    open fun library(): List<MusicShelf> {
+        if (account()?.signedIn != true) return emptyList()
+        return LIBRARY.mapNotNull { (id, title) ->
+            val items = runCatching { mine(id) }.getOrNull()?.shelves?.flatMap { it.items }?.filterIsInstance<MusicItem.Group>()?.filter { it.kind != MusicItem.Kind.PAGE }.orEmpty()
+            if (items.isEmpty()) null else MusicShelf(title, items.distinctBy { it.key })
+        }
+    }
+
+    private fun mine(id: String): MusicPage = MusicParse.page(account()!!.post("browse", buildJsonObject { put("browseId", id) }))
+
+    private fun browse(id: String, params: String): MusicPage =
+        MusicParse.page(ask("browse", buildJsonObject {
+            put("browseId", id)
+            if (params.isNotBlank()) put("params", params)
+            // The charts of this country, whatever network the phone is on.
+            if (id == CHARTS) putJsonObject("formData") { putJsonArray("selectedValues") { add(gl) } }
+        }))
+
+    private fun ask(endpoint: String, body: JsonObject, query: String = ""): JsonObject {
+        val web = account()?.takeIf { it.signedIn }
+        if (web != null) {
+            try { return web.post(endpoint, body, query) } catch (e: YtWebException) { /* everyone's page still opens */ }
+        }
+        return anonymous(endpoint, body, query)
+    }
+
+    private fun anonymous(endpoint: String, body: JsonObject, query: String): JsonObject {
+        val full = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", YtSite.MUSIC.clientName); put("clientVersion", YtSite.MUSIC.clientVersion); put("hl", hl); put("gl", gl)
+                    visitor?.let { put("visitorData", it) }
+                }
+            }
+            body.forEach { (k, v) -> put(k, v) }
+        }
+        val req = Request.Builder().url("$base/youtubei/v1/$endpoint?prettyPrint=false$query")
+            .post(full.toString().toRequestBody("application/json".toMediaType()))
+            .header("Origin", YtSite.MUSIC.origin).header("Referer", YtSite.MUSIC.origin + "/").header("User-Agent", AGENT).build()
+        http.newCall(req).execute().use { res ->
+            val text = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw IOException("YouTube Music: ${res.code}")
+            val o = runCatching { Json.parseToJsonElement(text) as JsonObject }.getOrElse { throw IOException("YouTube Music sent something unexpected.") }
+            o.obj("responseContext")?.str("visitorData")?.let { visitor = it }
+            return o
+        }
+    }
+
+    companion object {
+        const val HOME = "FEmusic_home"
+        const val CHARTS = "FEmusic_charts"
+        const val EXPLORE = "FEmusic_explore"
+        /** Your liked songs, as a playlist. */
+        val LIKED = MusicItem.Group("VLLM", "Liked songs")
+        private val LIBRARY = listOf("FEmusic_liked_playlists" to "Playlists", "FEmusic_liked_albums" to "Albums", "FEmusic_library_corpus_track_artists" to "Artists")
+        private const val AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+        /** A radio's id: the list that goes on after a song. */
+        const val RADIO = "RDAMVM"
+    }
+}
+
+fun Track.toVideo() = Video(videoId, title, artist, thumb = Track.sized(art, 544), durationSec = durationSec)
+
+object MusicParse {
+    fun page(r: JsonObject): MusicPage {
+        val shelves = ArrayList<MusicShelf>()
+        var title = ""; var sub = ""; var about = ""; var art = ""
+        val moods = ArrayList<MusicItem.Group>()
+        fun list(o: JsonObject, key: String = "contents") = (o[key] as? JsonArray).orEmpty().mapNotNull { e ->
+            (e as? JsonObject)?.entries?.firstOrNull { it.key != "trackingParams" }?.let { (k, v) -> (v as? JsonObject)?.let { item(k, it) } }
+        }.distinctBy { it.key }
+        YtParse.walk(r) { key, value ->
+            val o = value as? JsonObject ?: return@walk true
+            when (key) {
+                "musicCarouselShelfRenderer" -> {
+                    val name = o.obj("header")?.let { h -> h.values.firstNotNullOfOrNull { (it as? JsonObject)?.get("title") } }.let(YtParse::text)
+                    list(o).takeIf { it.isNotEmpty() }?.let { shelves += MusicShelf(name, it, rows = it.count { i -> i is MusicItem.Song } * 2 > it.size && "musicResponsiveListItemRenderer" in o["contents"].toString().take(400)) }
+                    false
+                }
+                "musicShelfRenderer", "musicPlaylistShelfRenderer", "musicShelfContinuation", "musicPlaylistShelfContinuation" -> {
+                    list(o).takeIf { it.isNotEmpty() }?.let { shelves += MusicShelf(YtParse.text(o["title"]), it, rows = true) }; false
+                }
+                "gridRenderer", "gridContinuation" -> {
+                    val name = YtParse.firstObject(o.obj("header") ?: JsonObject(emptyMap()), "title").let(YtParse::text)
+                    list(o, "items").takeIf { it.isNotEmpty() }?.let { shelves += MusicShelf(name, it) }; false
+                }
+                // The best match on top of a search, and the songs beside it.
+                "musicCardShelfRenderer" -> {
+                    val top = card(o)
+                    shelves += MusicShelf("Top result", (listOfNotNull(top) + list(o)).distinctBy { it.key }, rows = true); false
+                }
+                "itemSectionRenderer" -> {
+                    val loose = list(o)
+                    if (loose.isEmpty()) true else {
+                        // Newer searches put every result in a section of its own.
+                        val last = shelves.lastOrNull()
+                        if (last != null && last.title.isEmpty() && last.rows) shelves[shelves.lastIndex] = last.copy(items = (last.items + loose).distinctBy { it.key })
+                        else shelves += MusicShelf("", loose, rows = true)
+                        false
+                    }
+                }
+                "chipCloudChipRenderer" -> {
+                    val b = o.obj("navigationEndpoint")?.obj("browseEndpoint")
+                    val name = YtParse.text(o["text"])
+                    // Podcasts aren't music.
+                    if (b?.str("params") != null && name != "Podcasts") moods += MusicItem.Group(b.str("browseId") ?: MusicCatalog.HOME, name, params = b.str("params")!!)
+                    false
+                }
+                "musicResponsiveHeaderRenderer", "musicImmersiveHeaderRenderer", "musicDetailHeaderRenderer", "musicHeaderRenderer", "musicVisualHeaderRenderer" -> {
+                    if (title.isEmpty()) {
+                        title = YtParse.text(o["title"])
+                        sub = YtParse.text(o["straplineTextOne"]).ifBlank { YtParse.text(o["subtitle"]).split(" • ").filter { it !in KINDS && !COUNT.containsMatchIn(it) }.joinToString(" • ") }
+                        about = YtParse.text(o["secondSubtitle"])
+                        art = picture(o["thumbnail"], 720)
+                    }
+                    false
+                }
+                else -> true
+            }
+        }
+        return MusicPage(shelves, title, sub, about, art, moods, YtParse.continuation(r))
+    }
+
+    private fun picture(e: JsonElement?, px: Int = 544): String = Track.sized(YtParse.thumb(e), px)
+
+    private fun item(key: String, o: JsonObject): MusicItem? = when (key) {
+        "musicTwoRowItemRenderer" -> two(o)
+        "musicResponsiveListItemRenderer" -> row(o)
+        "musicNavigationButtonRenderer" -> o.obj("clickCommand")?.obj("browseEndpoint")?.let { b ->
+            val id = b.str("browseId").orEmpty()
+            YtParse.text(o["buttonText"]).takeIf { it.isNotBlank() && id.isNotBlank() }?.let { MusicItem.Group(id, it, params = b.str("params").orEmpty()) }
+        }
+        else -> null
+    }
+
+    private fun group(b: JsonObject?, title: String, sub: String, art: String): MusicItem.Group? {
+        val id = b?.str("browseId") ?: return null
+        // Podcasts, episodes and people's profiles aren't music.
+        val type = YtParse.firstString(b, "pageType").orEmpty()
+        if (title.isBlank() || "PODCAST" in type || "USER_CHANNEL" in type || "NON_MUSIC" in type || id.startsWith("MPSP") || id.startsWith("MPED")) return null
+        return MusicItem.Group(id, title, sub, art, if (id.startsWith("FE")) b.str("params").orEmpty() else "")
+    }
+
+    private fun two(o: JsonObject): MusicItem? {
+        val title = YtParse.text(o["title"])
+        val sub = YtParse.text(o["subtitle"])
+        val art = picture(o["thumbnailRenderer"])
+        val nav = o.obj("navigationEndpoint")
+        val id = nav?.obj("watchEndpoint")?.str("videoId") ?: return group(nav?.obj("browseEndpoint"), title, sub, art)
+        val parts = sub.split(" • ").filter { it.isNotBlank() && it !in KINDS && !COUNT.containsMatchIn(it) }
+        return MusicItem.Song(Video(id, title, parts.firstOrNull().orEmpty(), thumb = art))
+    }
+
+    private fun row(o: JsonObject): MusicItem? {
+        val cols = (o["flexColumns"] as? JsonArray).orEmpty().map { YtParse.text((it as? JsonObject)?.obj("musicResponsiveListItemFlexColumnRenderer")?.get("text")) }
+        val art = picture(o["thumbnail"])
+        o.obj("navigationEndpoint")?.obj("browseEndpoint")?.let { return group(it, cols.firstOrNull().orEmpty(), cols.getOrNull(1).orEmpty(), art) }
+        val s = YtParse.songs(buildJsonObject { put("musicResponsiveListItemRenderer", o) }).firstOrNull() ?: return null
+        if (s.title.isBlank()) return null
+        // The singer's column may start with what kind of thing it is.
+        val by = s.artists.filter { it !in KINDS }.joinToString(", ").ifBlank { cols.getOrNull(1).orEmpty().split(" • ").firstOrNull { it.isNotBlank() && it !in KINDS && !COUNT.containsMatchIn(it) }.orEmpty() }
+        if ("Episode" in cols.getOrNull(1).orEmpty().split(" • ")) return null
+        return MusicItem.Song(Video(s.id, s.title, by, thumb = art, durationSec = s.seconds), s.album)
+    }
+
+    private fun card(o: JsonObject): MusicItem? {
+        val title = YtParse.text(o["title"])
+        val sub = YtParse.text(o["subtitle"])
+        val art = picture(o["thumbnail"])
+        val link = (o.obj("title")?.get("runs") as? JsonArray)?.firstOrNull() as? JsonObject
+        val nav = link?.obj("navigationEndpoint") ?: return null
+        val id = nav.obj("watchEndpoint")?.str("videoId") ?: return group(nav.obj("browseEndpoint"), title, sub, art)
+        val parts = sub.split(" • ")
+        return MusicItem.Song(Video(id, title, parts.firstOrNull { it.isNotBlank() && it !in KINDS && !COUNT.containsMatchIn(it) }.orEmpty(), thumb = art, durationSec = YtParse.seconds(parts.lastOrNull { TIME.matches(it) }.orEmpty())))
+    }
+
+    private val KINDS = setOf("Song", "Video", "Album", "EP", "Single", "Artist", "Playlist")
+    private val TIME = Regex("\\d+(:\\d{2})+")
+    private val COUNT = Regex("^[\\d.,]+[KMB]? (views|plays)$|^\\d+(:\\d{2})+$|^\\d{4}$")
+}

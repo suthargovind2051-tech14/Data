@@ -33,7 +33,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -110,11 +115,17 @@ fun TvRoot(nav: Nav, model: AppModel, host: Host) = TvScale {
     LaunchedEffect(chain) { book.keepOnly(chain).forEach { holder.removeState(it) } }
 
     BackHandler(enabled = !nav.watchOpen && nav.stack.isNotEmpty()) { nav.pop() }
-    BackHandler(enabled = !nav.watchOpen && nav.stack.isEmpty() && nav.tab != 0) { nav.tab = 0 }
+    BackHandler(enabled = !nav.watchOpen && nav.stack.isEmpty() && nav.tab != nav.home) { nav.tab = nav.home }
     // On Home, Back goes to the menu first; from there it leaves the app.
-    BackHandler(enabled = !nav.watchOpen && nav.stack.isEmpty() && nav.tab == 0 && !inRail) { runCatching { rail.requestFocus() } }
+    BackHandler(enabled = !nav.watchOpen && nav.stack.isEmpty() && nav.tab == nav.home && !inRail) { runCatching { rail.requestFocus() } }
+    val up by player.upNext.collectAsState()
+    val picture by player.picture.collectAsState()
+    LaunchedEffect(nav.music) { nav.side.animateTo(if (nav.music) 1f else 0f, tween(260, easing = Motion.IN)) }
     if (nav.watchOpen && video != null) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) { Box(Modifier.fillMaxSize().arrive(ms = 220)) { TvWatch(nav) } }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            if (up.song && !picture) Box(Modifier.fillMaxSize().arrive(y = 18.dp, ms = 320)) { TvSong(nav) }
+            else Box(Modifier.fillMaxSize().arrive(ms = 220)) { TvWatch(nav) }
+        }
         return@TvScale
     }
     val key = chain.last()
@@ -132,16 +143,21 @@ fun TvRoot(nav: Nav, model: AppModel, host: Host) = TvScale {
                         is Page.Saved -> TvSaved(p.kind, model, nav)
                         Page.Settings, Page.Notifications -> TvSettings(nav)
                         Page.Update -> TvUpdate()
+                        is Page.MusicOf -> TvMusicGroup(p.group, model, nav)
                         null -> when (nav.tab) {
                             1 -> TvShorts(model, nav)
                             2 -> TvSubs(model, nav)
-                            3 -> TvYou(nav)
+                            3, 13 -> TvYou(nav)
+                            10 -> TvMusicHome(model, nav)
+                            11 -> TvMusicShelves("Explore", model.musicExplore(), nav)
+                            12 -> TvMusicLibrary(model, nav)
                             else -> TvHome(model, nav)
                         }
                     }
                 }
             }
         }
+        if (nav.stack.isEmpty() && nav.tab == nav.home) Box(Modifier.align(Alignment.TopEnd).padding(top = TV_TOP, end = TV_END)) { TvSideSwitch(nav) }
         TvRail(nav, rail) { inRail = it }
         menu?.let { m -> TvVideoMenu(m, nav) { menu = null } }
         // Never over a video, and not on top of the update page itself.
@@ -177,11 +193,20 @@ private fun TvRail(nav: Nav, selected: FocusRequester, onFocus: (Boolean) -> Uni
         @Composable fun item(i: Int, icon: ImageVector, on: ImageVector, label: String, picture: (@Composable () -> Unit)? = null, dot: Boolean = false, act: () -> Unit) =
             RailItem(icon, on, label, at == i, open, if (at == i) selected else null, picture, dot, act)
         item(4, Icons.Outlined.Search, Icons.Outlined.Search, "Search") { if (page != Page.Search) nav.push(Page.Search) }
-        item(0, Icons.Outlined.Home, Icons.Filled.Home, "Home") { nav.goTab(0) }
-        item(1, VIcons.shorts, VIcons.shortsOn, "Shorts") { nav.goTab(1) }
-        item(2, Icons.Outlined.Subscriptions, Icons.Filled.Subscriptions, "Subscriptions") { nav.goTab(2) }
-        item(3, Icons.Outlined.AccountCircle, Icons.Outlined.AccountCircle, if (st.signedIn) st.name.ifBlank { "You" } else "You", if (st.signedIn) { { Avatar(st.avatar, st.name.ifBlank { "Y" }, 28.dp) } } else null) { nav.goTab(3) }
+        item(nav.home, Icons.Outlined.Home, Icons.Filled.Home, "Home") { nav.goTab(nav.home) }
+        if (nav.music) {
+            item(11, Icons.Outlined.Explore, Icons.Filled.Explore, "Explore") { nav.goTab(11) }
+            item(12, Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic, "Library") { nav.goTab(12) }
+        } else {
+            item(1, VIcons.shorts, VIcons.shortsOn, "Shorts") { nav.goTab(1) }
+            item(2, Icons.Outlined.Subscriptions, Icons.Filled.Subscriptions, "Subscriptions") { nav.goTab(2) }
+        }
+        item(nav.home + 3, Icons.Outlined.AccountCircle, Icons.Outlined.AccountCircle, if (st.signedIn) st.name.ifBlank { "You" } else "You", if (st.signedIn) { { Avatar(st.avatar, st.name.ifBlank { "Y" }, 28.dp) } } else null) { nav.goTab(nav.home + 3) }
         Spacer(Modifier.weight(1f))
+        // Music plays on while you browse; this goes back to it.
+        val song by VidsApp.app.player.video.collectAsState()
+        val up by VidsApp.app.player.upNext.collectAsState()
+        song?.takeIf { up.song }?.let { s -> item(6, Icons.Outlined.MusicNote, Icons.Outlined.MusicNote, "Now playing", { SongCover(s, Modifier.size(28.dp), 6.dp) }) { nav.watchOpen = true } }
         val new = update.phase == UpdatePhase.AVAILABLE || update.phase == UpdatePhase.READY
         item(5, Icons.Outlined.Settings, Icons.Outlined.Settings, "Settings", dot = new) { if (page != Page.Settings) nav.push(Page.Settings) }
     }
@@ -222,7 +247,7 @@ private fun TvVideoMenu(m: TvMenuFor, nav: Nav, onClose: () -> Unit) {
     fun close() { onClose(); scope { delay(60); runCatching { m.card.requestFocus() } } }
     TvPanelBox(onBack = ::close) {
         item { TvPanelTitle(v.title, v.channel) }
-        item { TvPanelRow("Play", icon = Icons.Rounded.PlayArrow, fr = first) { onClose(); nav.openVideo(v) } }
+        item { TvPanelRow("Play", icon = Icons.Rounded.PlayArrow, fr = first) { onClose(); if (nav.music) nav.openSong(v) else nav.openVideo(v) } }
         val later = data.later.any { it.id == v.id }
         item { TvPanelRow(if (later) "Remove from Watch later" else "Save to Watch later", icon = Icons.Outlined.WatchLater) { lib.toggleLater(v); close() } }
         val liked = data.liked.any { it.id == v.id }

@@ -1,5 +1,16 @@
 package com.keval.vids.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
@@ -46,9 +57,10 @@ object Motion {
     /** Quick to start, gentle to land: for things that come in. */
     val IN = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     /** Sets off gently, moves fast, lands softly: for the player, which crosses the whole screen. */
-    private val ACROSS = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val ACROSS = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     const val PAGE_MS = 300
     const val PLAYER_MS = 360
+    const val FLY_MS = 380
 
     /** The player rises from the small player at the bottom, and goes back into it. The picture keeps moving on the way. */
     val playerIn = slideInVertically(tween(PLAYER_MS, easing = ACROSS)) { it }
@@ -58,15 +70,41 @@ object Motion {
     fun page(scope: AnimatedContentTransitionScope<PageAt>): ContentTransform = with(scope) {
         val deeper = targetState.depth - initialState.depth
         when {
-            deeper > 0 -> slideInHorizontally(tween(PAGE_MS, easing = IN)) { it / 6 } + fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-            deeper < 0 -> fadeIn(tween(200, 40)) togetherWith slideOutHorizontally(tween(220, easing = FastOutLinearInEasing)) { it / 6 } + fadeOut(tween(160))
-            else -> fadeIn(tween(210, 60, LinearEasing)) + scaleIn(tween(270, easing = IN), initialScale = 0.985f) togetherWith fadeOut(tween(80))
+            // Both pages move, the one below slower: that's what gives it depth.
+            deeper > 0 -> slideInHorizontally(tween(360, easing = IN)) { it / 4 } + fadeIn(tween(160)) togetherWith
+                slideOutHorizontally(tween(360, easing = IN)) { -it / 12 } + fadeOut(tween(140))
+            deeper < 0 -> slideInHorizontally(tween(320, easing = IN)) { -it / 12 } + fadeIn(tween(200, 30)) togetherWith
+                slideOutHorizontally(tween(240, easing = FastOutLinearInEasing)) { it / 4 } + fadeOut(tween(180))
+            // Tabs lie side by side, so they come from their own side.
+            else -> {
+                val way = targetState.tab.compareTo(initialState.tab)
+                fadeIn(tween(200, 50, LinearEasing)) + slideInHorizontally(tween(320, easing = IN)) { way * it / 18 } + scaleIn(tween(320, easing = IN), initialScale = 0.985f) togetherWith fadeOut(tween(90))
+            }
         }
     }
 }
 
 /** A page and how deep it is, so that going in and coming back move opposite ways. */
 class PageAt(val key: String, val depth: Int, val page: Page?, val tab: Int)
+
+/** A tap you can feel: the card or button gives a little under the finger and springs back. */
+fun Modifier.press(enabled: Boolean = true, to: Float = 0.97f, onClick: () -> Unit): Modifier = composed {
+    val source = remember { MutableInteractionSource() }
+    val down by source.collectIsPressedAsState()
+    val s = animateFloatAsState(if (down) to else 1f, spring(dampingRatio = 0.6f, stiffness = if (down) 1_400f else 500f), label = "press")
+    graphicsLayer { scaleX = s.value; scaleY = s.value }.clickable(source, LocalIndication.current, enabled = enabled, onClick = onClick)
+}
+
+/** Play and pause turning into each other. */
+@Composable
+fun PlayPauseIcon(playing: Boolean, tint: Color, modifier: Modifier = Modifier) {
+    AnimatedContent(
+        playing, label = "play",
+        transitionSpec = {
+            (scaleIn(spring(dampingRatio = 0.6f, stiffness = 700f), initialScale = 0.5f) + fadeIn(tween(110))) togetherWith (scaleOut(tween(110), targetScale = 0.5f) + fadeOut(tween(110)))
+        },
+    ) { on -> Icon(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (on) "Pause" else "Play", tint = tint, modifier = modifier) }
+}
 
 /** Comes into place once when it first shows: from [x] to the right and [y] below, fading in. */
 fun Modifier.arrive(key: Any? = Unit, x: Dp = 0.dp, y: Dp = 0.dp, from: Float = 1f, ms: Int = Motion.PAGE_MS): Modifier = composed {

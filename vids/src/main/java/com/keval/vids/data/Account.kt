@@ -81,6 +81,8 @@ class YtAccount(private val app: Context, private val library: Library, private 
     private val prefs = app.getSharedPreferences("account", Context.MODE_PRIVATE)
     private val vault = SessionVault(app, "youtube")
     private val web = YtWeb(client, YtSite.YOUTUBE, { vault.load() }, gl = country)
+    /** The same sign-in at YouTube Music. */
+    val musicWeb = YtWeb(client, YtSite.MUSIC, { vault.load() }, gl = country)
     private val _state = MutableStateFlow(
         AccountState(
             signedIn = vault.load() != null,

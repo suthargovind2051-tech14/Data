@@ -1,5 +1,9 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.core.animateFloatAsState
@@ -158,13 +162,19 @@ import java.util.Locale
 
 /** The video picture, drawn by Media3's view. */
 @Composable
-fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: Boolean = false) {
+fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: ZoomState? = null) {
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {
                 useController = false
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
                 setKeepContentOnPlayerReset(true)
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                if (zoom != null) {
+                    // A zoomed picture reaches over the frame it's fitted in; the subtitles stay where they are.
+                    clipChildren = false
+                    findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_content_frame)?.clipChildren = false
+                }
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 this.player = player
                 // The screen stays on while a video plays, and may turn off once it's paused.
@@ -179,7 +189,7 @@ fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: Boolean =
             }
         },
         update = { view ->
-            view.resizeMode = if (zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+            zoom?.let { z -> view.videoSurfaceView?.apply { scaleX = z.scale; scaleY = z.scale; translationX = z.at.x; translationY = z.at.y } }
             if (view.player !== player) view.player = player
         },
         onRelease = {
@@ -195,8 +205,13 @@ fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: Boolean =
 object PictureAt {
     var rect: android.graphics.Rect? = null
         private set
-    fun set(r: androidx.compose.ui.geometry.Rect) { if (!r.isEmpty) rect = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()) }
+    /** The same, for the picture flying there. */
+    var now: androidx.compose.ui.geometry.Rect? = null
+        private set
+    fun set(r: androidx.compose.ui.geometry.Rect) { if (!r.isEmpty) now = r; if (!r.isEmpty) rect = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()) }
 }
+
+private val FLICK = 900.dp
 
 private fun time(ms: Long): String = VidsText.duration(ms / 1000).ifBlank { "0:00" }
 
@@ -214,9 +229,10 @@ fun WatchScreen(nav: Nav, host: Host) {
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
     val closeAt = with(LocalDensity.current) { 150.dp.toPx() }
+    val tall = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
 
     LaunchedEffect(full) { host.hideBars(full) }
-    DisposableEffect(Unit) { onDispose { host.hideBars(false) } }
+    DisposableEffect(Unit) { nav.pull = 0f; onDispose { host.hideBars(false); nav.pull = 0f } }
     BackHandler {
         if (full) { left = true; nav.fullscreen = false; host.setFullscreen(false) } else nav.watchOpen = false
     }
@@ -258,12 +274,22 @@ fun WatchScreen(nav: Nav, host: Host) {
         ) {
             Box(
                 Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding().pointerInput(Unit) {
+                    // The player hangs on the finger: a flick closes it as well as a long pull, and it springs back otherwise.
+                    val speed = VelocityTracker()
+                    fun pulled() { nav.pull = (drag.value / tall).coerceIn(0f, 1f) }
+                    fun home(v: Float) = scope.launch { drag.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 380f), initialVelocity = v) { pulled() } }
                     detectVerticalDragGestures(
-                        onDragEnd = { scope.launch { if (drag.value > closeAt) nav.watchOpen = false else drag.animateTo(0f, tween(260, easing = Motion.IN)) } },
-                        onDragCancel = { scope.launch { drag.animateTo(0f) } },
+                        onDragStart = { speed.resetTracking() },
+                        onDragEnd = {
+                            val v = speed.calculateVelocity().y
+                            if (drag.value > closeAt && v > -FLICK.toPx() || v > FLICK.toPx()) nav.watchOpen = false else home(v)
+                        },
+                        onDragCancel = { home(0f) },
                     ) { change, dy ->
                         change.consume()
-                        scope.launch { drag.snapTo((drag.value + dy).coerceAtLeast(0f)) }
+                        // Its place on the screen, not in the player, which moves along with the finger.
+                        speed.addPosition(change.uptimeMillis, Offset(0f, drag.value + change.position.y))
+                        scope.launch { drag.snapTo((drag.value + dy).coerceAtLeast(0f)); pulled() }
                     }
                 },
             ) {
@@ -272,7 +298,7 @@ fun WatchScreen(nav: Nav, host: Host) {
                     onCollapse = { nav.watchOpen = false }, onFullscreen = { toggleFull() }, onSheet = { sheet = it },
                 )
             }
-            WatchDetails(v, nav, onSheet = { sheet = it })
+            Box(Modifier.weight(1f).arrive(y = 36.dp, ms = 460)) { WatchDetails(v, nav, onSheet = { sheet = it }) }
         }
     }
     when (sheet) {
@@ -370,7 +396,20 @@ private fun PlayerBox(
     var seekSide by remember { mutableIntStateOf(0) }
     var seekTotal by remember { mutableIntStateOf(0) }
     var seekKey by remember { mutableIntStateOf(0) }
-    var zoom by remember { mutableStateOf(false) }
+    val zoomScope = rememberCoroutineScope()
+    val zoom = remember { ZoomState(zoomScope) }
+    var ratio by remember { mutableFloatStateOf(exo.videoSize.let { if (it.height > 0) it.width * it.pixelWidthHeightRatio / it.height else 16f / 9f }) }
+    DisposableEffect(exo) {
+        val l = object : Player.Listener {
+            override fun onVideoSizeChanged(s: androidx.media3.common.VideoSize) { if (s.height > 0) ratio = s.width * s.pixelWidthHeightRatio / s.height }
+        }
+        exo.addListener(l); onDispose { exo.removeListener(l) }
+    }
+    LaunchedEffect(video?.id) { zoom.reset() }
+    var zoomShown by remember { mutableStateOf(false) }
+    LaunchedEffect(zoom.changes) { if (zoom.changes > 0) { controls = false; zoomShown = true; delay(900); zoomShown = false } }
+    val hands = LocalHapticFeedback.current
+    LaunchedEffect(zoom.ticks) { if (zoom.ticks > 0) hands.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -392,7 +431,7 @@ private fun PlayerBox(
     }
 
     Box(
-        modifier.background(Color.Black).onGloballyPositioned { PictureAt.set(it.boundsInWindow()) }.pointerInput(skipSec) {
+        modifier.background(Color.Black).onGloballyPositioned { PictureAt.set(it.boundsInWindow()); zoom.measure(Size(it.size.width.toFloat(), it.size.height.toFloat()), ratio) }.clipToBounds().pinchToZoom(zoom).pointerInput(skipSec) {
             detectTapGestures(
                 onTap = { if (seekSide != 0) { seek(if (it.x < size.width / 2f) -1 else 1) } else { controls = !controls; poke++ } },
                 onDoubleTap = { o ->
@@ -406,7 +445,8 @@ private fun PlayerBox(
         },
     ) {
         val showPicture = watch != null && error == null
-        if (showPicture) PlayerSurface(exo, Modifier.fillMaxSize(), zoom = zoom && fullscreen)
+        LaunchedEffect(ratio) { PictureAt.now?.let { zoom.measure(it.size, ratio) } }
+        if (showPicture) PlayerSurface(exo, Modifier.fillMaxSize(), zoom = zoom)
         // The video's picture stays until its first moment is drawn, and then fades into it.
         var drawn by remember(video?.id) { mutableStateOf(!player.loading.value && exo.playbackState == Player.STATE_READY) }
         DisposableEffect(video?.id) {
@@ -423,19 +463,31 @@ private fun PlayerBox(
         }
 
         // Double tap: a soft half circle on that side with how far it skipped.
-        if (seekSide != 0) {
-            val left = seekSide < 0
-            Box(
-                Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.42f)
-                    .clip(if (left) RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50) else RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50))
-                    .background(Color(0x26FFFFFF)),
-                contentAlignment = Alignment.Center,
+        listOf(-1, 1).forEach { side ->
+            val left = side < 0
+            var told by remember { mutableIntStateOf(0) }
+            if (seekSide == side) told = seekTotal
+            AnimatedVisibility(
+                seekSide == side, enter = fadeIn(tween(90)), exit = fadeOut(tween(260)),
+                modifier = Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.42f),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(if (left) Icons.Rounded.FastRewind else Icons.Rounded.FastForward, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                    Text("$seekTotal seconds", color = Color.White, style = Type.meta.copy(fontWeight = FontWeight.Medium))
+                Box(
+                    Modifier.fillMaxSize()
+                        .clip(if (left) RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50) else RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50))
+                        .background(Color(0x26FFFFFF)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.arrive(key = told, x = if (left) 14.dp else (-14).dp, ms = 220)) {
+                        Icon(if (left) Icons.Rounded.FastRewind else Icons.Rounded.FastForward, null, tint = Color.White, modifier = Modifier.size(30.dp))
+                        Text("$told seconds", color = Color.White, style = Type.meta.copy(fontWeight = FontWeight.Medium))
+                    }
                 }
             }
+        }
+
+        AnimatedVisibility(zoomShown, enter = fadeIn(tween(90)), exit = fadeOut(tween(220)), modifier = Modifier.align(Alignment.TopCenter).padding(top = if (fullscreen) 24.dp else 14.dp)) {
+            val label = when { zoom.scale <= 1.005f -> "Original"; zoom.filled -> "Zoomed to fill"; else -> String.format(Locale.US, "%.1fx", zoom.scale) }
+            Text(label, color = Color.White, style = Type.button, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xB3000000)).padding(horizontal = 14.dp, vertical = 7.dp))
         }
 
         if (error != null && error != "retry") {
@@ -460,7 +512,7 @@ private fun PlayerBox(
                     }
                     if (fullscreen) Text(video?.title.orEmpty(), color = Color.White, style = Type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     else Spacer(Modifier.weight(1f))
-                    if (fullscreen) IconButton(onClick = { zoom = !zoom }) { Text(if (zoom) "Fit" else "Fill", color = Color.White, style = Type.button) }
+                    if (fullscreen) IconButton(onClick = { zoom.toggleFill() }) { Text(if (zoom.zoomed) "Fit" else "Fill", color = Color.White, style = Type.button) }
                     AutoplaySwitch(autoplay) { app.settings.autoplay.value = !autoplay }
                     IconButton(onClick = {
                         val list = watch?.captions.orEmpty().filter { it.mime.contains("vtt") }
@@ -478,9 +530,9 @@ private fun PlayerBox(
                 // Middle: previous, play or pause, next.
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(44.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { player.previous(); poke++ }) { Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(34.dp)) }
-                    Box(Modifier.size(60.dp).clip(CircleShape).background(Color(0x4D000000)).clickable { player.toggle(); poke++ }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(60.dp).clip(CircleShape).background(Color(0x4D000000)).press(to = 0.88f) { player.toggle(); poke++ }, contentAlignment = Alignment.Center) {
                         if ((loading || buffering) && error == null) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(44.dp))
-                        else Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(44.dp))
+                        else PlayPauseIcon(playing, Color.White, Modifier.size(44.dp))
                     }
                     IconButton(onClick = { player.next() }) { Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(34.dp)) }
                 }
@@ -531,9 +583,11 @@ private fun AutoplaySwitch(on: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun SeekBar(pos: Long, dur: Long, buffered: Long, chapters: List<Int>, active: Boolean, onSeek: (Long) -> Unit, modifier: Modifier) {
+internal fun SeekBar(pos: Long, dur: Long, buffered: Long, chapters: List<Int>, active: Boolean, onSeek: (Long) -> Unit, modifier: Modifier, track: Color = Color(0x4DFFFFFF), loaded: Color = Color(0x80FFFFFF)) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val red = V.red
+    val grab = animateFloatAsState(if (drag != null) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 700f), label = "grab")
+    val knob = animateFloatAsState(if (active) 1f else 0f, tween(160), label = "knob")
     val frac = drag ?: (pos.toFloat() / dur).coerceIn(0f, 1f)
     val bufFrac = (buffered.toFloat() / dur).coerceIn(0f, 1f)
     Box(
@@ -549,16 +603,16 @@ private fun SeekBar(pos: Long, dur: Long, buffered: Long, chapters: List<Int>, a
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val y = size.height / 2
-            val h = if (drag != null) 5.dp.toPx() else 3.dp.toPx()
+            val h = (3f + 2.5f * grab.value).dp.toPx()
             fun bar(from: Float, to: Float, c: Color) = drawRoundRect(c, Offset(size.width * from, y - h / 2), Size(size.width * (to - from), h), CornerRadius(0f))
-            bar(0f, 1f, Color(0x4DFFFFFF))
-            bar(0f, bufFrac, Color(0x80FFFFFF))
+            bar(0f, 1f, track)
+            bar(0f, bufFrac, loaded)
             bar(0f, frac, red)
             if (active) chapters.drop(1).forEach { s ->
                 val x = size.width * (s * 1000f / dur)
                 drawRect(Color.Black, Offset(x - 1.dp.toPx(), y - h / 2), Size(2.dp.toPx(), h))
             }
-            if (active) drawCircle(red, radius = if (drag != null) 9.dp.toPx() else 6.5f.dp.toPx(), center = Offset(size.width * frac, y))
+            if (knob.value > 0f) drawCircle(red, radius = (6.5f + 3f * grab.value).dp.toPx() * knob.value, center = Offset(size.width * frac, y))
         }
     }
 }
@@ -595,7 +649,10 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
     val w = watch
     val columns = cardColumns
 
+    val up by player.upNext.collectAsState()
     LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
+        // A song's music video: back to the song with its cover.
+        if (up.song) item(key = "song") { Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) { SongOrVideo(true) { player.showPicture(it) } } }
         item(key = "title") {
             Column(Modifier.fillMaxWidth().clickable { onSheet("description") }.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)) {
                 Text(v.title.ifBlank { "Loading" }, style = Type.watchTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -701,7 +758,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
 
 /** "Save video to...": Watch later on this device, your YouTube playlists, or a new one. */
 @Composable
-private fun SaveSheet(v: Video, onDismiss: () -> Unit) {
+internal fun SaveSheet(v: Video, onDismiss: () -> Unit) {
     val app = VidsApp.app
     val lib = app.library
     val data by lib.data.collectAsState()
@@ -766,7 +823,7 @@ private fun CheckRow(icon: ImageVector, title: String, sub: String, checked: Boo
 }
 
 @Composable
-private fun Pill(icon: ImageVector, label: String, mirror: Boolean = false, onClick: () -> Unit) {
+internal fun Pill(icon: ImageVector, label: String, mirror: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(V.chip).clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

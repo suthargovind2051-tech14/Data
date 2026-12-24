@@ -36,6 +36,8 @@ data class LibraryData(
     val subIds: Map<String, String> = emptyMap(),
     /** Watch history you cleared or removed here, which YouTube may still list. */
     val hidden: HiddenHistory = HiddenHistory(),
+    /** Songs played on the Music side, newest first, with their covers. */
+    val songs: List<Video> = emptyList(),
 )
 
 /** Everything the app keeps about you, on this device only. */
@@ -86,6 +88,8 @@ class Library(private val file: File) {
         }
     }
 
+    fun played(song: Video) = change { d -> d.copy(songs = (listOf(song) + d.songs.filter { it.id != song.id }).take(MAX_SONGS)) }
+
     fun position(id: String): Long = data.value.history.firstOrNull { it.video.id == id }?.positionMs ?: 0
 
     fun savePosition(id: String, ms: Long) {
@@ -96,12 +100,12 @@ class Library(private val file: File) {
 
     /** Takes a video out of History here, and keeps a sync from putting it back. */
     fun removeHistory(id: String) = change { d ->
-        d.copy(history = d.history.filter { it.video.id != id }, hidden = WatchHistory.remove(id, d.history.map { it.video.id }, d.hidden))
+        d.copy(history = d.history.filter { it.video.id != id }, songs = d.songs.filter { it.id != id }, hidden = WatchHistory.remove(id, d.history.map { it.video.id }, d.hidden))
     }
 
     /** Clears History here, and keeps a sync from putting it back. */
     fun clearHistory() = change { d ->
-        d.copy(history = emptyList(), hidden = WatchHistory.clear(d.history.map { it.video.id }, d.hidden))
+        d.copy(history = emptyList(), songs = emptyList(), hidden = WatchHistory.clear(d.history.map { it.video.id }, d.hidden))
     }
 
     /** What YouTube listed when you cleared History, so videos this app hadn't seen yet count too. */
@@ -217,6 +221,7 @@ class Library(private val file: File) {
     companion object {
         private const val PLACE_MS = 30_000L
         const val MAX_HISTORY = WatchHistory.MAX
+        const val MAX_SONGS = 100
     }
 }
 
@@ -262,4 +267,6 @@ class Settings(context: Context) {
     val laterDay = IntPref("laterDay", 0)
     /** 0 follows the phone, 1 white, 2 dark. */
     val theme = IntPref("theme", 0)
+    /** The side of the app you were on: Video or Music. */
+    val music = BoolPref("music", false)
 }

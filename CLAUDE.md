@@ -11,6 +11,6 @@ Read `HANDOFF.md` first. It holds what the app does, how to build, test and publ
 - Keep the current look. The owner turned down a redesign on 24 December 2026.
 - Android Auto: sound only. The owner decided this on 24 December 2026, after the parked view of 1.0.109. Google lets only partners show video there; add no way round that.
 
-Open on 24 December 2026: a Video / Music switch in one app. Mockups come first; build after the owner says "build".
+The Video / Music switch is built in 1.0.110. Open on 24 December 2026: which of eight logos the owner picks.
 
 This repository is public. Never commit keys, passwords, account names, email addresses or anything private about the owner. Work on the `govind-yt` branch: the other branches belong to other projects.

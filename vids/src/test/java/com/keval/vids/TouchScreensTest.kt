@@ -1,5 +1,10 @@
 package com.keval.vids
 
+import com.keval.vids.ui.PictureAt
+import org.junit.Assert.assertNull
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
 import android.content.ComponentName
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
@@ -352,7 +357,8 @@ class TouchScreensTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun thePlayerRisesSmoothly() {
         start()
         rule.mainClock.autoAdvance = false
-        rule.runOnUiThread { nav.openVideo((model.home("All").items.first { it is Hit.V } as Hit.V).video) }
+        // Not one of the cards on the screen: those grow into the player instead.
+        rule.runOnUiThread { nav.openVideo(video("elsewhere")) }
         fun top() = rule.onAllNodesWithContentDescription("Minimise").fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y
         fun frames(n: Int) = (0 until n).map { rule.mainClock.advanceTimeByFrame(); top() }
         val up = frames(30).filterNotNull()
@@ -370,6 +376,78 @@ class TouchScreensTest {
     }
 
     /** Your last videos, and whether YouTube has them. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun theCardsPictureGrowsIntoThePlayer() {
+        start()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Suggested 1").performClick()
+        val seen = (0 until 26).map { i ->
+            rule.mainClock.advanceTimeByFrame()
+            if (i == 6) rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/touch-screens/phone-grow.png")
+            nav.flight != null
+        }
+        assertTrue("on its way: $seen", seen.count { it } > 15)
+        assertTrue(nav.watchOpen && nav.flew)
+        rule.mainClock.autoAdvance = true
+        rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle()
+        assertNull("and gone once it's there", nav.flight)
+        rule.onNodeWithContentDescription("Minimise").assertIsDisplayed()
+        // Pulled a little it springs back, flicked it closes.
+        rule.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width / 2f, 200f), androidx.compose.ui.geometry.Offset(width / 2f, 330f), 900) }
+        rule.waitForIdle()
+        assertTrue(nav.watchOpen); assertEquals(0f, nav.pull, 0.01f)
+        rule.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width / 2f, 200f), androidx.compose.ui.geometry.Offset(width / 2f, 480f), 60) }
+        rule.waitForIdle()
+        assertFalse(nav.watchOpen)
+        // The small player: up opens it, sideways closes it.
+        rule.onNodeWithContentDescription("Close").performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(0f, 300f), 200) }
+        rule.waitForIdle()
+        assertTrue(nav.watchOpen)
+        back(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Close").performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(500f, 0f), 200) }
+        waitFor("closed") { app.player.video.value == null }
+    }
+
+    /** Two fingers on the video, on an upright phone and in full screen, and what a tap still does. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun pinchingZoomsTheVideo() = pinch(false)
+    @Test @Config(qualifiers = "w891dp-h411dp-land-notnight-xhdpi") fun pinchingZoomsInFullScreen() = pinch(true)
+
+    private fun picture(): android.view.View {
+        fun find(v: android.view.View): androidx.media3.ui.PlayerView? =
+            v as? androidx.media3.ui.PlayerView ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        return find(rule.activity.window.decorView)!!.videoSurfaceView!!
+    }
+    private fun fingers(from: Float, to: Float) = rule.onRoot().performTouchInput {
+        val c = androidx.compose.ui.geometry.Offset(width / 2f, PictureAt.now!!.center.y)
+        fun o(x: Float) = androidx.compose.ui.geometry.Offset(x, x * 0.1f)
+        pinch(c - o(from), c - o(to), c + o(from), c + o(to), 300)
+    }
+    private fun pinch(full: Boolean) {
+        start()
+        rule.runOnUiThread { nav.openVideo(video("elsewhere")) }
+        waitFor("the video") { app.player.watch.value != null }
+        rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle()
+        assertEquals(full, !seen("Comments"))
+        assertEquals(1f, picture().scaleX, 0f)
+        fingers(60f, 180f)
+        rule.waitForIdle()
+        val big = picture().scaleX
+        assertTrue("zoomed to $big", big > 2f)
+        assertTrue("still open, nothing pulled", nav.watchOpen && nav.pull == 0f)
+        val y = PictureAt.now!!.center.y
+        val x = picture().translationX
+        rule.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width / 2f, y), androidx.compose.ui.geometry.Offset(width / 2f + 120f, y + 10f), 300) }
+        rule.waitForIdle()
+        assertTrue("one finger moves it: $x to ${picture().translationX}", picture().translationX > x + 40)
+        assertTrue(nav.watchOpen)
+        fingers(200f, 40f)
+        rule.waitForIdle()
+        assertEquals("back to the whole picture", 1f, picture().scaleX, 0.001f)
+        assertEquals(0f, picture().translationX, 0.5f)
+        rule.runOnUiThread { nav.openVideo(video("another")) }
+        waitFor("the other") { app.player.video.value!!.id.startsWith("another") }
+        assertEquals(1f, picture().scaleX, 0f)
+    }
+
     @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun settingsSayWhatReachedYouTube() {
         start()
         rule.runOnUiThread { nav.openVideo((model.home("All").items.first { it is Hit.V } as Hit.V).video) }

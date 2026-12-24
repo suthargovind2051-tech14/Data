@@ -36,7 +36,11 @@ The owner: "leave video playing in android auto remove from the settings of app 
 1. **The parked view of 1.0.109 is gone** (`CarActivity`, its keyboard, its setting). Android Auto offers video only to Google's partners. The code is in commit `6afd567` if that ever opens to all. The fix for low, wide screens stays.
 2. **Voice hears the name in more ways:** "vizzy", "with z", "the Vidzee app", and "ask Vidzee to play ...", "open Vidzee and play ...", "Vidzee, play ...". "play kal ho na ho in Vidzee" has its own tests, in the car, on the phone and in Hindi.
 3. **"Okay, playing ... on Vidzee"** is spoken after a request through the app's own microphone (`player/Speaker.kt`), with the device's voice, while the sound playing gets quieter. Settings, "Spoken replies" switches it off. Requests through Google's assistant are answered by the assistant, in its own words, so the app stays silent there.
-4. **Not built yet:** a Video / Music switch, with a Music side like YouTube Music. Drawn first, waiting for the owner's "build".
+4. **Pinch to zoom** in full screen and in the page player, with dragging while zoomed (`ui/Zoom.kt`).
+5. **New transitions on touch screens:** a tapped picture grows into the player, the player follows the finger down, pages slide, buttons give under the finger (`ui/Fly.kt`, `ui/Motion.kt`), and the screen's fastest refresh rate is asked for.
+6. **A Music side** (the owner agreed to the drawings on 24 December 2026). "Video | Music" at the top of Home turns the whole app into a YouTube Music: Home with moods, Explore, Library, search, albums, artists, playlists, and a song player with Up next, Lyrics and Related. A song can switch to its video and back. On TV the switch is at the top right of Home, and music plays on while you browse. Engine: `core/vids/Music.kt`; app: `data/Songs.kt`, `ui/Music.kt`, `ui/Song.kt`, `ui/TvMusic.kt`. A song is a `Video`; it is a song while the queue's mix starts with `RDAMVM` (its radio).
+7. **Lyrics** are looked up at lrclib.net by title and singer (for timed lines), then on YouTube Music.
+8. **Logo:** eight drawings were sent to the owner; none picked yet.
 
 **New in 1.0.108: the name Vidzee and a red icon**
 The owner: "Change the Name to Vidzee and use the cureent icon with red color instead of yellow and build" (24 December 2026). The app was Unskip from 1.0.101 to 1.0.107, and Play Pro before; older parts of this file use those names. Package and signing key are the same, so it installs over them and keeps everything.
@@ -156,6 +160,7 @@ VIDS_BUILD=101 ./gradlew :vids:assembleRelease
 ```bash
 ./gradlew -p core test                      # engine
 LIVE_TESTS=1 ./gradlew -p core test --tests '*VidsLiveTest*'   # against the real YouTube
+LIVE_TESTS=1 ./gradlew -p core test --tests '*MusicLiveTest*'  # against the real YouTube Music
 ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2 \
   ./gradlew :vids:testDebugUnitTest         # screens, account and Android Auto; pictures in vids/build/tv-screens and touch-screens
 ```
@@ -238,8 +243,8 @@ core/src/main/kotlin/com/keval/music/core/
 | Check | Result |
 |---|---|
 | Release APK | Builds, versionCode 110, about 7.8 MB. Built here with a debug key: the release key is not in this repo |
-| Engine tests (`core`) | 339 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
-| App tests | 138 passed, on the code as written; not repeated on the code after R8 for 1.0.110 (both sign-in ways, sync, the car and every screen), with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, search, Mixes and what plays next, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, four rear seat sizes, tablets and an unfolded phone both ways, and halves of a split screen. `RoadTest` loads real sound over a line that breaks, refuses links and comes back, and simulates calls and navigation voices |
+| Engine tests (`core`) | 343 passed, and the live ones are skipped unless asked for. `MusicLiveTest` passed against the real YouTube Music, signed out. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
+| App tests | 156 passed, on the code as written; not repeated on the code after R8 for 1.0.110 (both sign-in ways, sync, the car and every screen), with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, search, Mixes and what plays next, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, four rear seat sizes, tablets and an unfolded phone both ways, and halves of a split screen. `RoadTest` loads real sound over a line that breaks, refuses links and comes back, and simulates calls and navigation voices |
 | Spoken replies | What is said and when is tested; the voice itself has never been heard on a device |
 | Live Google Drive | Not tested: the build machine can't open Google Drive. The folder page is read the way the owner's MoneyWise app reads it |
 | Google's sign-in page | Opens with an email in its address, checked with a made-up one. No real account was used |
@@ -264,6 +269,8 @@ Design and wording choices in these versions were left to the builder ("Do whate
 6. **Sign-in needs the system WebView.** A rear seat screen without one shows a message; videos still play signed out. Google may also refuse sign-in on a very old WebView.
 7. **A wrong clock stops everything.** Car screens can lose the date, and then no secure site opens. The app says to check the date and time.
 8. **Terms.** The app uses YouTube without its official API, so YouTube can break it at any time, and it would not be accepted on Google Play.
+
+9. **Not tried in 1.0.110:** the Music side signed in, real playback of a song, pinch and smoothness on a real phone, and a real TV, tablet or rear screen. The TV did not get the new touch transitions, only fades and slides on its Music screens.
 
 ## 9. How the owner likes to work
 

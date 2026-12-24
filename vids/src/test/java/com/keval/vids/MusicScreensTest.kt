@@ -1,0 +1,211 @@
+package com.keval.vids
+
+import android.content.ComponentName
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.keval.vids.ui.AppModel
+import com.keval.vids.ui.Host
+import com.keval.vids.ui.Nav
+import com.keval.vids.ui.Page
+import com.keval.vids.ui.Root
+import com.keval.vids.ui.TvRoot
+import com.keval.vids.ui.VidsTheme
+import kotlinx.coroutines.MainScope
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private object Still : Host {
+    override fun setFullscreen(on: Boolean) {}
+    override fun hideBars(hide: Boolean) {}
+    override fun enterPip() {}
+    override fun voiceSearch(onResult: (String) -> Unit) {}
+    override fun askNotifications() {}
+    override fun lightStatusBar(light: Boolean) {}
+}
+
+/** The Music side on a phone, a tablet, a low rear seat screen and a TV; pictures go to build/music-screens. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [30], application = FakeApp::class)
+class MusicScreensTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val nav = Nav()
+    private lateinit var model: AppModel
+    private val app get() = rule.activity.application as FakeApp
+    private val player get() = app.player
+
+    @Before fun ready() {
+        shadowOf(app).declareComponentUnbindable(ComponentName(app, com.keval.vids.player.PlaybackService::class.java))
+        Pictures.install(app); Samples.on = true
+    }
+    @After fun stop() { Samples.on = false; rule.runOnUiThread { player.close() } }
+
+    private fun waitFor(what: String, check: () -> Boolean) {
+        val end = System.currentTimeMillis() + 30_000
+        while (!check()) { if (System.currentTimeMillis() > end) throw AssertionError("Timed out waiting for $what"); Thread.sleep(50); rule.waitForIdle() }
+        rule.waitForIdle()
+    }
+    private fun shot(name: String) { rule.mainClock.advanceTimeBy(700); rule.waitForIdle(); rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/music-screens/$name.png") }
+    private fun seen(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+
+    private fun start(dark: Boolean, tv: Boolean = false) {
+        model = rule.runOnUiThread { AppModel(MainScope()) { tv } }
+        rule.setContent { VidsTheme(dark) { if (tv) TvRoot(nav, model, Still) else Root(nav, model, Still, false) } }
+        rule.waitForIdle()
+    }
+
+    /** The switch, Music's Home, a song and what's under it. */
+    private fun tour(name: String, dark: Boolean) {
+        rule.runOnUiThread { (0 until 6).forEach { app.library.played(app.music.song(it, "old")) } }
+        start(dark)
+        rule.onNodeWithText("Video").performClick()
+        assertFalse(nav.music)
+        rule.onAllNodesWithText("Music").onFirst().performClick()
+        assertTrue(nav.music && app.settings.music.value)
+        waitFor("Music") { seen("Listen again") && seen("Quick picks") }
+        rule.onNodeWithText("Romance").assertIsDisplayed()
+        rule.onNodeWithText("Explore").assertIsDisplayed()
+        shot("$name-1-home")
+        // On its side a phone shows only the first row.
+        if (name == "side") rule.runOnUiThread { nav.openSong(app.music.song(7)) } else rule.onAllNodes(hasText("First Rain")).onLast().performClick()
+        waitFor("the song") { player.watch.value != null && player.upNext.value.queue.size > 5 }
+        assertTrue(nav.watchOpen && player.upNext.value.song && player.coverOnly)
+        // YouTube Music's name and singer, not the video's.
+        assertEquals("First Rain|Mira and the Hills", player.video.value!!.let { it.title + "|" + it.channel })
+        shot("$name-2-song")
+    }
+
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun phoneDark() {
+        tour("phone-dark", true)
+        rule.onNodeWithText("Up next").performClick(); rule.waitForIdle(); shot("phone-dark-3-next")
+        rule.onAllNodesWithText("Lyrics").onLast().performClick()
+        waitFor("words") { seen("Roop zindagi") }; shot("phone-dark-4-words")
+        rule.onAllNodesWithText("Related").onLast().performClick()
+        waitFor("related") { seen("Similar artists") }; shot("phone-dark-5-related")
+        back()
+        rule.waitForIdle()
+        back()
+        waitFor("small") { !nav.watchOpen }; shot("phone-dark-6-mini")
+        rule.onNodeWithContentDescription("Next").performClick()
+        waitFor("the next song") { player.upNext.value.place == 2 }
+    }
+
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun phoneLight() {
+        tour("phone-light", false)
+        back(); waitFor("small") { !nav.watchOpen }
+        rule.onNodeWithText("Explore").performClick(); waitFor("explore") { seen("Bollywood") }; rule.onNodeWithText("Moods and genres").assertIsDisplayed(); shot("phone-light-3-explore")
+        rule.onNodeWithText("Bollywood").performClick(); waitFor("a mood") { seen("Bollywood playlists") }
+        rule.onNodeWithText("Long drive").performClick(); waitFor("a playlist") { seen("Shuffle") }; shot("phone-light-4-playlist")
+        rule.onNodeWithText("Play").performClick()
+        waitFor("the list") { player.upNext.value.title == "Long drive" }
+        assertTrue(player.upNext.value.queue.size >= 12)
+        back(); back(); back()
+        rule.onNodeWithText("Library").performClick(); waitFor("library") { seen("Played here") }; shot("phone-light-5-library")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi") fun smallPhone() { tour("small", true) }
+    @Test @Config(qualifiers = "w892dp-h412dp-land-xxhdpi") fun phoneOnItsSide() { tour("side", true) }
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi") fun tabletDark() { tour("tablet-dark", true) }
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi") fun tabletLight() { tour("tablet-light", false) }
+    @Test @Config(qualifiers = "w1280dp-h480dp-land-hdpi") fun rearScreen() { tour("rear", true) }
+
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun theVideoOfASong() {
+        tour("video", true)
+        rule.onAllNodesWithText("Video").onLast().performClick(); rule.waitForIdle(); rule.mainClock.advanceTimeBy(600)
+        assertFalse(player.coverOnly)
+        shot("video-3-video")
+        rule.onNodeWithText("Song").performClick(); rule.waitForIdle()
+        assertTrue(player.coverOnly)
+        // A video from the other side is a video.
+        rule.runOnUiThread { nav.openVideo(video("elsewhere")) }
+        waitFor("the video") { player.watch.value?.video?.id == "elsewhere__" }
+        assertFalse(player.coverOnly)
+        assertTrue(app.library.data.value.songs.none { it.id == "elsewhere__" })
+    }
+
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun swipesOnTheSong() {
+        tour("swipe", true)
+        rule.onRoot().performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f, durationMillis = 200) }
+        waitFor("the next song") { player.upNext.value.place == 2 }
+        rule.mainClock.advanceTimeBy(800)
+        rule.onRoot().performTouchInput { swipeDown(startY = height * 0.2f, endY = height * 0.8f, durationMillis = 300) }
+        waitFor("small") { !nav.watchOpen }
+        assertTrue(player.video.value != null)
+    }
+    private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onRoot() = onAllNodes(isRoot()).onFirst()
+
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun searchingForSongs() {
+        start(true)
+        rule.runOnUiThread { nav.goSide(true); nav.push(Page.Search) }
+        rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("lata")
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performImeAction()
+        waitFor("results") { seen("lata singer") }
+        rule.onNodeWithText("Albums").assertIsDisplayed(); shot("search")
+        rule.onNodeWithText("lata song").performClick()
+        waitFor("the song") { player.upNext.value.song && player.upNext.value.queue.size > 3 }
+        // Without a list, YouTube Music's radio follows.
+        assertEquals(player.video.value!!.id, app.music.radios.first())
+    }
+
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun noSignal() {
+        app.music.offline = true
+        start(true)
+        rule.runOnUiThread { nav.goSide(true) }
+        waitFor("the reason") { model.music("All").error != null }
+        shot("offline")
+        app.music.offline = false
+        rule.runOnUiThread { model.music("All").load() }
+        waitFor("Music") { seen("Quick picks") || seen("Trending songs") }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun onTheTv() {
+        rule.runOnUiThread { (0 until 6).forEach { app.library.played(app.music.song(it, "old")) } }
+        start(true, tv = true)
+        shot("tv-0-video")
+        rule.onNodeWithText("Music").performClick()
+        waitFor("Music") { seen("Listen again") && seen("Quick picks") }
+        rule.mainClock.advanceTimeBy(1500); shot("tv-1-home")
+        rule.onNodeWithContentDescription("Explore").performClick(); rule.mainClock.advanceTimeBy(800); waitFor("explore") { seen("Moods and genres") }; rule.mainClock.advanceTimeBy(1500); shot("tv-2-explore")
+        rule.runOnUiThread { nav.openMusic(com.keval.music.core.vids.MusicItem.Group("VLx", "Long drive", "Playlist", "https://lh3.googleusercontent.com/VLx=w544-h544")) }
+        waitFor("a playlist") { seen("Shuffle") }; rule.mainClock.advanceTimeBy(1500); shot("tv-3-playlist")
+        rule.onNodeWithText("Play").performClick()
+        waitFor("the song") { player.watch.value != null }; rule.mainClock.advanceTimeBy(1500); shot("tv-4-song")
+        rule.onNodeWithContentDescription("Lyrics").performClick(); waitFor("words") { seen("Roop zindagi") }; shot("tv-5-words")
+        back(); waitFor("the pages") { !nav.watchOpen }
+        // It plays on, with a way back.
+        assertTrue(player.video.value != null && player.exo.playWhenReady)
+        rule.onNodeWithContentDescription("Library").performClick(); waitFor("library") { seen("Played here") }; rule.mainClock.advanceTimeBy(1500); shot("tv-6-library")
+        rule.runOnUiThread { nav.push(Page.Search); nav.look("lata") }
+        waitFor("results") { seen("lata singer") }; rule.mainClock.advanceTimeBy(1500); shot("tv-7-search")
+    }
+}

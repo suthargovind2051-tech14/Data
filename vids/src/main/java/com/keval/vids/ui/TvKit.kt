@@ -238,7 +238,7 @@ fun TvPin(at: Dp, content: @Composable () -> Unit) {
 }
 
 /** Draws the card under the remote a little larger. Before Android 10 only its outline shows: those can cut it off at the card's edge, and slow boxes stay smooth. */
-private fun Modifier.grow(by: () -> Float): Modifier = if (android.os.Build.VERSION.SDK_INT < 29) this else drawWithContent { val f = by(); if (f == 1f) drawContent() else scale(f) { this@drawWithContent.drawContent() } }
+internal fun Modifier.grow(by: () -> Float): Modifier = if (android.os.Build.VERSION.SDK_INT < 29) this else drawWithContent { val f = by(); if (f == 1f) drawContent() else scale(f) { this@drawWithContent.drawContent() } }
 
 // ---- Cards ---------------------------------------------------------------------------------------
 

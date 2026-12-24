@@ -7,6 +7,9 @@ import com.keval.music.core.vids.ChannelTab
 import com.keval.music.core.vids.Comment
 import com.keval.music.core.vids.Feed
 import com.keval.music.core.vids.Hit
+import com.keval.music.core.vids.MusicItem
+import com.keval.music.core.vids.MusicPage
+import com.keval.music.core.vids.MusicShelf
 import com.keval.music.core.vids.PlaylistItem
 import com.keval.music.core.vids.SearchFilter
 import com.keval.music.core.vids.Video
@@ -55,6 +58,8 @@ class FakeApp : VidsApp() {
     }
 
     override fun client(): OkHttpClient = OkHttpClient.Builder().addInterceptor(drive).addInterceptor(youTube).build()
+    val music = FakeMusic()
+    override fun musicCatalog(http: OkHttpClient, country: String): com.keval.music.core.vids.MusicCatalog = music
     override fun catalog(http: OkHttpClient, country: String): VideoCatalog = videos.also { it.http = http }
 
     fun signIn() = account.onWebSignIn("SID=abc; SAPISID=sap; __Secure-3PSID=x")
@@ -102,6 +107,36 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
     override fun channelTab(page: ChannelPage, tab: String): Feed<Hit> = Feed((1..5).map { Hit.V(video("$tab$it".take(8), "${if (tab == ChannelTab.SHORTS) "Short" else "Upload"} $it")) })
     override fun playlist(url: String): Feed<Video> = Feed((1..4).map { video("pub$it") })
     override fun latest(channel: Channel): List<Video> = (1..3).map { video("new$it", channel = channel.name) }
+}
+
+/** YouTube Music's pages, made up. */
+class FakeMusic : com.keval.music.core.vids.MusicCatalog(OkHttpClient()) {
+    @Volatile var offline = false
+    val radios = CopyOnWriteArrayList<String>()
+    private val names = listOf("Kal Ho Naa Ho" to "Sonu Nigam", "Evening on the Ghats" to "Mira and the Hills", "Slow Train Home" to "Open Road", "Monsoon Letters" to "Curious Atlas", "Paper Boats" to "The Workshop", "City of Lamps" to "Boundary Line", "Night Bus" to "Slow Trains", "First Rain" to "Mira and the Hills")
+    private val lists = listOf("Old Hindi favourites", "Long drive", "Rainy evening", "New this week", "Party", "Unplugged", "Dance hits")
+    private fun net() { if (offline) throw java.io.IOException("offline") }
+    fun song(i: Int, from: String = "song") = names[i % names.size].let { (t, by) -> Video("$from$i".padEnd(11, '_'), if (i < names.size) t else "$t ${i / names.size + 1}", by, thumb = "https://lh3.googleusercontent.com/$from$i=w544-h544", durationSec = 322L - i) }
+    private fun songs(title: String, from: String, n: Int = 12) = MusicShelf(title, (0 until n).map { MusicItem.Song(song(it, from)) }, rows = true)
+    private fun cards(title: String, id: String, sub: String = "Playlist") = MusicShelf(title, lists.mapIndexed { i, t -> MusicItem.Group("$id$i", t, sub, "https://lh3.googleusercontent.com/$id$i=w544-h544") })
+    override fun home(mood: MusicItem.Group?): MusicPage {
+        net()
+        if (mood != null) return MusicPage(listOf(cards("${mood.title} playlists", "VLmood")))
+        return MusicPage(listOf(cards("Mixed for you", "VLmix"), cards("New albums", "MPREnew", "Album")), moods = listOf("Romance", "Party time", "Commute", "Relax", "Workout", "Sad", "Focus").map { MusicItem.Group("FEmusic_home", it, params = it) }, next = "more")
+    }
+    override fun more(token: String) = MusicPage(listOf(cards("More to play", "VLmore")))
+    override fun explore(): MusicPage { net(); return MusicPage(listOf(MusicShelf("Moods and genres", listOf("Chill", "Bollywood", "Party", "Sleep", "Punjabi").map { MusicItem.Group("FEmusic_moods_and_genres_category", it, params = it) }), songs("Trending", "trend"), cards("New releases", "MPREx", "Album"))) }
+    override fun open(g: MusicItem.Group): MusicPage {
+        net()
+        if (g.id == CHARTS) return MusicPage(listOf(cards("Video charts", "VLchart", "Chart")))
+        if (g.kind == MusicItem.Kind.PAGE) return MusicPage(listOf(cards("${g.title} playlists", "VLcat")), title = g.title)
+        return MusicPage(listOf(songs("", "in${g.id}".filter(Char::isLetterOrDigit).take(8)), cards("You might also like", "MPREalso", "Album")), title = g.title, sub = "Mira and the Hills", about = "12 songs • 1 hour", art = g.art)
+    }
+    override fun search(query: String, filter: com.keval.music.core.vids.MusicFilter): MusicPage { net(); return MusicPage(listOf(MusicShelf("", listOf(MusicItem.Song(song(0, "found").copy(title = "$query song")), MusicItem.Group("MPREf", "$query album", "Album", "x"), MusicItem.Group("UCf", "$query singer", "Artist", "x"), MusicItem.Group("VLf", "$query list", "Playlist", "x")), rows = true))) }
+    override fun radio(videoId: String): List<Video> { radios += videoId; return (0 until 10).map { song(it, "r${radios.size}x") } }
+    override fun related(videoId: String) = listOf(songs("You might also like", "rel", 5), cards("Similar artists", "UCsim", "Artist"))
+    override fun words(videoId: String) = "Har ghadi badal rahi hai\nRoop zindagi"
+    override fun library(): List<MusicShelf> = listOf(cards("Playlists", "VLmine"))
 }
 
 /** Made-up titles, so pictures of the screens look like the real thing. */

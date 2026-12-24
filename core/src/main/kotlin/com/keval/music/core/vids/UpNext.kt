@@ -70,6 +70,21 @@ data class UpNext(
         return copy(queue = if (all.any { it.id == now.id }) all else listOf(now) + all, title = title, mix = id)
     }
 
+    /** A song from the Music side: when its list ends, the radio that follows it goes on. */
+    val song: Boolean get() = mix.startsWith(MusicCatalog.RADIO)
+
+    /** [v] plays right after this one. */
+    fun after(v: Video): UpNext {
+        val now = current ?: return this
+        if (v.id == now.id) return this
+        val base = (if (at >= 0) queue else listOf(now)).filter { it.id != v.id }
+        val i = base.indexOfFirst { it.id == now.id } + 1
+        return copy(queue = base.take(i) + v + base.drop(i))
+    }
+
+    /** What's left of the list, in another order. */
+    fun shuffled(): UpNext = if (at < 0) this else copy(queue = queue.take(at + 1) + left.shuffled())
+
     /** What's left of the list after what plays. */
     val left: List<Video> get() = if (at >= 0) queue.drop(at + 1) else emptyList()
     /** Where you are in the list, from 1; 0 when there's no list. */

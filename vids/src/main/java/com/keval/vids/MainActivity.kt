@@ -58,7 +58,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity(), Host {
-    private val nav = Nav()
+    private val nav by lazy { Nav(if (app.settings.music.value) Nav.MUSIC else 0) }
     private lateinit var model: AppModel
     private val inPip = mutableStateOf(false)
     private val app get() = VidsApp.app
@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity(), Host {
         model = AppModel(lifecycleScope) { isTv }
         // Coming back after Android closed the app, or from the list of recent apps, isn't asking again.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handle(intent)
+        fastScreen(true)
         setContent {
             val theme by app.settings.theme.flow.collectAsState()
             val layout by app.settings.layout.flow.collectAsState()
@@ -131,7 +132,7 @@ class MainActivity : ComponentActivity(), Host {
         }
         // Keep the picture in picture settings in step with what's playing.
         lifecycleScope.launch {
-            app.player.playing.combine(app.player.watch) { p, w -> p to w }.collect { updatePip() }
+            combine(app.player.playing, app.player.watch, app.player.picture) { p, w, _ -> p to w }.collect { updatePip() }
         }
     }
 
@@ -253,7 +254,7 @@ class MainActivity : ComponentActivity(), Host {
     // ---- Picture in picture ----
 
     private fun wantsPip(): Boolean =
-        !isTv && app.settings.pip.value && nav.watchOpen && app.player.exo.isPlaying && app.player.watch.value != null
+        !isTv && app.settings.pip.value && nav.watchOpen && app.player.exo.isPlaying && app.player.watch.value != null && !app.player.coverOnly
 
     private fun pipParams(auto: Boolean): PictureInPictureParams {
         val size = app.player.exo.videoSize
@@ -279,7 +280,7 @@ class MainActivity : ComponentActivity(), Host {
     }
 
     override fun enterPip() {
-        if (isTv || app.player.watch.value == null) return
+        if (isTv || app.player.watch.value == null || app.player.coverOnly) return
         runCatching { enterPictureInPictureMode(pipParams(wantsPip())) }
     }
 
@@ -332,7 +333,18 @@ class MainActivity : ComponentActivity(), Host {
         return wide != turned
     }
 
+    /** Pages move at the screen's full speed; some phones hold apps at 60 otherwise. A video in full screen sets its own pace. */
+    private fun fastScreen(on: Boolean) {
+        if (isTv) return
+        @Suppress("DEPRECATION") val d = windowManager.defaultDisplay
+        val now = d.mode ?: return
+        val best = d.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+        val id = if (on) best.modeId else 0
+        if (window.attributes.preferredDisplayModeId != id) window.attributes = window.attributes.also { it.preferredDisplayModeId = id }
+    }
+
     override fun hideBars(hide: Boolean) {
+        fastScreen(!hide)
         val c = WindowCompat.getInsetsController(window, window.decorView)
         if (hide) {
             c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

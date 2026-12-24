@@ -1,5 +1,17 @@
 package com.keval.vids.ui
 
+import androidx.compose.animation.animateColorAsState
+import kotlin.math.abs
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -75,7 +87,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.keval.music.core.vids.Feed
 import com.keval.music.core.vids.Hit
+import com.keval.music.core.vids.MusicItem
+import com.keval.music.core.vids.MusicShelf
+import androidx.compose.animation.Crossfade
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.rounded.SkipNext
 import com.keval.music.core.vids.PlaylistItem
 import com.keval.music.core.vids.Video
 import com.keval.vids.VidsApp
@@ -103,10 +124,23 @@ sealed interface Page {
     data object Settings : Page
     data object Notifications : Page
     data object Update : Page
+    /** An album, playlist, artist or mood on the Music side. */
+    data class MusicOf(val group: MusicItem.Group) : Page
 }
 
-class Nav {
-    var tab by mutableIntStateOf(0)
+class Nav(start: Int = 0) {
+    /** 0 to 3 are the tabs of the Video side, 10 to 13 those of the Music side. */
+    var tab by mutableIntStateOf(start)
+    val music: Boolean get() = tab >= MUSIC
+    /** The first tab of the side you're on: where Back leads. */
+    val home: Int get() = if (music) MUSIC else 0
+    /** The switch between the sides, on its way from 0 (Video) to 1 (Music); every page draws the same one. */
+    val side = Animatable(if (start >= MUSIC) 1f else 0f)
+
+    fun goSide(music: Boolean) { if (music != this.music) goTab(if (music) MUSIC else 0) }
+
+    companion object { const val MUSIC = 10 }
+
     val stack = mutableStateListOf<Page>()
     var watchOpen by mutableStateOf(false)
     var fullscreen by mutableStateOf(false)
@@ -115,10 +149,32 @@ class Nav {
     /** Goes up when you tap the tab you're on: its list goes back to the top. */
     var again by mutableIntStateOf(0)
 
+    /** The tapped card's picture, growing into the player. */
+    var flight by mutableStateOf<Flight?>(null)
+    /** The player came out of a card this time, so it doesn't rise from below as well. */
+    var flew by mutableStateOf(false)
+    /** How far the player is pulled down by a finger, 0 to 1. */
+    var pull by mutableFloatStateOf(0f)
+
     /** [queue] is a playlist to play through; without one YouTube's own pick follows. */
     fun openVideo(v: Video, queue: List<Video>? = null, title: String = "") {
+        flight = if (watchOpen) null else Flights.of(v.id)
+        if (!watchOpen) flew = flight != null
         VidsApp.app.player.open(v, queue = queue, title = title)
         watchOpen = true
+    }
+
+    /** A song from the Music side. [queue] is the album or playlist it's in; the radio follows. */
+    fun openSong(v: Video, queue: List<Video>? = null, title: String = "") {
+        flight = if (watchOpen) null else Flights.of(v.id)
+        if (!watchOpen) flew = flight != null
+        VidsApp.app.player.openSong(v, queue, title)
+        watchOpen = true
+    }
+
+    fun openMusic(i: MusicItem) = when (i) {
+        is MusicItem.Song -> openSong(i.video)
+        is MusicItem.Group -> push(Page.MusicOf(i))
     }
 
     /** A Mix plays at once, as on YouTube; a playlist opens its page. */
@@ -157,7 +213,9 @@ class Nav {
     fun goTab(i: Int) {
         if (i == tab && stack.isEmpty()) again++
         stack.clear()
+        val was = music
         tab = i
+        if (music != was) VidsApp.app.settings.music.value = music
     }
 }
 
@@ -205,6 +263,23 @@ class AppModel(val scope: CoroutineScope, private val tv: () -> Boolean = { fals
         }
     }
 
+    // ---- The Music side ----
+    private val songs get() = app.songs
+    /** The moods above Music's Home; "All" is the home itself. */
+    var moods by mutableStateOf<List<MusicItem.Group>>(emptyList())
+        private set
+    var mood by mutableStateOf(Feeds.ALL)
+    private val musicPagers = HashMap<String, Pager<MusicShelf>>()
+    val musicLists = HashMap<String, LazyListState>()
+
+    private fun shelves(name: String, load: suspend () -> Feed<MusicShelf>): Pager<MusicShelf> {
+        account
+        return musicPagers.getOrPut(name) { Pager(scope, { it.title + "/" + it.items.firstOrNull()?.key }) { load() } }
+    }
+    fun music(mood: String): Pager<MusicShelf> = shelves("home/$mood") { songs.home(moods.firstOrNull { it.title == mood }) }
+    fun musicExplore() = shelves("explore") { songs.explore() }
+    fun musicLibrary() = shelves("library") { songs.library() }
+
     val shorts = Pager(scope, { it.id }) { feeds.shorts() }
     val subs = Pager(scope, { it.id }) { feeds.subscriptions() }
     var subsLoadedFor = -1
@@ -222,11 +297,15 @@ class AppModel(val scope: CoroutineScope, private val tv: () -> Boolean = { fals
                 if (homeChip !in t) homeChip = Feeds.ALL
             }
         }
+        scope.launch { songs.moods.collect { m -> if (m.isNotEmpty()) moods = m; if (mood != Feeds.ALL && m.none { it.title == mood }) mood = Feeds.ALL } }
         scope.launch {
             app.account.state.map { it.signedIn to it.signIns }.distinctUntilChanged().drop(1).collect {
                 feeds.reset()
                 homePagers.clear()
                 homeLists.clear()
+                songs.reset()
+                musicPagers.clear()
+                musicLists.clear()
                 account++
                 if (shorts.loaded) shorts.load()
                 if (subs.loaded) subs.load()
@@ -261,7 +340,9 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit
 @Composable
 fun HomeBar(nav: Nav) {
     Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(start = 12.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        VidsLogo()
+        VidsMark(30.dp)
+        Spacer(Modifier.width(10.dp))
+        SideSwitch(nav)
         Spacer(Modifier.weight(1f))
         IconButton(onClick = { nav.push(Page.Notifications) }) { Icon(Icons.Outlined.Notifications, "Notifications", tint = V.ink) }
         SearchAction(nav)
@@ -290,12 +371,24 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
     LaunchedEffect(video?.id) { if (video != null) host.askNotifications() }
 
     BackHandler(enabled = !nav.watchOpen && nav.stack.isNotEmpty()) { nav.pop() }
-    BackHandler(enabled = !nav.watchOpen && nav.stack.isEmpty() && nav.tab != 0) { nav.tab = 0 }
+    BackHandler(enabled = !nav.watchOpen && nav.stack.isEmpty() && nav.tab != nav.home) { nav.tab = nav.home }
+    LaunchedEffect(nav.music) { nav.side.animateTo(if (nav.music) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f)) }
 
     val wide = sideTabs
     val onShorts = nav.tab == 1 && nav.stack.isEmpty()
+    val open = nav.watchOpen && video != null
+    val over = animateFloatAsState(if (open) 1f else 0f, tween(if (open) Motion.PLAYER_MS else 300, easing = Motion.ACROSS), label = "over")
+    // The page steps back while the player is in front of it, and isn't drawn at all once it's covered.
+    fun covered() = over.value * (1f - nav.pull)
     Box(Modifier.fillMaxSize().background(V.bg)) {
-        Row(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxSize().drawWithContent { if (covered() < 1f) { drawContent(); drawRect(Color.Black, alpha = covered() * 0.55f) } }
+                .graphicsLayer {
+                    val c = covered()
+                    scaleX = 1f - 0.06f * c; scaleY = scaleX
+                    if (c > 0f) { shape = RoundedCornerShape(22.dp * c); clip = true }
+                },
+        ) {
         if (wide) SideBar(nav, dark = onShorts)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Box(Modifier.weight(1f)) {
@@ -304,7 +397,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                 // Every page keeps what it loaded and where it was until you leave it for good.
                 val holder = rememberSaveableStateHolder()
                 val book = remember { PageBook() }
-                LaunchedEffect(chain) { book.keepOnly(chain + TABS.indices.map { "tab$it" }).forEach { holder.removeState(it) } }
+                LaunchedEffect(chain) { book.keepOnly(chain + (VIDEO_TABS + MUSIC_TABS).map { "tab${it.id}" }).forEach { holder.removeState(it) } }
                 AnimatedContent(targetState = target, transitionSpec = { Motion.page(this) }, contentKey = { it.key }, label = "page") { at ->
                     val t: Any = at.page ?: at.tab
                     val shown: @Composable () -> Unit = { when (t) {
@@ -315,9 +408,13 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                         Page.Settings -> SettingsScreen(nav)
                         Page.Update -> UpdateScreen(nav)
                         Page.Notifications -> NotificationsScreen(model, nav)
+                        is Page.MusicOf -> MusicGroupScreen(t.group, nav)
+                        10 -> MusicHome(model, nav)
+                        11 -> MusicExplore(model, nav)
+                        12 -> MusicLibrary(model, nav)
                         1 -> ShortsScreen(model, nav)
                         2 -> SubsScreen(model, nav)
-                        3 -> YouScreen(nav)
+                        3, 13 -> YouScreen(nav)
                         else -> HomeScreen(model, nav)
                     } }
                     val page = remember(at.key) { book.page(at.key) }
@@ -331,17 +428,20 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                 video != null && !nav.watchOpen && !onShorts,
                 enter = expandVertically(tween(220, easing = Motion.IN), Alignment.Top), exit = shrinkVertically(tween(180), Alignment.Top),
             ) {
-                MiniPlayer(onOpen = { nav.watchOpen = true }, onClose = { player.close() })
+                MiniPlayer(onOpen = { nav.flew = false; nav.watchOpen = true }, onClose = { player.close() })
             }
             if (!wide) BottomBar(nav, dark = onShorts)
         }
         }
         AnimatedVisibility(
             nav.watchOpen && video != null,
-            enter = Motion.playerIn, exit = Motion.playerOut,
+            enter = if (nav.flew) fadeIn(tween(90)) else Motion.playerIn, exit = Motion.playerOut,
         ) {
-            WatchScreen(nav, host)
+            val up by player.upNext.collectAsState()
+            val picture by player.picture.collectAsState()
+            Crossfade(up.song && !picture, animationSpec = tween(260), label = "song") { song -> if (song) SongScreen(nav) else WatchScreen(nav, host) }
         }
+        nav.flight?.let { f -> FlyingPicture(f, { PictureAt.now }) { if (nav.flight === f) nav.flight = null } }
     }
     // Never over a video, and not on top of the update page itself.
     val offer by VidsApp.app.updater.offer.collectAsState()
@@ -349,13 +449,20 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
     if (offer && !playing && !nav.watchOpen && !onShorts && nav.stack.lastOrNull() != Page.Update) UpdateSheet(nav)
 }
 
-private class Tab(val label: String, val icon: ImageVector, val on: ImageVector)
+private class Tab(val id: Int, val label: String, val icon: ImageVector, val on: ImageVector)
 
-private val TABS = listOf(
-    Tab("Home", Icons.Outlined.Home, Icons.Filled.Home),
-    Tab("Shorts", VIcons.shorts, VIcons.shortsOn),
-    Tab("Subscriptions", Icons.Outlined.Subscriptions, Icons.Filled.Subscriptions),
-    Tab("You", Icons.Outlined.AccountCircle, Icons.Filled.AccountCircle),
+private val VIDEO_TABS = listOf(
+    Tab(0, "Home", Icons.Outlined.Home, Icons.Filled.Home),
+    Tab(1, "Shorts", VIcons.shorts, VIcons.shortsOn),
+    Tab(2, "Subscriptions", Icons.Outlined.Subscriptions, Icons.Filled.Subscriptions),
+    Tab(3, "You", Icons.Outlined.AccountCircle, Icons.Filled.AccountCircle),
+)
+
+private val MUSIC_TABS = listOf(
+    Tab(10, "Home", Icons.Outlined.Home, Icons.Filled.Home),
+    Tab(11, "Explore", Icons.Outlined.Explore, Icons.Filled.Explore),
+    Tab(12, "Library", Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic),
+    Tab(13, "You", Icons.Outlined.AccountCircle, Icons.Filled.AccountCircle),
 )
 
 /** The tabs along the left edge on a wide screen, big enough to hit in a moving car. */
@@ -368,10 +475,11 @@ private fun SideBar(nav: Nav, dark: Boolean) {
         Modifier.width(88.dp).fillMaxHeight().background(bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        TABS.forEachIndexed { i, tab ->
+        (if (nav.music) MUSIC_TABS else VIDEO_TABS).forEach { tab ->
+            val i = tab.id
             val on = nav.tab == i
             Column(
-                Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(12.dp)).background(if (on) pick else Color.Transparent)
+                Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(12.dp)).background(animateColorAsState(if (on) pick else pick.copy(alpha = 0f), tween(180), label = "tab").value)
                     .clickable { nav.watchOpen = false; nav.goTab(i) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
@@ -384,13 +492,14 @@ private fun SideBar(nav: Nav, dark: Boolean) {
 
 @Composable
 private fun BottomBar(nav: Nav, dark: Boolean) {
-    val tabs = TABS
+    val tabs = if (nav.music) MUSIC_TABS else VIDEO_TABS
     val bg = if (dark) Color(0xFF0F0F0F) else V.bg
     val ink = if (dark) Color.White else V.ink
     Column(Modifier.fillMaxWidth().background(bg)) {
         HorizontalDivider(color = if (dark) Color(0xFF272727) else V.line, thickness = 0.5.dp)
         Row(Modifier.fillMaxWidth().navigationBarsPadding().height(52.dp)) {
-            tabs.forEachIndexed { i, tab ->
+            tabs.forEach { tab ->
+                val i = tab.id
                 val on = nav.tab == i
                 Column(
                     Modifier.weight(1f).fillMaxSize().clickable { nav.watchOpen = false; nav.goTab(i) },
@@ -413,6 +522,9 @@ private fun MiniPlayer(onOpen: () -> Unit, onClose: () -> Unit) {
     val playing by player.playing.collectAsState()
     val watch by player.watch.collectAsState()
     val v = video ?: return
+    val up by player.upNext.collectAsState()
+    val picture by player.picture.collectAsState()
+    val cover = up.song && !picture
     var progress by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(v.id) {
         while (true) {
@@ -421,10 +533,33 @@ private fun MiniPlayer(onOpen: () -> Unit, onClose: () -> Unit) {
             delay(500)
         }
     }
-    Column(Modifier.fillMaxWidth().background(V.bg).clickable(onClick = onOpen)) {
-        HorizontalDivider(color = V.line, thickness = 0.5.dp)
+    val scope = rememberCoroutineScope()
+    val aside = remember { Animatable(0f) }
+    Column(
+        Modifier.fillMaxWidth().graphicsLayer { translationX = aside.value; alpha = 1f - (abs(aside.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f) * 0.7f }
+            // Up opens it, a swipe to either side closes it.
+            .pointerInput(Unit) {
+                var up = 0f
+                detectVerticalDragGestures(onDragStart = { up = 0f }) { c, dy -> c.consume(); up -= dy; if (up > 18.dp.toPx()) { up = Float.NEGATIVE_INFINITY; onOpen() } }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        scope.launch {
+                            if (abs(aside.value) > size.width * 0.3f) { aside.animateTo(if (aside.value > 0) size.width.toFloat() else -size.width.toFloat(), tween(160)); onClose() }
+                            else aside.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 500f))
+                        }
+                    },
+                    onDragCancel = { scope.launch { aside.animateTo(0f) } },
+                ) { c, dx -> c.consume(); scope.launch { aside.snapTo(aside.value + dx) } }
+            }
+            .background(V.bg).clickable(onClick = onOpen),
+    ) {
+        if (cover) Box(Modifier.fillMaxWidth().height(2.dp).background(V.line)) { Box(Modifier.fillMaxWidth(progress).height(2.dp).background(V.red)) }
+        else HorizontalDivider(color = V.line, thickness = 0.5.dp)
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(100.dp).height(56.dp).background(Color.Black)) {
+            if (cover) SongCover(v, Modifier.padding(start = 8.dp).size(44.dp), 6.dp)
+            else Box(Modifier.width(100.dp).height(56.dp).background(Color.Black)) {
                 if (watch != null) PlayerSurface(player.exo, Modifier.fillMaxSize())
                 else coil3.compose.AsyncImage(v.image, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
@@ -432,10 +567,11 @@ private fun MiniPlayer(onOpen: () -> Unit, onClose: () -> Unit) {
                 Text(v.title.ifBlank { "Loading" }, style = Type.rowTitle, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(v.channel, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { player.toggle() }) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", tint = V.ink, modifier = Modifier.size(28.dp)) }
-            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = V.ink, modifier = Modifier.size(26.dp)) }
+            IconButton(onClick = { player.toggle() }) { PlayPauseIcon(playing, V.ink, Modifier.size(28.dp)) }
+            if (cover) IconButton(onClick = { player.next() }) { Icon(Icons.Rounded.SkipNext, "Next", tint = V.ink, modifier = Modifier.size(28.dp)) }
+            else IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = V.ink, modifier = Modifier.size(26.dp)) }
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(V.line)) {
+        if (!cover) Box(Modifier.fillMaxWidth().height(2.dp).background(V.line)) {
             Box(Modifier.fillMaxWidth(progress).height(2.dp).background(V.red))
         }
     }

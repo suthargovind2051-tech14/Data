@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.WatchLater
 import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -191,7 +192,8 @@ fun TvWatch(nav: Nav) {
         when {
             panel != null -> panel = null
             controls && error == null -> controls = false
-            else -> { exo.pause(); nav.watchOpen = false }
+            // Music goes on while you look for more; its button is in the left menu.
+            else -> { if (!player.upNext.value.song) exo.pause(); nav.watchOpen = false }
         }
     }
 
@@ -308,6 +310,7 @@ private fun TvControls(
                     // Goes to the start first, then to the video before, like a music player.
                     TvRound(Icons.Rounded.SkipPrevious, "Previous") { player.previous(); poke() }
                     TvRound(Icons.Rounded.SkipNext, "Next") { player.next() }
+                    if (up.song) TvRound(Icons.Outlined.MusicNote, "Song") { player.showPicture(false) }
                     Spacer(Modifier.weight(1f))
                     TvRound(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { lib.toggleLiked(v); poke() }
                     TvRound(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, if (disliked) "Disliked" else "Dislike") { app.account.dislike(v, !disliked); poke() }
@@ -340,7 +343,7 @@ private fun TvControls(
 
 /** A round player button: white with a dark icon and its name below when the remote is on it. */
 @Composable
-private fun TvRound(icon: ImageVector, label: String, fr: FocusRequester? = null, onClick: () -> Unit) {
+internal fun TvRound(icon: ImageVector, label: String, fr: FocusRequester? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Box(Modifier.width(52.dp).height(78.dp)) {
         Box(
@@ -356,7 +359,7 @@ private fun TvRound(icon: ImageVector, label: String, fr: FocusRequester? = null
 
 /** The progress bar: with the remote on it, left and right seek and OK pauses. */
 @Composable
-private fun TvSeekBar(pos: Long, dur: Long, buffered: Long, live: Boolean, onSeek: (Long) -> Unit, onToggle: () -> Unit) {
+internal fun TvSeekBar(pos: Long, dur: Long, buffered: Long, live: Boolean, onSeek: (Long) -> Unit, onToggle: () -> Unit) {
     val skip = VidsApp.app.settings.skipSec.value * 1000L
     var focused by remember { mutableStateOf(false) }
     val red = V.red

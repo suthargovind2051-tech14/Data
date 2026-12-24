@@ -240,7 +240,7 @@ fun TimeBadge(text: String, modifier: Modifier = Modifier, live: Boolean = false
 fun Thumb(video: Video, modifier: Modifier = Modifier, radius: Dp = 0.dp, progress: Float? = null) {
     // What you watched here, else what YouTube says you watched on another device.
     val done = progress ?: video.watched.takeIf { it > 0 }?.div(100f)
-    Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(radius)).background(V.chip)) {
+    Box(modifier.aspectRatio(16f / 9f).flies(video.id, video.image, radius).clip(RoundedCornerShape(radius)).background(V.chip)) {
         AsyncImage(model = video.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         when {
             video.live -> TimeBadge("LIVE", Modifier.align(Alignment.BottomEnd).padding(8.dp), live = true)
@@ -268,7 +268,7 @@ fun VideoCard(
     progress: Float? = null,
 ) {
     val wide = wideScreen
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(if (wide) 10.dp else 0.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.fillMaxWidth().press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(if (wide) 10.dp else 0.dp))) {
         Thumb(video, Modifier.fillMaxWidth(), radius = if (wide) 10.dp else 0.dp, progress = progress)
         Row(Modifier.padding(start = if (wide) 4.dp else 12.dp, top = 12.dp, bottom = 22.dp)) {
             Avatar(video.channelAvatar, video.channel, 36.dp, Modifier.clickable(enabled = onChannel != null) { onChannel?.invoke() })
@@ -292,7 +292,7 @@ fun MoreButton(onMore: (() -> Unit)?, tint: Color = V.ink) {
 /** The compact row: small thumbnail on the left, text on the right. */
 @Composable
 fun VideoRow(video: Video, onClick: () -> Unit, onMore: (() -> Unit)? = null, progress: Float? = null, showChannel: Boolean = true, thumb: Dp = 168.dp) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
+    Row(Modifier.fillMaxWidth().press(to = 0.98f, onClick = onClick).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
         Thumb(video, Modifier.width(thumb), radius = 8.dp, progress = progress)
         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(video.title, style = Type.rowTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -361,7 +361,7 @@ private fun ListBadge(p: PlaylistItem, modifier: Modifier) {
 @Composable
 fun ListCard(p: PlaylistItem, onClick: () -> Unit) {
     val r = if (wideScreen) 10.dp else 0.dp
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(r)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(r)), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth(0.92f).height(4.dp).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(V.ink2.copy(alpha = 0.45f)))
         Spacer(Modifier.height(2.dp))
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(r)).background(V.chip)) {
@@ -377,7 +377,7 @@ fun ListCard(p: PlaylistItem, onClick: () -> Unit) {
 
 @Composable
 fun PlaylistRow(p: PlaylistItem, thumb: Dp = 168.dp, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)) {
+    Row(Modifier.fillMaxWidth().press(to = 0.98f, onClick = onClick).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)) {
         Box(Modifier.width(thumb).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(V.chip)) {
             AsyncImage(model = p.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             ListBadge(p, Modifier.align(Alignment.BottomEnd).padding(6.dp))
@@ -398,7 +398,7 @@ fun ChipRow(items: List<String>, selected: String, onSelect: (String) -> Unit, m
             val bg by animateColorAsState(if (on) V.on else V.chip, tween(160), label = "chip")
             val ink by animateColorAsState(if (on) V.onInk else V.ink, tween(160), label = "chip ink")
             Box(
-                Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(bg).clickable { onSelect(item) }.padding(horizontal = 12.dp),
+                Modifier.press(to = 0.93f) { onSelect(item) }.height(32.dp).clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(item, style = Type.chip, color = ink) }
         }

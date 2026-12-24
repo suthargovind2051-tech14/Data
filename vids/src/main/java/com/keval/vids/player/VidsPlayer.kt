@@ -10,6 +10,7 @@ import android.os.SystemClock
 import com.google.common.util.concurrent.ListenableFuture
 import com.keval.music.core.VideoSource
 import com.keval.music.core.vids.Caption
+import com.keval.music.core.vids.MusicCatalog
 import com.keval.music.core.vids.Quality
 import com.keval.music.core.vids.UpNext
 import com.keval.music.core.vids.Video
@@ -162,6 +163,7 @@ class VidsPlayer(
     private val library: Library,
     private val settings: Settings,
     private val account: YtAccount,
+    private val music: () -> MusicCatalog,
 ) {
     private val scope = MainScope()
     val details = Details(scope, catalog)
@@ -328,8 +330,41 @@ class VidsPlayer(
     }
 
     /** Opens [v] and plays it, from where you stopped unless [startMs] is given. */
-    fun open(v: Video, startMs: Long? = null, queue: List<Video>? = null, from: String? = null, title: String = "") {
-        _upNext.value = _upNext.value.open(v, queue, from, title)
+    fun open(v: Video, startMs: Long? = null, queue: List<Video>? = null, from: String? = null, title: String = "") = open(v, startMs, queue, from, title, false)
+
+    private val _picture = MutableStateFlow(false)
+    /** A song shows its music video rather than its cover. */
+    val picture: StateFlow<Boolean> = _picture.asStateFlow()
+    /** Only the cover shows, so only the sound is loaded. */
+    val coverOnly: Boolean get() = _upNext.value.song && !_picture.value
+
+    fun showPicture(on: Boolean) {
+        _picture.value = on
+        pictureTrack()
+    }
+
+    private fun pictureTrack() {
+        val off = !visible || coverOnly
+        if (C.TRACK_TYPE_VIDEO in exo.trackSelectionParameters.disabledTrackTypes == off) return
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, off).build()
+    }
+
+    /** A song from the Music side, in [queue] or by itself; YouTube Music's radio goes on after it. */
+    fun openSong(v: Video, queue: List<Video>? = null, title: String = "") {
+        // Music videos have a wide picture of the video; songs have a cover.
+        _picture.value = "ytimg.com" in v.image
+        open(v, null, queue, "", title, true)
+    }
+
+    /** Plays right after this one. */
+    fun playNext(v: Video) { _upNext.value = _upNext.value.after(v) }
+
+    /** What's left of the list, in another order. */
+    fun shuffle() { _upNext.value = _upNext.value.shuffled() }
+
+    private fun open(v: Video, startMs: Long?, queue: List<Video>?, from: String?, title: String, song: Boolean) {
+        _upNext.value = _upNext.value.open(v, queue, from, title).let { if (song) it.inMix(queue.orEmpty(), title, MusicCatalog.RADIO + v.id) else it }
+        pictureTrack()
         waitingForNext = false
         mixJob?.cancel()
         growMix()
@@ -374,17 +409,21 @@ class VidsPlayer(
         openJob = scope.launch {
             try {
                 val w = details.get(v.id)
-                val full = w.copy(video = w.video.copy(thumb = w.video.thumb.ifBlank { v.thumb }))
+                val isSong = _upNext.value.song
+                // A song keeps YouTube Music's names and cover: as a video it's "Topic" and a cover with bars.
+                val full = w.copy(video = if (isSong) w.video.copy(title = v.title.ifBlank { w.video.title }, channel = v.channel.ifBlank { w.video.channel }, thumb = v.thumb.ifBlank { w.video.thumb })
+                    else w.video.copy(thumb = w.video.thumb.ifBlank { v.thumb }))
                 _video.value = full.video
                 _watch.value = full
                 _upNext.value = _upNext.value.fill(full.video)
                 if (!account.state.value.signedIn) general(full, "")
                 library.watched(full.video)
+                if (isSong) library.played(full.video)
                 val durMs = full.video.durationSec * 1000
                 // Where you stopped here, else where YouTube says you stopped on another device.
                 val saved = library.position(v.id).takeIf { it > 0 } ?: v.watched.takeIf { it in 1..94 }?.let { durMs * it / 100 } ?: 0L
                 val resume = saved.takeIf { it > 5_000 && (durMs == 0L || it < durMs - 15_000) } ?: 0L
-                val start = startMs ?: if (full.video.live) 0 else resume
+                val start = startMs ?: if (full.video.live || isSong) 0 else resume
                 time.begin(full.video, start)
                 play(full, start, exo.playWhenReady)
             } catch (e: CancellationException) {
@@ -480,6 +519,8 @@ class VidsPlayer(
     }
 
     private suspend fun mix(id: String, videoId: String, url: String): List<Video> {
+        // The last song leads to the next ones; it's in the answer itself, and repeats are left out.
+        if (id.startsWith(MusicCatalog.RADIO)) return withContext(Dispatchers.IO) { runCatching { music().radio(videoId) }.getOrDefault(emptyList()) }
         val mine = if (account.state.value.signedIn) runCatching { account.mix(id, videoId) }.getOrNull().orEmpty() else emptyList()
         return mine.ifEmpty { withContext(Dispatchers.IO) { runCatching { catalog.playlist(url).items }.getOrDefault(emptyList()) } }
     }
@@ -624,7 +665,7 @@ class VidsPlayer(
         exo.setMediaSource(Sources.build(dataSources, w, picture, _caption.value), startMs)
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, _caption.value == null)
-            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !visible)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !visible || coverOnly)
             .setPreferredTextLanguage(_caption.value?.tag)
             .build()
         exo.prepare()
@@ -740,7 +781,7 @@ class VidsPlayer(
         val w = _watch.value ?: return
         // Watched to the end: its red bar is full, and it starts from the beginning next time.
         library.savePosition(w.video.id, w.video.durationSec * 1000)
-        if (settings.autoplay.value && !_loop.value) next()
+        if ((settings.autoplay.value || _upNext.value.song) && !_loop.value) next()
     }
 
     private fun failed(e: PlaybackException) {
@@ -873,6 +914,6 @@ class VidsPlayer(
 
     fun onForeground() {
         visible = true
-        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false).build()
+        pictureTrack()
     }
 }

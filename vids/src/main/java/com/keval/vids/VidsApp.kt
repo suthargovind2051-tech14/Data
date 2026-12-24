@@ -9,6 +9,9 @@ import com.keval.music.core.vids.CarTree
 import com.keval.music.core.vids.VideoCatalog
 import com.keval.vids.car.LibrarySource
 import com.keval.vids.data.Feeds
+import com.keval.vids.data.Songs
+import com.keval.music.core.LyricsApi
+import com.keval.music.core.vids.MusicCatalog
 import com.keval.vids.data.country
 import com.keval.vids.data.Library
 import com.keval.vids.data.YtAccount
@@ -36,6 +39,9 @@ open class VidsApp : Application() {
     /** What fills Home, Shorts and Subscriptions everywhere. */
     lateinit var feeds: Feeds
         private set
+    /** What fills the Music side. */
+    lateinit var songs: Songs
+        private set
     /** The menus shown in the car (Android Auto). */
     lateinit var car: CarTree
         private set
@@ -45,9 +51,12 @@ open class VidsApp : Application() {
         private set
 
     /** One player for the whole app (the watch page, the mini player, background play, the car). */
-    val player: VidsPlayer by lazy { VidsPlayer(this, catalog, library, settings, account) }
+    val player: VidsPlayer by lazy { VidsPlayer(this, catalog, library, settings, account) { songs.catalog } }
     /** Answers out loud what was asked for with the app's own microphone. */
     val speaker by lazy { com.keval.vids.player.Speaker(this) }
+
+    /** YouTube Music (a stand-in in tests). */
+    open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country)
 
     override fun onCreate() {
         super.onCreate()
@@ -63,6 +72,7 @@ open class VidsApp : Application() {
             a.watching = { player.video.value?.id }
         }
         feeds = Feeds(catalog, library, account, LastHome(File(filesDir, "home.json")))
+        songs = Songs(musicCatalog(http, country), library, account, LyricsApi(http), country)
         pictures(http)
         // Asking Android which videos it can decode takes a moment the first time: done before the first video needs it.
         kotlin.concurrent.thread(name = "warm-up", priority = Thread.MIN_PRIORITY) { com.keval.vids.player.Codecs.warm() }

@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.keval.music.core.YouTubeLinks
 import com.keval.music.core.vids.Hit
+import com.keval.music.core.vids.MusicFilter
+import com.keval.music.core.vids.MusicItem
 import com.keval.music.core.vids.SearchFilter
 import com.keval.music.core.vids.Video
 import com.keval.vids.VidsApp
@@ -73,10 +75,15 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
     val scope = LocalPageScope.current
     var menu by remember { mutableStateOf<Video?>(null) }
 
-    val pager = query?.let { q -> keep("$q/$filter") { Pager(scope, ::hitKey) { app.feeds.search(q, filter) }.also { it.load() } } }
+    // On the Music side the same page looks for songs, albums, artists and playlists.
+    val music = nav.music
+    var kind by rememberSaveable { mutableStateOf(MusicFilter.ALL) }
+    val found = query?.takeIf { music }?.let { q -> keep("m$q/$kind") { Pager(scope, { it: MusicItem -> it.key }) { app.songs.search(q, kind) }.also { it.load() } } }
+    val pager = query?.takeIf { !music }?.let { q -> keep("$q/$filter") { Pager(scope, ::hitKey) { app.feeds.search(q, filter) }.also { it.load() } } }
     val list = rememberLazyListState()
     val wide = wideScreen
     if (pager != null) LoadMore(list, pager)
+    if (found != null) LoadMore(list, found)
 
     LaunchedEffect(Unit) { if (query == null && nav.asked == null) runCatching { focus.requestFocus() } }
     LaunchedEffect(text, editing) {
@@ -110,7 +117,7 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
-                    if (text.isEmpty()) Text("Search $APP_NAME", style = Type.body.copy(fontSize = 16.sp), color = V.ink2)
+                    if (text.isEmpty()) Text(if (music) "Search songs, albums, artists" else "Search $APP_NAME", maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.body.copy(fontSize = 16.sp), color = V.ink2)
                     BasicTextField(
                         value = text,
                         onValueChange = { text = it; editing = true },
@@ -140,6 +147,9 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
                     SuggestionRow(s, past = false, onClick = { submit(s) }, onFill = { text = "$s " })
                 }
             }
+        } else if (found != null) {
+            ChipRow(MusicFilter.entries.map { it.label }, kind.label, onSelect = { l -> kind = MusicFilter.entries.first { it.label == l } }, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            MusicResults(found, list, nav, Modifier.weight(1f))
         } else if (pager != null) {
             ChipRow(SearchFilter.entries.map { it.label }, filter.label, onSelect = { l -> filter = SearchFilter.entries.first { it.label == l } }, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
             LazyColumn(state = list, modifier = Modifier.weight(1f)) {
