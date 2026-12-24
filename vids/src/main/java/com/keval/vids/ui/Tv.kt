@@ -2,6 +2,7 @@
 
 package com.keval.vids.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -100,7 +101,14 @@ import kotlinx.coroutines.withContext
 
 /** The TV layout: a left menu, rows of cards and a player, all driven by a remote and read from a sofa. */
 @Composable
-fun TvRoot(nav: Nav, model: AppModel, host: Host) = TvScale {
+fun TvRoot(nav: Nav, model: AppModel, host: Host) {
+    val light = VidsApp.app.settings.theme.flow.collectAsState().value == 1 && !nav.watchOpen && !(nav.tab == 1 && nav.stack.isEmpty())
+    if (TvColors.light != light) TvColors.light = light
+    VidsTheme(dark = !light) { TvPages(nav, model, host) }
+}
+
+@Composable
+private fun TvPages(nav: Nav, model: AppModel, host: Host) = TvScale {
     val player = VidsApp.app.player
     val updater = VidsApp.app.updater
     val video by player.video.collectAsState()
@@ -129,11 +137,16 @@ fun TvRoot(nav: Nav, model: AppModel, host: Host) = TvScale {
         return@TvScale
     }
     val key = chain.last()
-    Box(Modifier.fillMaxSize().background(TvColors.bg)) {
+    val glow = remember { mutableStateOf<String?>(null) }
+    val atTop = remember { mutableStateOf(true) }
+    // Moving fast along a row doesn't light every picture on the way.
+    var lit by remember { mutableStateOf(glow.value) }
+    LaunchedEffect(glow.value) { if (lit != null) delay(240); lit = glow.value }
+    Box(Modifier.fillMaxSize().aura(lit ?: video?.image)) {
         holder.SaveableStateProvider(key) {
             val page = remember(key) { book.page(key) }
             val back = remember(key) { TvReturn(page.spot) }
-            CompositionLocalProvider(LocalTvPage provides page, LocalTvReturn provides back, LocalTvMenu provides { menu = it }) {
+            CompositionLocalProvider(LocalTvPage provides page, LocalTvReturn provides back, LocalTvMenu provides { menu = it }, LocalTvGlow provides glow, LocalTvAtTop provides atTop) {
                 // The new page settles into place; nothing of the old one is drawn along, so slow boxes keep up.
                 Box(Modifier.fillMaxSize().padding(start = TV_RAIL).arrive(key, x = if (chain.size > 1) 28.dp else 0.dp, y = if (chain.size > 1) 0.dp else 10.dp, ms = 260)) {
                     when (val p = nav.stack.lastOrNull()) {
@@ -157,7 +170,7 @@ fun TvRoot(nav: Nav, model: AppModel, host: Host) = TvScale {
                 }
             }
         }
-        if (nav.stack.isEmpty() && nav.tab == nav.home) Box(Modifier.align(Alignment.TopEnd).padding(top = TV_TOP, end = TV_END)) { TvSideSwitch(nav) }
+        AnimatedVisibility(nav.stack.isEmpty() && nav.tab == nav.home && atTop.value, Modifier.align(Alignment.TopEnd).padding(top = TV_TOP, end = TV_END), enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) { TvSideSwitch(nav) }
         TvRail(nav, rail) { inRail = it }
         menu?.let { m -> TvVideoMenu(m, nav) { menu = null } }
         // Never over a video, and not on top of the update page itself.
@@ -171,19 +184,20 @@ fun TvRoot(nav: Nav, model: AppModel, host: Host) = TvScale {
 @Composable
 private fun TvRail(nav: Nav, selected: FocusRequester, onFocus: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val width by animateDpAsState(if (open) 270.dp else TV_RAIL, animationSpec = tween(200, easing = Motion.IN), label = "rail")
+    val width by animateDpAsState(if (open) 280.dp else TV_RAIL, animationSpec = tween(200, easing = Motion.IN), label = "rail")
     val page = nav.stack.lastOrNull()
     val st by VidsApp.app.account.state.collectAsState()
     val update by VidsApp.app.updater.state.collectAsState()
     val at = when (page) { Page.Search -> 4; Page.Settings, Page.Update, Page.Notifications -> 5; else -> nav.tab }
     // A shade over the page while the menu is open, so its words read well over any picture.
-    AnimatedVisibility(open, Modifier.zIndex(1f), enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) { Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to TvColors.bg, 0.26f to TvColors.bg, 0.42f to Color(0xB30F0F0F), 1f to Color(0x660F0F0F)))) }
+    AnimatedVisibility(open, Modifier.zIndex(1f), enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) { Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to TvColors.bg.copy(alpha = 0.94f), 0.3f to TvColors.bg.copy(alpha = 0.9f), 0.5f to TvColors.bg.copy(alpha = 0.66f), 1f to TvColors.bg.copy(alpha = 0.4f)))) }
     Column(
         Modifier.fillMaxHeight().width(width).zIndex(2f).alpha(if (LocalTvDim.current.intValue > 0) 0.4f else 1f)
             .onFocusChanged { open = it.hasFocus; onFocus(it.hasFocus) }
             // Going left always lands on the page you're on, not on whatever is at the same height.
             .focusProperties { enter = { selected } }.focusGroup()
-            .padding(top = TV_TOP, bottom = TV_TOP, start = 30.dp, end = if (open) 16.dp else 10.dp),
+            .padding(top = 24.dp, bottom = 24.dp, start = 24.dp, end = if (open) 16.dp else 8.dp)
+            .clip(RoundedCornerShape(28.dp)).background(TvColors.glass).border(1.dp, TvColors.rim, RoundedCornerShape(28.dp)).padding(horizontal = 4.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.padding(start = 7.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -215,10 +229,10 @@ private fun TvRail(nav: Nav, selected: FocusRequester, onFocus: (Boolean) -> Uni
 @Composable
 private fun RailItem(icon: ImageVector, iconOn: ImageVector, label: String, selected: Boolean, open: Boolean, fr: FocusRequester?, picture: (@Composable () -> Unit)?, dot: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val ink = if (focused) Color.Black else TvColors.ink
+    val ink = if (focused) TvColors.onInk else TvColors.ink
     Row(
         Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
-            .background(animateColorAsState(if (focused) Color.White else if (selected) Color(0x2EFFFFFF) else Color(0x00FFFFFF), tween(110), label = "rail item").value)
+            .background(animateColorAsState(if (focused) TvColors.on else if (selected) TvColors.card else Color(0x00FFFFFF), tween(110), label = "rail item").value)
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .tvClick(onClick)
@@ -304,67 +318,46 @@ private fun TvHome(model: AppModel, nav: Nav) {
     // Signed in, the rows are the topics YouTube picks for you.
     val mine = model.homeChips.takeIf { it != Feeds.TOPICS }?.drop(1)?.take(10)?.map { it to it }
     val rows = mine ?: listOf("Music" to "Trending in music", "Gaming" to "Gaming", "Live" to "Live now", "Movies" to "Movies and trailers", "News" to "News", "Cricket" to "Cricket", "Comedy" to "Comedy", "Podcasts" to "Podcasts")
-    var on by keep("on") { mutableStateOf<Video?>(null) }
-    val hero = on ?: keepGoing.firstOrNull()?.video ?: recommended.items.firstNotNullOfOrNull { (it as? Hit.V)?.video }
-    val show: (Video) -> Unit = { on = it }
+    val glow = LocalTvGlow.current
+    val show: (Video) -> Unit = { glow.value = it.image }
 
     if (!any && recommended.error != null) {
         Column(Modifier.padding(start = TV_START, top = 200.dp)) { TvEmpty(recommended.error ?: "", "Try again") { recommended.load() } }
         return
     }
-    Box(Modifier.fillMaxSize()) {
-        if (hero != null) TvHero(hero, progressOf[hero.id])
-        TvPin(44.dp) {
-            LazyColumn(
-                Modifier.padding(top = 238.dp).fillMaxSize(), state = rememberLazyListState(),
-                contentPadding = PaddingValues(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                if (keepGoing.isNotEmpty()) item(key = "continue") { TvShelf("Continue watching", keepGoing.map { it.video }, nav, progressOf = progressOf, fr = first, history = true, onFocus = show) }
-                item(key = "recommended") { TvPagerShelf("Recommended", recommended, nav, fr = if (keepGoing.isEmpty()) first else null, onFocus = show) }
-                if (model.shorts.items.isNotEmpty()) item(key = "shorts") {
-                    Column {
-                        TvRowTitle("Shorts", VIcons.shortsOn)
-                        TvRow(model.shorts.items.take(20), { it.id }, gap = 16.dp) { _, s -> TvShortCard(s, "shorts/${s.id}", onFocus = { on = s }) { model.shortsStart = s.id; nav.goTab(1) } }
-                    }
-                }
-                items(rows, key = { it.first }) { (chip, title) -> TvPagerShelf(title, model.home(chip), nav, onFocus = show) }
+    val list = rememberLazyListState()
+    TvTellsTop(list)
+    // Mixes and playlists keep YouTube's place between the videos.
+    val big = remember(recommended.items, progressOf) {
+        recommended.items.mapNotNull { h ->
+            when (h) {
+                is Hit.V -> h.video.let { v -> TvBig(v.id, "Recommended/${v.id}", v.title, listOf(VidsText.meta(v), if (v.live) "" else VidsText.duration(v.durationSec)).filter { it.isNotBlank() }.joinToString(" · "), v.image, progress = progressOf[v.id] ?: v.watched.takeIf { it > 0 }?.div(100f), live = v.live, menu = v) { nav.openVideo(v) } }
+                is Hit.P -> h.playlist.let { p -> TvBig(p.url, "Recommended/${p.url}", p.name, p.by, p.thumb, label = if (p.mix) "Mix" else "Playlist") { nav.openList(p) } }
+                else -> null
             }
         }
     }
-}
-
-/** The video under the remote, large at the top: its picture, title and details. */
-@Composable
-private fun TvHero(v: Video, progress: Float?) {
-    // Moving fast along a row doesn't load every picture on the way.
-    var shown by remember { mutableStateOf(v) }
-    LaunchedEffect(v.id) { if (shown.id != v.id) delay(220); shown = v }
-    Box(Modifier.fillMaxWidth().height(330.dp)) {
-        Crossfade(shown, Modifier.align(Alignment.TopEnd).width(586.dp).height(330.dp), animationSpec = tween(350), label = "hero") { p ->
-            var big by remember(p.id) { mutableStateOf(!p.short) }
-            AsyncImage(
-                if (big) "https://i.ytimg.com/vi/${p.id}/maxresdefault.jpg" else p.image, null, contentScale = ContentScale.Crop,
-                onError = { big = false }, modifier = Modifier.fillMaxSize(),
-            )
-        }
-        Box(
-            Modifier.align(Alignment.TopEnd).width(587.dp).height(331.dp)
-                .background(Brush.horizontalGradient(0f to TvColors.bg, 0.45f to Color(0x4D0F0F0F), 0.8f to Color(0x000F0F0F)))
-                .background(Brush.verticalGradient(0.3f to Color.Transparent, 0.72f to Color(0xD90F0F0F), 1f to TvColors.bg)),
-        )
-        Column(Modifier.padding(start = TV_START, top = 44.dp).width(480.dp)) {
-            Text(v.title, color = Color.White, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (v.live) { TimeBadge("LIVE", live = true); Spacer(Modifier.width(10.dp)) }
-                Text(VidsText.meta(v), color = Color(0xFFD6D6D6), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    TvPin(44.dp) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 22.dp, bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            item(key = "recommended") {
+                if (big.isNotEmpty()) TvBigRow(big, 498.dp, 280.dp, fr = first) { recommended.more() }
+                else if (recommended.loading) Box(Modifier.padding(start = TV_START, top = 12.dp, bottom = 10.dp).size(498.dp, 280.dp).clip(RoundedCornerShape(24.dp)).then(rememberShimmer(TvColors.card, TvColors.glass).block))
             }
-            if (progress != null && progress in 0.01f..0.97f && v.durationSec > 0) {
-                Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(200.dp).height(5.dp).clip(CircleShape).background(Color(0x59FFFFFF))) { Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(V.red)) }
-                    val left = ((1 - progress) * v.durationSec / 60).toInt()
-                    Text(if (left < 1) "Less than a minute left" else "$left min left", color = Color(0xFFD6D6D6), fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
+            // Why these aren't YouTube's own for you, with a button that asks again.
+            if (recommended.note.isNotBlank()) item(key = "note") {
+                Row(Modifier.padding(start = TV_START, end = TV_END), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(recommended.note, color = TvColors.ink2, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    TvButton("Try again", spot = "Recommended/note") { recommended.load(refresh = true) }
                 }
             }
+            if (keepGoing.isNotEmpty()) item(key = "continue") { TvShelf("Continue watching", keepGoing.map { it.video }, nav, progressOf = progressOf, fr = if (big.isEmpty()) first else null, history = true, onFocus = show) }
+            if (model.shorts.items.isNotEmpty()) item(key = "shorts") {
+                Column {
+                    TvRowTitle("Shorts", VIcons.shortsOn)
+                    TvRow(model.shorts.items.take(20), { it.id }, gap = 16.dp) { _, s -> TvShortCard(s, "shorts/${s.id}", onFocus = { show(s) }) { model.shortsStart = s.id; nav.goTab(1) } }
+                }
+            }
+            items(rows, key = { it.first }) { (chip, title) -> TvPagerShelf(title, model.home(chip), nav, onFocus = show) }
         }
     }
 }
@@ -403,9 +396,9 @@ private fun TvSubs(model: AppModel, nav: Nav) {
 @Composable
 private fun TvTile(icon: ImageVector, title: String, sub: String, fr: FocusRequester? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val ink = if (focused) Color.Black else TvColors.ink
+    val ink = if (focused) TvColors.onInk else TvColors.ink
     Row(
-        Modifier.width(TV_CARD).height(76.dp).clip(RoundedCornerShape(14.dp)).background(if (focused) Color.White else TvColors.card)
+        Modifier.width(TV_CARD).height(76.dp).clip(RoundedCornerShape(14.dp)).background(if (focused) TvColors.on else TvColors.card)
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .tvSpot("tile/$title").onFocusChanged { focused = it.isFocused }.tvClick(onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -413,7 +406,7 @@ private fun TvTile(icon: ImageVector, title: String, sub: String, fr: FocusReque
         Icon(icon, null, tint = ink, modifier = Modifier.size(26.dp))
         Column(Modifier.padding(start = 14.dp)) {
             Text(title, color = ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Text(sub, color = if (focused) Color(0xFF4A4A4A) else TvColors.ink2, fontSize = 13.sp, maxLines = 1)
+            Text(sub, color = if (focused) TvColors.on2 else TvColors.ink2, fontSize = 13.sp, maxLines = 1)
         }
     }
 }

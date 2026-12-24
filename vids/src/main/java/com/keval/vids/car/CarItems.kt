@@ -26,6 +26,11 @@ object CarItems {
         if (v != null) return video(v, n.id, n.subtitle, n.group, n.progress)
         val extras = Bundle()
         if (n.group.isNotBlank()) extras.putString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, n.group)
+        // Pages you look through show large pictures. Lists you read, like History or a playlist, stay lists.
+        if (n.id == CarTree.HOME || n.id == CarTree.SUBS || n.id == CarTree.CHANNELS || n.id.startsWith(CarTree.TOPIC) || n.id.startsWith(CarTree.CHANNEL)) {
+            extras.putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM)
+            if (n.id != CarTree.SUBS) extras.putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM)
+        }
         val meta = MediaMetadata.Builder()
             .setTitle(n.title)
             .setSubtitle(n.subtitle.ifBlank { null })

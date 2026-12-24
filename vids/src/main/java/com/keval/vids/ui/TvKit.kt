@@ -2,6 +2,15 @@
 
 package com.keval.vids.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import com.keval.music.core.vids.Hit
@@ -103,11 +112,33 @@ import kotlinx.coroutines.launch
 
 /** Shared pieces of the TV layout: sizes, focus, cards, rows, buttons and panels. */
 object TvColors {
-    val bg = Color(0xFF0F0F0F)
-    val card = Color(0xFF272727)
-    val panel = Color(0xF71C1C1C)
-    val ink = Color(0xFFF1F1F1)
-    val ink2 = Color(0xFFB3B3B3)
+    /** Only when Light is picked in Settings: many boxes report a light theme nobody chose. Videos are always on dark. */
+    var light by mutableStateOf(false)
+    private fun of(dark: Long, light: Long) = Color(if (this.light) light else dark)
+    val bg get() = of(0xFF0B0A0D, 0xFFFBF8F7)
+    val card get() = of(0x24FFFFFF, 0x1717141A)
+    val panel get() = of(0xF91B1820, 0xFAFDFBFA)
+    val ink get() = of(0xFFF1F1F1, 0xFF1D1A20)
+    val ink2 get() = of(0xFFBDB9C1, 0xFF625C66)
+    val strong get() = of(0xFFFFFFFF, 0xFF17141A)
+    /** What the remote is on: its fill, and the words on that. */
+    val on get() = of(0xFFFFFFFF, 0xFF17141A)
+    val onInk get() = of(0xFF000000, 0xFFFFFFFF)
+    val on2 get() = of(0xFF4A4A4A, 0xFFCFCAD2)
+    val glass get() = of(0xE01B1820, 0xE6FFFFFF)
+    val rim get() = of(0x24FFFFFF, 0xFFFFFFFF)
+}
+
+/** The picture under the remote; the whole screen takes its light. */
+val LocalTvGlow = staticCompositionLocalOf { mutableStateOf<String?>(null) }
+/** Whether a Home is at its top, where the Video and Music switch has room. */
+val LocalTvAtTop = staticCompositionLocalOf { mutableStateOf(true) }
+
+@Composable
+fun TvTellsTop(list: androidx.compose.foundation.lazy.LazyListState) {
+    val top = LocalTvAtTop.current
+    LaunchedEffect(list) { androidx.compose.runtime.snapshotFlow { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 40 }.collect { top.value = it } }
+    DisposableEffect(list) { onDispose { top.value = true } }
 }
 
 /** The menu's width when closed; everything else starts to its right. */
@@ -242,7 +273,7 @@ internal fun Modifier.grow(by: () -> Float): Modifier = if (android.os.Build.VER
 
 // ---- Cards ---------------------------------------------------------------------------------------
 
-private val CARD = RoundedCornerShape(12.dp)
+private val CARD = RoundedCornerShape(16.dp)
 
 /** A video card that grows and gets a white outline when the remote is on it. Holding OK opens its menu. */
 @Composable
@@ -264,7 +295,7 @@ fun TvVideoCard(
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(CARD).background(TvColors.card)
-                .then(if (focused) Modifier.border(3.dp, Color.White, CARD) else Modifier),
+                .then(if (focused) Modifier.border(3.dp, TvColors.on, CARD) else Modifier),
         ) {
             AsyncImage(v.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             when {
@@ -278,7 +309,7 @@ fun TvVideoCard(
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(done.coerceIn(0f, 1f)).height(5.dp).background(V.red))
             }
         }
-        Text(v.title, color = if (focused) Color.White else Color(0xFFE2E2E2), fontSize = 15.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        Text(v.title, color = if (focused) TvColors.on else TvColors.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         if (v.channel.isNotBlank()) Text(v.channel, color = TvColors.ink2, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         Text(VidsText.meta(v.copy(channel = "")), color = TvColors.ink2, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -291,7 +322,7 @@ fun TvShortCard(v: Video, spot: String? = null, onFocus: (() -> Unit)? = null, o
     Box(
         Modifier.width(118.dp).aspectRatio(9f / 16f).zIndex(if (focused) 1f else 0f).grow { scale }
             .clip(CARD).background(TvColors.card)
-            .then(if (focused) Modifier.border(3.dp, Color.White, CARD) else Modifier)
+            .then(if (focused) Modifier.border(3.dp, TvColors.on, CARD) else Modifier)
             .tvSpot(spot)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus?.invoke() }
             .tvClick(onClick),
@@ -318,8 +349,8 @@ fun TvChannelCard(c: Channel, fr: FocusRequester? = null, spot: String? = null, 
             .tvClick(onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(78.dp).then(if (focused) Modifier.border(3.dp, Color.White, androidx.compose.foundation.shape.CircleShape) else Modifier), contentAlignment = Alignment.Center) { Avatar(c.avatar, c.name, if (focused) 72.dp else 78.dp) }
-        Text(c.name, color = if (focused) Color.White else TvColors.ink2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        Box(Modifier.size(78.dp).then(if (focused) Modifier.border(3.dp, TvColors.on, androidx.compose.foundation.shape.CircleShape) else Modifier), contentAlignment = Alignment.Center) { Avatar(c.avatar, c.name, if (focused) 72.dp else 78.dp) }
+        Text(c.name, color = if (focused) TvColors.on else TvColors.ink2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -332,13 +363,74 @@ fun TvPlaylistCard(p: PlaylistItem, spot: String? = null, fr: FocusRequester? = 
         Modifier.width(TV_CARD).zIndex(if (focused) 1f else 0f).grow { scale }.then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .tvSpot(spot).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus?.invoke() }.tvClick(onClick),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(CARD).background(TvColors.card).then(if (focused) Modifier.border(3.dp, Color.White, CARD) else Modifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(CARD).background(TvColors.card).then(if (focused) Modifier.border(3.dp, TvColors.on, CARD) else Modifier), contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null, tint = TvColors.ink2, modifier = Modifier.size(40.dp))
             if (p.thumb.isNotBlank()) AsyncImage(p.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (p.mix || p.count >= 0) TimeBadge(if (p.mix) "Mix" else "${p.count} videos", Modifier.align(Alignment.BottomEnd).padding(8.dp))
         }
-        Text(p.name, color = if (focused) Color.White else Color(0xFFE2E2E2), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        Text(p.name, color = if (focused) TvColors.on else TvColors.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         if (p.by.isNotBlank()) Text(p.by, color = TvColors.ink2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// ---- The big cards ---------------------------------------------------------------------------------
+
+/** One of the big cards at the top of a Home. [menu] is what holding OK opens. */
+class TvBig(val key: String, val spot: String, val title: String, val line: String, val image: String, val label: String = "", val progress: Float? = null, val live: Boolean = false, val menu: Video? = null, val history: Boolean = false, val open: () -> Unit)
+
+/** The first row: the card under the remote is large, the ones after it stand smaller beside it. Only drawing moves, so slow boxes keep up. */
+@Composable
+fun TvBigRow(cards: List<TvBig>, width: Dp, height: Dp, fr: FocusRequester? = null, more: (() -> Unit)? = null) {
+    var at by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    TvRow(cards, { it.key }, gap = 24.dp, more = more) { i, c -> TvBigCard(c, i, at, width, height, if (i == 0) fr else null) { at = i } }
+}
+
+private const val SMALL = 0.82f
+
+@Composable
+private fun TvBigCard(c: TvBig, i: Int, at: Int, width: Dp, height: Dp, fr: FocusRequester?, onFocus: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val big = animateFloatAsState(if (i == at) 1f else 0f, tween(280, easing = Motion.IN), label = "big")
+    val after = animateFloatAsState(if (i > at) 1f else 0f, tween(280, easing = Motion.IN), label = "after")
+    val ring = animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "ring")
+    val self = remember { FocusRequester() }
+    val menu = LocalTvMenu.current
+    val glow = LocalTvGlow.current
+    val on = TvColors.on
+    Box(
+        Modifier.width(width * SMALL).height(height).zIndex(if (i == at) 1f else 0f).focusRequester(self).then(if (fr != null) Modifier.focusRequester(fr) else Modifier).tvSpot(c.spot)
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) { onFocus(); glow.value = c.image } }
+            .tvClick(c.open, c.menu?.let { v -> { menu(TvMenuFor(v, self, c.history)) } }),
+    ) {
+        Box(
+            Modifier.wrapContentSize(Alignment.BottomStart, unbounded = true).size(width, height)
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0f, 1f)
+                    val s = SMALL + (1f - SMALL) * big.value
+                    scaleX = s; scaleY = s
+                    translationX = size.width * (1f - SMALL) * after.value
+                }
+                .drawBehind {
+                    if (ring.value > 0f) { val o = 6.dp.toPx(); drawRoundRect(on, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius(30.dp.toPx()), style = Stroke(3.dp.toPx()), alpha = ring.value) }
+                }
+                .clip(RoundedCornerShape(24.dp)).background(Color(0xFF26222B)),
+        ) {
+            // The large picture when YouTube has one.
+            val large = c.menu?.takeIf { width > height }?.let { "https://i.ytimg.com/vi/${it.id}/maxresdefault.jpg" }
+            var small by remember(c.image) { mutableStateOf(large == null) }
+            AsyncImage(if (small) c.image else large, null, contentScale = ContentScale.Crop, onError = { small = true }, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xD9000000))))
+            if (c.label.isNotBlank()) Text(c.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(14.dp).clip(RoundedCornerShape(50)).background(Color(0x80000000)).padding(horizontal = 11.dp, vertical = 5.dp))
+            if (c.live) TimeBadge("LIVE", Modifier.align(Alignment.TopEnd).padding(14.dp), live = true)
+            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 22.dp, end = 20.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(c.title, color = Color.White, fontSize = if (width > height) 26.sp else 22.sp, lineHeight = if (width > height) 30.sp else 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (c.line.isNotBlank()) Text(c.line, color = Color(0xE0FFFFFF), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                }
+                Box(Modifier.padding(start = 14.dp).size(50.dp).graphicsLayer { alpha = big.value }.clip(androidx.compose.foundation.shape.CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(30.dp)) }
+            }
+            if (c.progress != null && c.progress in 0.01f..0.97f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x66FFFFFF))) { Box(Modifier.fillMaxWidth(c.progress).height(5.dp).background(V.red)) }
+        }
     }
 }
 
@@ -350,7 +442,7 @@ fun TvButton(text: String, icon: ImageVector? = null, fr: FocusRequester? = null
     var focused by remember { mutableStateOf(false) }
     Row(
         Modifier.height(44.dp).clip(RoundedCornerShape(22.dp))
-            .background(animateColorAsState(if (focused) Color.White else if (on) Color(0x4DFFFFFF) else TvColors.card, tween(110), label = "button").value)
+            .background(animateColorAsState(if (focused) TvColors.on else if (on) TvColors.ink2.copy(alpha = 0.45f) else TvColors.card, tween(110), label = "button").value)
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .tvSpot(spot)
             .onFocusChanged { focused = it.isFocused }
@@ -358,8 +450,8 @@ fun TvButton(text: String, icon: ImageVector? = null, fr: FocusRequester? = null
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(icon, null, tint = if (focused) Color.Black else Color.White, modifier = Modifier.padding(end = 8.dp).size(20.dp))
-        Text(text, color = if (focused) Color.Black else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        if (icon != null) Icon(icon, null, tint = if (focused) TvColors.onInk else TvColors.strong, modifier = Modifier.padding(end = 8.dp).size(20.dp))
+        Text(text, color = if (focused) TvColors.onInk else TvColors.strong, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -438,7 +530,7 @@ fun TvShelf(
 fun TvPagerShelf(title: String, pager: Pager<Hit>, nav: Nav, name: String = title, fr: FocusRequester? = null, onFocus: ((Video) -> Unit)? = null) {
     LaunchedEffect(pager) { pager.ensure() }
     if (pager.loading && pager.items.isEmpty()) {
-        val light = rememberShimmer(Color(0xFF1E1E1E), Color(0xFF2E2E2E)).block
+        val light = rememberShimmer(TvColors.card, TvColors.glass).block
         Column {
             TvRowTitle(title)
             Row(Modifier.padding(start = TV_START, top = 12.dp, bottom = 58.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -544,7 +636,7 @@ fun TvPanelBox(onBack: () -> Unit, content: LazyListScope.() -> Unit) {
 @Composable
 fun TvPanelTitle(title: String, sub: String = "") {
     Column(Modifier.padding(start = 12.dp, bottom = 14.dp)) {
-        Text(title, color = Color.White, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, color = TvColors.strong, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (sub.isNotBlank()) Text(sub, color = TvColors.ink2, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
@@ -552,9 +644,9 @@ fun TvPanelTitle(title: String, sub: String = "") {
 @Composable
 fun TvPanelRow(title: String, sub: String = "", selected: Boolean = false, more: Boolean = false, icon: ImageVector? = null, lines: Int = 2, fr: FocusRequester? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val ink = if (focused) Color.Black else Color.White
+    val ink = if (focused) TvColors.onInk else TvColors.strong
     Row(
-        Modifier.fillMaxWidth().clip(CARD).background(animateColorAsState(if (focused) Color.White else Color(0x00FFFFFF), tween(110), label = "row").value)
+        Modifier.fillMaxWidth().clip(CARD).background(animateColorAsState(if (focused) TvColors.on else Color(0x00FFFFFF), tween(110), label = "row").value)
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .tvClick(onClick)
@@ -564,10 +656,10 @@ fun TvPanelRow(title: String, sub: String = "", selected: Boolean = false, more:
         if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.padding(end = 16.dp).size(24.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
-            if (sub.isNotBlank()) Text(sub, color = if (focused) Color(0xFF4A4A4A) else TvColors.ink2, fontSize = 14.sp, lineHeight = 18.sp, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotBlank()) Text(sub, color = if (focused) TvColors.on2 else TvColors.ink2, fontSize = 14.sp, lineHeight = 18.sp, maxLines = lines, overflow = TextOverflow.Ellipsis)
         }
         if (selected) Icon(Icons.Rounded.Check, "Selected", tint = ink, modifier = Modifier.padding(start = 10.dp).size(22.dp))
-        if (more) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = if (focused) Color.Black else TvColors.ink2)
+        if (more) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = if (focused) TvColors.onInk else TvColors.ink2)
     }
 }
 
@@ -584,7 +676,7 @@ fun TvAsk(title: String, text: String, buttons: List<Pair<String, () -> Unit>>, 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (picture != null) Box(Modifier.padding(end = 18.dp)) { picture() }
                 Column {
-                    Text(title, color = Color.White, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+                    Text(title, color = TvColors.strong, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
                     if (text.isNotBlank()) Text(text, color = TvColors.ink2, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 6.dp))
                 }
             }

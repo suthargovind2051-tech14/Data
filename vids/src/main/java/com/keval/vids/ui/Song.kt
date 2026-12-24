@@ -320,13 +320,13 @@ private fun RoundKey(icon: ImageVector, label: String, size: Dp, modifier: Modif
 
 /** The line being sung and the one after it, under the name; empty when the times aren't known. */
 @Composable
-private fun LiveWords(v: Video, modifier: Modifier) {
+internal fun LiveWords(v: Video, modifier: Modifier, size: Float = 16.5f) {
     val app = VidsApp.app
     val watch by app.player.watch.collectAsState()
     var found by remember(v.id) { mutableStateOf<Lyrics?>(null) }
     var looked by remember(v.id) { mutableStateOf(false) }
     LaunchedEffect(v.id, watch != null) { if (watch != null && found == null) { found = withContext(Dispatchers.IO) { app.songs.words(v) }; looked = true } }
-    Box(modifier.fillMaxWidth().animateContentSize(tween(260, easing = Motion.IN)).height(if (looked && found?.isSynced != true) 0.dp else 50.dp)) {
+    Box(modifier.fillMaxWidth().animateContentSize(tween(260, easing = Motion.IN)).height(if (looked && found?.isSynced != true) 0.dp else (size * 3).dp)) {
         val w = found?.takeIf { it.isSynced } ?: return@Box
         val p = rememberPlace(150)
         val at by remember(w) { derivedStateOf { w.lineAt(p.pos + 150) } }
@@ -335,7 +335,7 @@ private fun LiveWords(v: Video, modifier: Modifier) {
         }) { i ->
             Column(Modifier.fillMaxWidth()) {
                 listOf(i, i + 1).forEachIndexed { n, line ->
-                    Text(w.synced.getOrNull(line)?.text.orEmpty(), style = Type.cardTitle.copy(fontSize = 16.5.sp, lineHeight = 24.sp), color = if (n == 0) V.ink else V.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(w.synced.getOrNull(line)?.text.orEmpty(), style = Type.cardTitle.copy(fontSize = size.sp, lineHeight = (size * 1.45f).sp), color = if (n == 0) V.ink else V.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

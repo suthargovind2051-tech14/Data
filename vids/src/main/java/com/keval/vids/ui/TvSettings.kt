@@ -72,6 +72,7 @@ fun TvSettings(nav: Nav) {
     var reached by remember { mutableStateOf(false) }
     val sent by app.account.sent.collectAsState()
     val scope = LocalTvScope.current
+    val theme by s.theme.flow.collectAsState()
     val page = LocalTvPage.current
     var back by remember { mutableStateOf<FocusRequester?>(null) }
     TvFocus(first)
@@ -99,6 +100,7 @@ fun TvSettings(nav: Nav) {
                 item { TvSetting("Skip with left and right", "$skip seconds") { back = it; choice = Choice("Skip with left and right", "", listOf(5, 10, 15, 20, 30, 60).map { n -> Triple(n, "$n seconds", "") }, skip) { n -> s.skipSec.value = n } } }
                 item { TvGroup("App") }
                 item { TvSetting("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { back = it; choice = Choice("Screen layout", "The screen changes right away. You can change it back in Settings.", LAYOUTS, layout) { l -> s.layout.value = l } } }
+                item { TvSetting("Appearance", if (theme == 1) "Light" else "Dark") { back = it; choice = Choice("Appearance", "Videos always play on a dark screen.", listOf(Triple(2, "Dark", ""), Triple(1, "Light", "")), if (theme == 1) 1 else 2) { t -> s.theme.value = t } } }
                 item { TvSetting("Voice search language", VOICE_LANGUAGES[voice.coerceIn(0, 2)].second) { back = it; choice = Choice("Voice search language", "", VOICE_LANGUAGES, voice) { l -> s.voiceLang.value = l } } }
                 item { TvSetting("Spoken replies", "Says what it plays when you ask", on = speak) { s.speak.value = !speak } }
                 item { TvSetting("App update", updateSetting(update, version), dot = update.phase == UpdatePhase.AVAILABLE || update.phase == UpdatePhase.READY) { nav.push(Page.Update) } }
@@ -151,15 +153,15 @@ private fun TvSetting(title: String, value: String, on: Boolean? = null, dot: Bo
     var focused by remember { mutableStateOf(false) }
     val self = remember { FocusRequester() }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (focused) Color.White else Color(0xFF1B1B1B))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (focused) TvColors.on else TvColors.card)
             .focusRequester(self).then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .tvSpot("setting/$title").onFocusChanged { focused = it.isFocused }.tvClick({ onClick(self) })
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = if (focused) Color.Black else TvColors.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, color = if (focused) Color(0xFF4A4A4A) else TvColors.ink2, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = if (focused) TvColors.onInk else TvColors.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, color = if (focused) TvColors.on2 else TvColors.ink2, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (dot) Box(Modifier.padding(start = 12.dp).width(10.dp).height(10.dp).clip(CircleShape).background(V.red))
         if (on != null) Row(

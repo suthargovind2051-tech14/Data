@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.graphics.asAndroidBitmap
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.LruCache
@@ -114,6 +115,9 @@ object Tints {
             } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         }
     }
+
+    /** The softened picture itself. */
+    internal fun light(from: Bitmap): Bitmap = make(from).soft.asAndroidBitmap()
 
     internal fun make(from: Bitmap): Tint {
         val small = Bitmap.createScaledBitmap(from, SIDE, SIDE, true)
@@ -344,11 +348,7 @@ fun WaveBar(id: String, place: Place, onSeek: (Long) -> Unit, modifier: Modifier
     var drag by remember { mutableStateOf<Float?>(null) }
     val grab = animateFloatAsState(if (drag != null) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 700f), label = "grab")
     val ink = V.ink
-    val shape = remember(id) {
-        val r = java.util.Random(id.hashCode().toLong())
-        val a = r.nextFloat() * 6f; val b = 0.35f + r.nextFloat() * 0.3f
-        FloatArray(96) { i -> (0.18f + 0.55f * abs(sin(i * b + a) * sin(i * 0.17f + a * 2)) + 0.27f * r.nextFloat()).coerceIn(0.12f, 1f) }
-    }
+    val shape = remember(id) { waveOf(id) }
     val exo = VidsApp.app.player.exo
     Box(
         modifier.fillMaxWidth().height(height).semantics {
@@ -378,4 +378,11 @@ fun WaveBar(id: String, place: Place, onSeek: (Long) -> Unit, modifier: Modifier
                 }
             },
     )
+}
+
+/** A song's own wave, always the same one: made from its id, not measured from the sound. */
+internal fun waveOf(id: String): FloatArray {
+    val r = java.util.Random(id.hashCode().toLong())
+    val a = r.nextFloat() * 6f; val b = 0.35f + r.nextFloat() * 0.3f
+    return FloatArray(96) { i -> (0.18f + 0.55f * abs(sin(i * b + a) * sin(i * 0.17f + a * 2)) + 0.27f * r.nextFloat()).coerceIn(0.12f, 1f) }
 }

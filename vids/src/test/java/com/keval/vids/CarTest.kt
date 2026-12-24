@@ -282,4 +282,32 @@ class CarTest {
             assertNull(bad, ArtProvider.address(CarItems.art(bad)))
         assertNull(ArtProvider.address(Uri.parse("content://com.keval.vids.art/../../library.json")))
     }
+
+    /** Home shows large pictures; a list you read stays a list. */
+    @Test fun pagesYouLookThroughShowLargePictures() {
+        fun style(id: String) = CarItems.of(app, com.keval.music.core.vids.CarNode(id, "x")).mediaMetadata.extras!!.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, 0)
+        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, style("home"))
+        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, style("topic:Cricket"))
+        assertEquals(0, style("history"))
+        assertEquals(0, style("playlist:x"))
+    }
+
+    /** A wide picture arrives whole on a square, one that is square already is left alone. */
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) fun widePicturesAreNotCutInTheCar() {
+        fun picture(w: Int, h: Int) = java.io.File.createTempFile("art", ".jpg").also { f ->
+            val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            b.eraseColor(android.graphics.Color.rgb(200, 60, 40))
+            android.graphics.Canvas(b).drawRect(0f, 0f, w * 0.1f, h.toFloat(), android.graphics.Paint().apply { color = android.graphics.Color.rgb(20, 60, 220) })
+            f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }
+        }
+        val wide = picture(1280, 720)
+        ArtProvider.square(wide)
+        val got = android.graphics.BitmapFactory.decodeFile(wide.path)
+        assertEquals(640, got.width); assertEquals(640, got.height)
+        val left = got.getPixel(20, 320)
+        assertTrue("the left edge is still there", android.graphics.Color.blue(left) > 150 && android.graphics.Color.red(left) < 90)
+        val square = picture(544, 544); val before = square.readBytes()
+        ArtProvider.square(square)
+        assertTrue(before.contentEquals(square.readBytes()))
+    }
 }

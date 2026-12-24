@@ -2,6 +2,7 @@
 
 package com.keval.vids.ui
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -89,13 +90,13 @@ import com.keval.vids.data.Feeds
 /** Video or Music, at the top right of Home; up from the first row gets there. */
 @Composable
 fun TvSideSwitch(nav: Nav) {
-    Row(Modifier.clip(RoundedCornerShape(50)).background(TvColors.card).padding(4.dp).focusGroup()) {
+    Row(Modifier.clip(RoundedCornerShape(50)).background(TvColors.glass).border(1.dp, TvColors.rim, RoundedCornerShape(50)).padding(4.dp).focusGroup()) {
         listOf("Video" to Icons.Rounded.PlayArrow, "Music" to Icons.Outlined.MusicNote).forEachIndexed { i, (label, icon) ->
             var focused by remember { mutableStateOf(false) }
             val mine = if (i == 0) 1f - nav.side.value else nav.side.value
-            val ink = if (focused) Color.Black else lerp(TvColors.ink2, Color.Black, mine.coerceIn(0f, 1f))
+            val ink = if (focused) TvColors.onInk else lerp(TvColors.ink2, TvColors.onInk, mine.coerceIn(0f, 1f))
             Row(
-                Modifier.height(38.dp).clip(RoundedCornerShape(50)).background(if (focused) Color.White else TvColors.ink.copy(alpha = mine.coerceIn(0f, 1f) * 0.92f))
+                Modifier.height(38.dp).clip(RoundedCornerShape(50)).background(if (focused) TvColors.on else TvColors.on.copy(alpha = mine.coerceIn(0f, 1f) * 0.92f))
                     .then(if (focused) Modifier.border(2.dp, V.red, RoundedCornerShape(50)) else Modifier)
                     .onFocusChanged { focused = it.isFocused }.tvClick({ nav.goSide(i == 1) }).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -113,19 +114,20 @@ fun TvSideSwitch(nav: Nav) {
 fun TvMusicCard(i: MusicItem, size: Dp = 150.dp, spot: String? = null, fr: FocusRequester? = null, onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "music")
-    val shape = if ((i as? MusicItem.Group)?.kind == MusicItem.Kind.ARTIST) CircleShape else RoundedCornerShape(12.dp)
+    val shape = if ((i as? MusicItem.Group)?.kind == MusicItem.Kind.ARTIST) CircleShape else RoundedCornerShape(16.dp)
     val self = remember { FocusRequester() }
     val menu = LocalTvMenu.current
+    val glow = LocalTvGlow.current
     Column(
         Modifier.width(size).zIndex(if (focused) 1f else 0f).grow { scale }.focusRequester(self).then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
-            .tvSpot(spot).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus?.invoke() }
+            .tvSpot(spot).onFocusChanged { focused = it.isFocused; if (it.isFocused) { if (i.art.isNotBlank()) glow.value = i.art; onFocus?.invoke() } }
             .tvClick(onClick, (i as? MusicItem.Song)?.let { s -> { menu(TvMenuFor(s.video, self, false)) } }),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(TvColors.card).then(if (focused) Modifier.border(3.dp, Color.White, shape) else Modifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(TvColors.card).then(if (focused) Modifier.border(3.dp, TvColors.on, shape) else Modifier), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.MusicNote, null, tint = TvColors.ink2, modifier = Modifier.size(36.dp))
             if (i.art.isNotBlank()) AsyncImage(i.art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
-        Text(i.title, color = if (focused) Color.White else Color(0xFFE2E2E2), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp))
+        Text(i.title, color = if (focused) TvColors.on else TvColors.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp))
         Text(i.sub, color = TvColors.ink2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -135,10 +137,10 @@ fun TvMusicCard(i: MusicItem, size: Dp = 150.dp, spot: String? = null, fr: Focus
 private fun TvMood(g: MusicItem.Group, spot: String, fr: FocusRequester?, onFocus: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Box(
-        Modifier.height(52.dp).clip(RoundedCornerShape(12.dp)).background(if (focused) Color.White else TvColors.card).then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
+        Modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).background(if (focused) TvColors.on else TvColors.card).then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .tvSpot(spot).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }.tvClick(onClick).padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(g.title, color = if (focused) Color.Black else TvColors.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+    ) { Text(g.title, color = if (focused) TvColors.onInk else TvColors.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
 }
 
 @Composable
@@ -160,7 +162,7 @@ fun TvMusicShelf(s: MusicShelf, nav: Nav, name: String = s.title, fr: FocusReque
 private fun TvMusicTop(on: MusicItem?, fallback: String) {
     AnimatedContent(on, contentKey = { it?.key }, label = "top", transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, modifier = Modifier.padding(start = TV_START, top = TV_TOP + 4.dp).width(560.dp).height(84.dp)) { i ->
         Column {
-            Text(i?.title ?: fallback, color = Color.White, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(i?.title ?: fallback, color = TvColors.strong, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(i?.sub.orEmpty(), color = TvColors.ink2, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
     }
@@ -178,7 +180,17 @@ private fun Shelves(first: List<MusicShelf>, pager: Pager<MusicShelf>, nav: Nav,
     if (all.isEmpty() && pager.error != null) { Column(Modifier.padding(start = TV_START, top = 200.dp)) { TvEmpty(pager.error ?: "", "Try again") { pager.load() } }; return }
     val list = rememberLazyListState()
     LoadMore(list, pager)
-    Column(Modifier.fillMaxSize()) {
+    // The first row of covers gives the big cards; a page that starts with words keeps its title.
+    val covers = all.firstOrNull()?.takeIf { s -> s.items.none { (it as? MusicItem.Group)?.kind == MusicItem.Kind.PAGE } }
+    val big = remember(covers) { covers?.items?.map { i -> TvBig(i.key, "0/${covers.title}/${i.key}", i.title, i.sub, i.art, label = covers.title, menu = (i as? MusicItem.Song)?.video) { nav.openMusic(i) } }.orEmpty() }
+    TvTellsTop(list)
+    if (big.isNotEmpty()) TvPin(40.dp) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 22.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item(key = "big") { TvBigRow(big, 280.dp, 280.dp, fr) }
+            itemsIndexed(all.drop(1), key = { i, s -> "${i + 1}/${s.title}" }) { i, s -> TvMusicShelf(s, nav, "${i + 1}/${s.title}") }
+            item { TvFooter(pager) }
+        }
+    } else Column(Modifier.fillMaxSize()) {
         TvMusicTop(on ?: all.firstOrNull()?.items?.firstOrNull(), title)
         TvPin(40.dp) {
             LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(top = 6.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -227,6 +239,8 @@ fun TvMusicGroup(group: MusicItem.Group, model: AppModel, nav: Nav) {
     val s = keep("group") { GroupState(group, model.scope) }
     if (group.kind == MusicItem.Kind.PAGE) { Shelves(emptyList(), s.pager, nav, group.title); return }
     val songs = remember(s.pager.items) { s.songs }
+    val glow = LocalTvGlow.current
+    LaunchedEffect(group.art, s.head) { group.art.ifBlank { s.head?.art.orEmpty() }.takeIf { it.isNotBlank() }?.let { glow.value = it } }
     val whole = group.kind != MusicItem.Kind.ARTIST
     val rest = if (whole) s.pager.items.filter { !it.rows || it.songs.isEmpty() } else s.pager.items
     val fr = remember { FocusRequester() }
@@ -237,11 +251,11 @@ fun TvMusicGroup(group: MusicItem.Group, model: AppModel, nav: Nav) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = TV_TOP, bottom = 60.dp)) {
             item(key = "head") {
                 Row(Modifier.padding(start = TV_START, end = TV_END, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(190.dp).clip(if (whole) RoundedCornerShape(12.dp) else CircleShape).background(TvColors.card)) {
+                    Box(Modifier.size(190.dp).clip(if (whole) RoundedCornerShape(16.dp) else CircleShape).background(TvColors.card)) {
                         AsyncImage(group.art.ifBlank { s.head?.art.orEmpty() }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
                     Column(Modifier.weight(1f).padding(start = 28.dp)) {
-                        Text(s.title, color = Color.White, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(s.title, color = TvColors.strong, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val sub = listOf(s.head?.sub?.ifBlank { null } ?: group.sub, s.head?.about.orEmpty()).filter { it.isNotBlank() }.joinToString("  ·  ")
                         Text(sub, color = TvColors.ink2, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
                         if (songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -261,12 +275,12 @@ fun TvMusicGroup(group: MusicItem.Group, model: AppModel, nav: Nav) {
 @Composable
 private fun TvSongRow(number: Int, v: Video, spot: String, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val ink = if (focused) Color.Black else TvColors.ink
-    val sub = if (focused) Color(0xFF4A4A4A) else TvColors.ink2
+    val ink = if (focused) TvColors.onInk else TvColors.ink
+    val sub = if (focused) TvColors.on2 else TvColors.ink2
     val self = remember { FocusRequester() }
     val menu = LocalTvMenu.current
     Row(
-        Modifier.padding(start = TV_START - 12.dp, end = TV_END - 12.dp).fillMaxWidth().height(58.dp).clip(RoundedCornerShape(12.dp)).background(if (focused) Color.White else Color.Transparent)
+        Modifier.padding(start = TV_START - 12.dp, end = TV_END - 12.dp).fillMaxWidth().height(58.dp).clip(RoundedCornerShape(16.dp)).background(if (focused) TvColors.on else Color.Transparent)
             .focusRequester(self).tvSpot(spot).onFocusChanged { focused = it.isFocused }.tvClick(onClick) { menu(TvMenuFor(v, self, false)) }.padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -319,7 +333,7 @@ fun TvSong(nav: Nav) {
     val view = LocalView.current
     DisposableEffect(playing) { view.keepScreenOn = playing; onDispose { view.keepScreenOn = false } }
     Column(
-        Modifier.fillMaxSize().background(TvColors.bg).onPreviewKeyEvent { e ->
+        Modifier.fillMaxSize().aura(v.image, reach = 0.85f).onPreviewKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (e.key) {
                 Key.MediaPlayPause -> player.toggle()
@@ -334,15 +348,17 @@ fun TvSong(nav: Nav) {
             true
         },
     ) {
-        Row(Modifier.padding(start = 56.dp, end = 56.dp, top = 40.dp).height(262.dp)) {
+        val tall by animateDpAsState(if (words) 256.dp else 316.dp, tween(300, easing = Motion.IN), label = "cover size")
+        Row(Modifier.padding(start = 56.dp, end = 48.dp, top = 44.dp).height(tall)) {
             Crossfade(v, animationSpec = tween(360), label = "cover") { s ->
-                Box(Modifier.size(250.dp).clip(RoundedCornerShape(12.dp)).background(TvColors.card)) { AsyncImage(s.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                Box(Modifier.size(tall).clip(RoundedCornerShape(28.dp)).background(TvColors.card)) { AsyncImage(s.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 34.dp), verticalArrangement = Arrangement.Center) {
-                Text(v.title.ifBlank { "Loading" }, color = Color.White, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(error?.takeIf { it != "retry" } ?: v.channel, color = TvColors.ink2, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-                TvSeekBar(place.pos, place.dur, place.buffered, live = false, onSeek = { player.exo.seekTo(it); place.pos = it }, onToggle = { player.toggle() })
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(v.title.ifBlank { "Loading" }, color = TvColors.strong, fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold, maxLines = if (words) 1 else 2, overflow = TextOverflow.Ellipsis)
+                Text(error?.takeIf { it != "retry" } ?: v.channel, color = TvColors.ink2, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                if (!words) LiveWords(v, Modifier.padding(bottom = 8.dp), size = 20f)
+                TvSeekBar(place.pos, place.dur, place.buffered, live = false, wave = v.id, onSeek = { player.exo.seekTo(it); place.pos = it }, onToggle = { player.toggle() })
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     if (error != null && error != "retry") TvRound(Icons.Rounded.Repeat, "Try again", fr = play) { player.retry() }
                     else TvRound(if (playing || loading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing || loading) "Pause" else "Play", fr = play) { player.toggle() }
                     TvRound(Icons.Rounded.SkipPrevious, "Previous") { player.previous() }
@@ -359,10 +375,28 @@ fun TvSong(nav: Nav) {
         }
         Crossfade(words, Modifier.weight(1f).fillMaxWidth(), animationSpec = tween(260), label = "below") { w ->
             if (w) Box(Modifier.fillMaxSize().padding(horizontal = 32.dp)) { Words(size = 24, tv = true) }
-            else Column(Modifier.padding(start = 56.dp - TV_START, top = 10.dp)) {
+            else Column(Modifier.padding(start = 56.dp - TV_START, top = 24.dp)) {
                 TvRowTitle(if (up.title.isNotBlank() && up.left.isNotEmpty()) "Up next in ${up.title}" else "Up next")
-                TvRow(up.left.take(40), { it.id }) { _, s -> TvMusicCard(MusicItem.Song(s), size = 124.dp) { player.open(s) } }
+                TvRow(up.left.take(40), { it.id }) { _, s -> TvNextSong(s) { player.open(s) } }
             }
+        }
+    }
+}
+
+/** One of the songs that come next. */
+@Composable
+private fun TvNextSong(v: Video, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        Modifier.width(224.dp).height(72.dp).clip(shape).background(if (focused) TvColors.on else TvColors.glass).border(1.dp, TvColors.rim, shape)
+            .onFocusChanged { focused = it.isFocused }.tvClick(onClick).padding(9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SongCover(v, Modifier.size(54.dp), 13.dp)
+        Column(Modifier.padding(start = 12.dp, end = 4.dp)) {
+            Text(v.title, color = if (focused) TvColors.onInk else TvColors.strong, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(v.channel, color = if (focused) TvColors.on2 else TvColors.ink2, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

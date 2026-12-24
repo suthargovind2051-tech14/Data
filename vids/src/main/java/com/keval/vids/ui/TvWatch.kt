@@ -347,25 +347,27 @@ internal fun TvRound(icon: ImageVector, label: String, fr: FocusRequester? = nul
     var focused by remember { mutableStateOf(false) }
     Box(Modifier.width(52.dp).height(78.dp)) {
         Box(
-            Modifier.size(52.dp).clip(CircleShape).background(if (focused) Color.White else Color(0x33FFFFFF))
+            Modifier.size(52.dp).clip(CircleShape).background(if (focused) TvColors.on else TvColors.card)
                 .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .tvClick(onClick),
             contentAlignment = Alignment.Center,
-        ) { Icon(icon, label, tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(28.dp)) }
-        if (focused) Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.align(Alignment.BottomCenter).wrapContentWidth(unbounded = true))
+        ) { Icon(icon, label, tint = if (focused) TvColors.onInk else TvColors.strong, modifier = Modifier.size(28.dp)) }
+        if (focused) Text(label, color = TvColors.strong, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.align(Alignment.BottomCenter).wrapContentWidth(unbounded = true))
     }
 }
 
 /** The progress bar: with the remote on it, left and right seek and OK pauses. */
 @Composable
-internal fun TvSeekBar(pos: Long, dur: Long, buffered: Long, live: Boolean, onSeek: (Long) -> Unit, onToggle: () -> Unit) {
+internal fun TvSeekBar(pos: Long, dur: Long, buffered: Long, live: Boolean, onSeek: (Long) -> Unit, onToggle: () -> Unit, wave: String? = null) {
+    val shape = remember(wave) { wave?.let(::waveOf) }
+    val ink = TvColors.strong
     val skip = VidsApp.app.settings.skipSec.value * 1000L
     var focused by remember { mutableStateOf(false) }
     val red = V.red
     Column {
         Box(
-            Modifier.fillMaxWidth().height(24.dp)
+            Modifier.fillMaxWidth().height(if (wave != null) 44.dp else 24.dp)
                 .onFocusChanged { focused = it.isFocused }
                 .onKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown || live || dur <= 0) return@onKeyEvent false
@@ -388,6 +390,16 @@ internal fun TvSeekBar(pos: Long, dur: Long, buffered: Long, live: Boolean, onSe
                 val h = if (focused) 6.dp.toPx() else 4.dp.toPx()
                 val frac = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else if (live) 1f else 0f
                 val buf = if (dur > 0) (buffered.toFloat() / dur).coerceIn(0f, 1f) else 0f
+                if (shape != null) {
+                    val w = 3.dp.toPx(); val n = (size.width / 5.dp.toPx()).toInt().coerceAtLeast(2); val gap = (size.width - w) / (n - 1)
+                    for (i in 0 until n) {
+                        val near = if (focused) (1f - kotlin.math.abs(i - frac * n) / 6f).coerceIn(0f, 1f) * 0.3f else 0f
+                        val t = size.height * (shape[i % shape.size] * 0.8f + near).coerceAtMost(1f)
+                        val quiet = if (i < buf * n) 0.34f else 0.2f
+                        drawRoundRect(if (focused && i < frac * n) red else ink, Offset(i * gap, y - t / 2), Size(w, t), androidx.compose.ui.geometry.CornerRadius(w / 2), alpha = quiet + (1f - quiet) * (frac * n - i).coerceIn(0f, 1f))
+                    }
+                    return@Canvas
+                }
                 drawRect(Color(0x4DFFFFFF), Offset(0f, y - h / 2), Size(size.width, h))
                 drawRect(Color(0x80FFFFFF), Offset(0f, y - h / 2), Size(size.width * buf, h))
                 drawRect(red, Offset(0f, y - h / 2), Size(size.width * frac, h))
@@ -395,9 +407,9 @@ internal fun TvSeekBar(pos: Long, dur: Long, buffered: Long, live: Boolean, onSe
             }
         }
         Row {
-            Text(if (live) "LIVE" else tvTime(pos), color = if (live) red else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(if (live) "LIVE" else tvTime(pos), color = if (live) red else ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.weight(1f))
-            if (!live) Text(tvTime(dur), color = Color(0xFFDADADA), fontSize = 16.sp)
+            if (!live) Text(tvTime(dur), color = TvColors.ink2, fontSize = 16.sp)
         }
     }
 }

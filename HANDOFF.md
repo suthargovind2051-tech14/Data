@@ -1,7 +1,7 @@
 # Vidzy (was Vidzee, Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 24 December 2026, for version 1.0.111.
+Prepared 24 December 2026, for version 1.0.112.
 
 ## 1. What to attach to the new chat
 
@@ -22,7 +22,7 @@ Vidzy plays YouTube videos without ads, on phones, tablets, rear seat screens th
 |---|---|
 | App name | Vidzy, set once in `gradle.properties` (`appName`). It was Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.111, versionCode 111 |
+| This version | 1.0.112, versionCode 112 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -31,8 +31,14 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 ## 3. What it does today
 
+**New in 1.0.112: Aura on the TV, and larger pictures in Android Auto**
+The owner saw drawings of the TV and said "Yes do aura for mobile tv and tablet and a android auto and build the app" (25 December 2026).
+1. **TV:** the first row of both Homes is made of big cards (`TvBigRow` in `ui/TvKit.kt`); the card under the remote is large, the ones after it smaller. Only drawing moves. The screen takes the light of the picture under the remote (`LocalTvGlow`). The menu is a glass strip. The song page has the wave and the live words. `TvHero` is gone.
+2. **TV, light:** Settings, "Appearance". Only when picked, since many boxes report a light theme nobody chose; videos always play on dark. Colours come from `TvColors`; don't write white or black into a TV page.
+3. **Android Auto:** Google draws the car's screens, so the design itself can't go there. Home, Subscriptions, topics and channels ask for large pictures (grid), History and playlists stay lists. Wide pictures are put whole on a square of their own softened colours (`ArtProvider.square`), because cars cut them to squares. Sound only, as before. Not seen in a real car.
+
 **New in 1.0.111: the Aura look on touch screens, and the update in one card**
-The owner chose Aura from three designs they could try: "Aura is good build that and make in app update functionality like moneywise vibemusic etc" (24 December 2026). This replaces "keep the current look" for phones, tablets and rear seat screens. The TV layout is as it was: show drawings first.
+The owner chose Aura from three designs they could try: "Aura is good build that and make in app update functionality like moneywise vibemusic etc" (24 December 2026). This replaces "keep the current look" for phones, tablets and rear seat screens.
 1. **Colours from the picture** (`ui/Aura.kt`). `Modifier.aura(url)` lays a softened 24 px copy of the picture behind the page: the big card you're on, otherwise what plays. It is a small still picture, not a live blur, so it costs little on weak devices. The glass is nearly solid for the same reason.
 2. **Big cards to swipe** at the top of both Homes (`Hero`). Video: the first six of YouTube's own list, the rest in the same order below. Music: the first row of covers.
 3. **The dock** (`Root.kt`): the small player and the tabs float in one glass panel. Pages go on underneath, so every list must end with `DockRoom()`.
@@ -249,7 +255,7 @@ core/src/main/kotlin/com/keval/music/core/
   everything else       Vibe Music's engine, not used by Unskip except small shared helpers
 ```
 
-## 7. State of 1.0.111
+## 7. State of 1.0.112
 
 | Check | Result |
 |---|---|

@@ -184,13 +184,13 @@ private fun QueryBox(text: String, typing: Boolean, onText: (String) -> Unit, on
     FocusOnce(field, key = typing, enabled = typing)
     Row(
         Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(TvColors.card)
-            .then(if (typing) Modifier.border(2.dp, Color.White, RoundedCornerShape(14.dp)) else Modifier).padding(horizontal = 14.dp),
+            .then(if (typing) Modifier.border(2.dp, TvColors.on, RoundedCornerShape(14.dp)) else Modifier).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.Search, null, tint = TvColors.ink2, modifier = Modifier.size(24.dp))
         Box(Modifier.weight(1f).padding(start = 12.dp), contentAlignment = Alignment.CenterStart) {
             if (typing) BasicTextField(
-                text, onText, singleLine = true, textStyle = Type.body.copy(color = TvColors.ink, fontSize = 20.sp), cursorBrush = SolidColor(Color.White),
+                text, onText, singleLine = true, textStyle = Type.body.copy(color = TvColors.ink, fontSize = 20.sp), cursorBrush = SolidColor(TvColors.strong),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onDone() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(field),
             ) else Text(if (text.length > 30) "..." + text.takeLast(28) else text.ifEmpty { "Search" }, color = if (text.isEmpty()) TvColors.ink2 else TvColors.ink, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -201,9 +201,9 @@ private fun QueryBox(text: String, typing: Boolean, onText: (String) -> Unit, on
 @Composable
 private fun SearchKey(label: String, icon: ImageVector? = null, width: Dp = KEY, fr: FocusRequester? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val ink = if (focused) Color.Black else TvColors.ink
+    val ink = if (focused) TvColors.onInk else TvColors.ink
     Box(
-        Modifier.width(width).height(38.dp).clip(RoundedCornerShape(10.dp)).background(if (focused) Color.White else TvColors.card)
+        Modifier.width(width).height(38.dp).clip(RoundedCornerShape(10.dp)).background(if (focused) TvColors.on else TvColors.card)
             .then(if (fr != null) Modifier.focusRequester(fr) else Modifier)
             .tvSpot("key/$label").onFocusChanged { focused = it.isFocused }
             .semantics { contentDescription = label }.tvClick(onClick),
@@ -217,11 +217,11 @@ private fun SearchKey(label: String, icon: ImageVector? = null, width: Dp = KEY,
 private fun SuggestionRow(text: String, recent: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().height(39.dp).clip(RoundedCornerShape(10.dp)).background(if (focused) Color.White else Color.Transparent)
+        Modifier.fillMaxWidth().height(39.dp).clip(RoundedCornerShape(10.dp)).background(if (focused) TvColors.on else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }.tvClick(onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (recent) Icons.Outlined.History else Icons.Outlined.Search, null, tint = if (focused) Color.Black else TvColors.ink2, modifier = Modifier.size(20.dp))
-        Text(text, color = if (focused) Color.Black else TvColors.ink, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp))
+        Icon(if (recent) Icons.Outlined.History else Icons.Outlined.Search, null, tint = if (focused) TvColors.onInk else TvColors.ink2, modifier = Modifier.size(20.dp))
+        Text(text, color = if (focused) TvColors.onInk else TvColors.ink, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp))
     }
 }

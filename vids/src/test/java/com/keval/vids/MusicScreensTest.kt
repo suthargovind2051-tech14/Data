@@ -232,4 +232,31 @@ class MusicScreensTest {
         rule.runOnUiThread { nav.push(Page.Search); nav.look("lata") }
         waitFor("results") { seen("lata singer") }; rule.mainClock.advanceTimeBy(1500); shot("tv-7-search")
     }
+
+    /** Light is only for a TV where it was picked, and never while a video plays. */
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun lightOnTheTv() {
+        app.settings.theme.value = 0
+        rule.runOnUiThread { nav.tab = Nav.MUSIC }
+        start(true, tv = true)
+        assertFalse("not picked, so dark", com.keval.vids.ui.TvColors.light)
+        waitFor("Music") { seen("Mixed for you") }
+        // The first card lights the screen without anyone moving.
+        repeat(8) { rule.mainClock.advanceTimeBy(400); Thread.sleep(60); rule.waitForIdle() }
+        shot("tv-8-first-light")
+        rule.runOnUiThread { app.settings.theme.value = 1 }
+        rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
+        assertTrue(com.keval.vids.ui.TvColors.light)
+        shot("tv-8-light")
+        val song = app.music.song(7)
+        app.songs.known.put(song.id, com.keval.music.core.Lyrics(synced = listOf(com.keval.music.core.LyricLine(0, "First line of it"), com.keval.music.core.LyricLine(900_000, "And the second"))))
+        rule.runOnUiThread { nav.watchOpen = false; nav.push(Page.Settings) }
+        rule.mainClock.advanceTimeBy(1500); shot("tv-9-light-settings")
+        rule.runOnUiThread { nav.pop(); app.settings.theme.value = 0; nav.openSong(song) }
+        waitFor("the words") { seen("First line of it") }
+        rule.mainClock.advanceTimeBy(1500); shot("tv-10-live-words")
+        rule.runOnUiThread { nav.openVideo(video("elsewhere")); app.settings.theme.value = 1 }
+        waitFor("the video") { player.watch.value?.video?.id == "elsewhere__" }
+        assertFalse("a video is always on dark", com.keval.vids.ui.TvColors.light)
+        rule.runOnUiThread { app.settings.theme.value = 0 }
+    }
 }
