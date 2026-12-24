@@ -584,8 +584,6 @@ fun copyText(context: Context, text: String) {
 }
 
 fun share(context: Context, title: String, url: String) {
-    // Other apps can't open on the car's screen.
-    (context.activity() as? com.keval.vids.CarActivity)?.let { it.say("Share it from your phone."); return }
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, url)
     context.startActivity(Intent.createChooser(send, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

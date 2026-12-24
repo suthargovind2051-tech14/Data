@@ -170,12 +170,15 @@ class MainActivity : ComponentActivity(), Host {
     }
 
     /** "Play ..." from the assistant or the app's own microphone. */
-    private fun playAsked(find: () -> CarQueue?) {
+    private fun playAsked(reply: String? = null, find: () -> CarQueue?) {
         lifecycleScope.launch {
             val found = withContext(Dispatchers.IO) { runCatching(find) }
             val q = found.getOrNull()
             if (q != null) { app.player.pick(q.videos[q.index], queue = q.videos.takeIf { it.size > 1 }, from = q.from); nav.watchOpen = true }
-            else say(found.exceptionOrNull()?.let { VidsText.problem(it, "Couldn't load this. Check your connection.") } ?: "Couldn't find that. Try other words.")
+            val words = if (q != null) reply else found.exceptionOrNull()?.let { VidsText.problem(it, "Couldn't load this. Check your connection.") } ?: "Couldn't find that. Try other words."
+            if (q == null && words != null) say(words)
+            // Only the app's own microphone gets an answer out loud: the assistant speaks for itself.
+            if (reply != null && words != null && app.settings.speak.value) app.speaker.say(words)
         }
     }
 
@@ -197,7 +200,7 @@ class MainActivity : ComponentActivity(), Host {
                 nav.watchOpen = true
                 say(if (act.side > 0) "$sec seconds ahead" else "$sec seconds back")
             }
-            is VoiceAct.Play -> { (act.ask as? CarAsk.Search)?.let { say("Looking for ${it.query}") }; playAsked { app.car.voice(act.ask) } }
+            is VoiceAct.Play -> { (act.ask as? CarAsk.Search)?.let { say("Looking for ${it.query}") }; playAsked(CarVoice.reply(act.ask, BuildConfig.APP_NAME)) { app.car.voice(act.ask) } }
             is VoiceAct.Open -> when (act.ask) {
                 CarAsk.Liked -> nav.push(Page.Saved("liked"))
                 CarAsk.Later -> nav.push(Page.Saved("later"))
@@ -250,7 +253,7 @@ class MainActivity : ComponentActivity(), Host {
     // ---- Picture in picture ----
 
     private fun wantsPip(): Boolean =
-        !isTv && !app.player.onCar.value && app.settings.pip.value && nav.watchOpen && app.player.exo.isPlaying && app.player.watch.value != null
+        !isTv && app.settings.pip.value && nav.watchOpen && app.player.exo.isPlaying && app.player.watch.value != null
 
     private fun pipParams(auto: Boolean): PictureInPictureParams {
         val size = app.player.exo.videoSize
@@ -346,6 +349,8 @@ class MainActivity : ComponentActivity(), Host {
     }
 
     override fun voiceSearch(onResult: (String) -> Unit) {
+        // It shouldn't hear itself.
+        app.speaker.stop()
         onVoice = onResult
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

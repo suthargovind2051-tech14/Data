@@ -102,19 +102,19 @@ class TouchScreensTest {
     private fun seen(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
 
-    private fun start(signedIn: Boolean = true) {
+    private fun start(signedIn: Boolean = true, dark: Boolean = true) {
         if (signedIn) {
             rule.runOnUiThread { app.signIn() }
             waitFor("sync") { app.account.state.value.lastSync > 0 }
         }
         model = rule.runOnUiThread { AppModel(MainScope()) }
-        rule.setContent { VidsTheme(dark = true) { Root(nav, model, host, false) } }
+        rule.setContent { VidsTheme(dark = dark) { Root(nav, model, host, false) } }
         waitFor("Home") { model.home("All").items.isNotEmpty() }
     }
 
     /** Home, a video full screen and beside its list, then the other tabs. */
-    private fun tour(name: String) {
-        start()
+    private fun tour(name: String, dark: Boolean = true) {
+        start(dark = dark)
         rule.onNodeWithText("Suggested 1").assertIsDisplayed()
         rule.onNodeWithText("Suggested 2").assertIsDisplayed()
         rule.onNodeWithText("Bollywood").assertIsDisplayed()
@@ -176,6 +176,25 @@ class TouchScreensTest {
     @Test @Config(qualifiers = "w1280dp-h720dp-land-notnight-hdpi") fun headrest1920x1080() = tour("headrest-1920x1080")
     @Test @Config(qualifiers = "w682dp-h400dp-land-notnight-hdpi") fun smallHeadrest1024x600() = tour("small-headrest")
     @Test @Config(qualifiers = "w800dp-h480dp-land-notnight-mdpi", sdk = [26]) fun oldHeadrest800x480OnAndroid8() = tour("old-headrest-800x480")
+
+    @Test @Config(qualifiers = "w1280dp-h752dp-land-notnight-mdpi") fun tabletInTheLightTheme() = tour("light-tablet", dark = false)
+    @Test @Config(qualifiers = "w1280dp-h480dp-land-notnight-mdpi") fun lowAndWide() = tour("low-1280x480")
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun phoneInTheLightTheme() {
+        start(dark = false)
+        shot("light-phone-1-home")
+        rule.onNodeWithText("Suggested 1").performClick()
+        waitFor("the video") { app.player.watch.value != null }
+        rule.mainClock.advanceTimeBy(1_000)
+        shot("light-phone-2-watch")
+        back(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        rule.runOnIdle { nav.goTab(3) }
+        rule.mainClock.advanceTimeBy(500)
+        shot("light-phone-3-you")
+        rule.runOnIdle { nav.push(Page.Settings) }
+        rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
+        shot("light-phone-4-settings")
+    }
 
     @Test @Config(qualifiers = "w1024dp-h600dp-land-notnight-mdpi") fun wideShortsAndSearch() {
         start()

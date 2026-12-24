@@ -139,6 +139,14 @@ class CarTest {
     private fun say(words: String) { car.setMediaItem(MediaItem.Builder().setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery(words).build()).build()); car.play() }
     private fun later(seconds: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(seconds))
 
+    /** Nothing open, the owner's own sentence, and what the car then shows. */
+    @Test fun kalHoNaHoInTheCar() {
+        say("play kal ho na ho in vidzee")
+        until("found and shown") { app.youTube.searched.lastOrNull() == "kal ho na ho" && app.player.video.value?.id?.startsWith("found11") == true && title()?.contains("found11") == true }
+        assertTrue(car.playWhenReady)
+        assertNull("the assistant does the talking", app.speaker.last)
+    }
+
     @Test fun hindiAndMixedRequests() {
         say("Vidzee par kesariya chalao")
         until("a request in Hindi") { app.youTube.searched.contains("kesariya") && app.player.video.value?.id?.startsWith("found11") == true }

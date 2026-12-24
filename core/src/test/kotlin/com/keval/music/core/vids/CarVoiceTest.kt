@@ -77,4 +77,24 @@ class CarVoiceTest {
         assertEquals(VoiceAct.Look("paneer recipe"), act("show me paneer recipe"))
         assertEquals(VoiceAct.Look("पनीर रेसिपी"), act("पनीर रेसिपी ढूंढो"))
     }
+
+    /** The owner's own words, and the ways a recogniser writes the app's name. */
+    @Test fun kalHoNaHo() {
+        val song = "kal ho na ho"
+        listOf("Vidzee", "vidzee", "vid zee", "vidzy", "vid z", "vidz", "video z", "widzee", "vizzy", "vizee", "vizi", "vitzi", "vidsy", "vidsee", "with z", "weed z", "the Vidzee app", "Vidzee app", "vidzee application", "विडज़ी", "विडज़ी ऐप").forEach { name ->
+            search("play $song in $name", "play $song on $name", "Okay Google, play $song on $name", "$song chalao $name par", "$name par $song chalao", find = song)
+        }
+        search("play Kal Ho Naa Ho", "Vidzee, play Kal Ho Naa Ho", "Vidzee play Kal Ho Naa Ho", "ask Vidzee to play Kal Ho Naa Ho", "tell Vidzee to play Kal Ho Naa Ho", "open Vidzee and play Kal Ho Naa Ho", "can you please play Kal Ho Naa Ho on Vidzee", "I want to listen to Kal Ho Naa Ho on Vidzee", find = "Kal Ho Naa Ho")
+        search("कल हो ना हो चलाओ", "विडज़ी पर कल हो ना हो चलाओ", "कल हो ना हो प्ले करो", find = "कल हो ना हो")
+        search("play Lip Kissing Busy", find = "Lip Kissing Busy"); search("play dance with me", find = "dance with me"); search("play Weeds on the app", find = "Weeds on the app")
+    }
+
+    @Test fun whatItSaysBack() {
+        fun back(s: String) = CarVoice.reply(ask(s), "Vidzee")
+        assertEquals("Okay, playing kal ho na ho on Vidzee", back("play kal ho na ho in vidzee"))
+        assertEquals("Okay, playing your liked videos on Vidzee", back("play my liked videos"))
+        assertEquals("Okay, playing your road trip playlist on Vidzee", back("play my road trip playlist"))
+        assertEquals("Okay, playing the latest from coke studio on Vidzee", back("play the latest video from Coke Studio"))
+        assertEquals("Okay, playing on Vidzee", back("play some music"))
+    }
 }

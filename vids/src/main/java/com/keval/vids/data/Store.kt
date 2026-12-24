@@ -255,6 +255,8 @@ class Settings(context: Context) {
     val layoutAsked = BoolPref("layoutAsked", false)
     /** What you speak to the microphone: 0 the device's own language, 1 English as spoken in India, 2 Hindi. */
     val voiceLang = IntPref("voiceLang", 0)
+    /** Says what it plays after you asked with the app's microphone. */
+    val speak = BoolPref("speak", true)
     /** The update you put off, and when. */
     val laterVersion = IntPref("laterVersion", 0)
     val laterDay = IntPref("laterDay", 0)

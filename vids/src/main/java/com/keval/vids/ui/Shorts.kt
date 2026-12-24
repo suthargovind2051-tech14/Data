@@ -96,7 +96,6 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
     var progress by remember { mutableFloatStateOf(0f) }
     val cache = remember { mutableStateMapOf<String, Watch>() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val inCar = LocalInCar.current
     var comments by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf<Video?>(null) }
 
@@ -106,7 +105,7 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
             override fun onRenderedFirstFrame() { ready = true }
         }
         exo.addListener(l)
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP || inCar && e == Lifecycle.Event.ON_PAUSE) exo.pause() }
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) exo.pause() }
         lifecycle.addObserver(obs)
         onDispose {
             lifecycle.removeObserver(obs)

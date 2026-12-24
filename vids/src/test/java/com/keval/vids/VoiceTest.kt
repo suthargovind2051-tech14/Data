@@ -80,6 +80,29 @@ class VoiceTest {
         assertNull("not again when the screen is made anew", app.player.video.value)
     }
 
+    @Test fun itSaysWhatItPlays() {
+        open()
+        hear("play kal ho na ho in vidzee")
+        settle { now.startsWith("found11") && app.speaker.last == "Okay, playing kal ho na ho on Vidzee" }
+        assertEquals("kal ho na ho", app.youTube.searched.last())
+        hear("next")
+        assertEquals("a command isn't answered", "Okay, playing kal ho na ho on Vidzee", app.speaker.last)
+        hear("play my liked videos")
+        settle { now.startsWith("like11") && app.speaker.last == "Okay, playing your liked videos on Vidzee" }
+        app.settings.speak.value = false
+        hear("play my watch later")
+        settle { now.startsWith("later11") }
+        assertEquals("switched off", "Okay, playing your liked videos on Vidzee", app.speaker.last)
+        app.settings.speak.value = true
+    }
+
+    @Test fun theAssistantSpeaksForItself() {
+        open(Intent("android.media.action.MEDIA_PLAY_FROM_SEARCH").putExtra(SearchManager.QUERY, "play kal ho na ho on Vidzee"))
+        settle { now.startsWith("found11") }
+        assertEquals("kal ho na ho", app.youTube.searched.last())
+        assertNull(app.speaker.last)
+    }
+
     @Test fun aRemotesMicrophoneButton() {
         open()
         on!!.onActivity { it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SEARCH)) }

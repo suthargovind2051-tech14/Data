@@ -84,9 +84,6 @@ import com.keval.vids.data.LibraryData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 
-/** These screens are on the parked car's own display, not on the phone. */
-val LocalInCar = staticCompositionLocalOf { false }
-
 /** What the activity does for the screens. */
 interface Host {
     fun setFullscreen(on: Boolean)
@@ -282,7 +279,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
     val video by player.video.collectAsState()
 
     if (inPip) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) { SharedPicture(Modifier.fillMaxSize(), words = false) }
+        Box(Modifier.fillMaxSize().background(Color.Black)) { PlayerSurface(player.exo, Modifier.fillMaxSize()) }
         return
     }
 
@@ -331,8 +328,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                 }
             }
             AnimatedVisibility(
-                // Typing in the car needs the height for its keys.
-                video != null && !nav.watchOpen && !onShorts && !(LocalInCar.current && nav.stack.lastOrNull() == Page.Search),
+                video != null && !nav.watchOpen && !onShorts,
                 enter = expandVertically(tween(220, easing = Motion.IN), Alignment.Top), exit = shrinkVertically(tween(180), Alignment.Top),
             ) {
                 MiniPlayer(onOpen = { nav.watchOpen = true }, onClose = { player.close() })
@@ -350,7 +346,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
     // Never over a video, and not on top of the update page itself.
     val offer by VidsApp.app.updater.offer.collectAsState()
     val playing by player.playing.collectAsState()
-    if (offer && !LocalInCar.current && !playing && !nav.watchOpen && !onShorts && nav.stack.lastOrNull() != Page.Update) UpdateSheet(nav)
+    if (offer && !playing && !nav.watchOpen && !onShorts && nav.stack.lastOrNull() != Page.Update) UpdateSheet(nav)
 }
 
 private class Tab(val label: String, val icon: ImageVector, val on: ImageVector)
@@ -429,7 +425,7 @@ private fun MiniPlayer(onOpen: () -> Unit, onClose: () -> Unit) {
         HorizontalDivider(color = V.line, thickness = 0.5.dp)
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(100.dp).height(56.dp).background(Color.Black)) {
-                if (watch != null) SharedPicture(Modifier.fillMaxSize(), words = false)
+                if (watch != null) PlayerSurface(player.exo, Modifier.fillMaxSize())
                 else coil3.compose.AsyncImage(v.image, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {

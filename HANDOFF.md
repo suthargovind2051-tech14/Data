@@ -1,7 +1,7 @@
 # Vidzee (was Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 24 December 2026, for version 1.0.109.
+Prepared 24 December 2026, for version 1.0.110.
 
 ## 1. What to attach to the new chat
 
@@ -16,13 +16,13 @@ First message you can paste:
 
 ## 2. What the app is
 
-Vidzee plays YouTube videos without ads, on phones, tablets, rear seat screens that run Android, and Android TV / Google TV. In Android Auto it plays sound while driving, and it declares a parked view with its picture for the car's own screen (Android 15 and newer; whether Android Auto lists it is Google's decision, see section 7). One APK covers all of them; it picks the layout by itself.
+Vidzee plays YouTube videos without ads, on phones, tablets, rear seat screens that run Android, and Android TV / Google TV. In Android Auto it plays sound, with search and voice; no video on the car's own screen (see section 7). One APK covers all of them; it picks the layout by itself.
 
 | | |
 |---|---|
 | App name | Vidzee, set once in `gradle.properties` (`appName`). It was Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.109, versionCode 109 |
+| This version | 1.0.110, versionCode 110 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -31,14 +31,12 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 ## 3. What it does today
 
-**New in 1.0.109: the picture on a parked car's own screen**
-The owner: "Not playing video", "I am not driving", "Play video in vidzee" (24 December 2026), with a photo of 1.0.108 playing sound in Android Auto in their car.
-1. **`CarActivity`** is the touch app on the car's display, declared with `CAR_LAUNCHER` the way Google documents parked apps, in a task of its own. The app is declared as what it is (`appCategory="video"`), not as a game, and nothing hides where it was installed from. The media service and `automotive_app_desc.xml` are as before, so the sound side should not change.
-2. **Parked is Android Auto's decision.** It opens the view only when parked and closes it when the car moves. The app doesn't check, and offers no way round. On `onPause` the picture is switched off at once and the sound goes on through `PlaybackService`. Don't open this activity on the car's display by any other route.
-3. **One player, one picture.** `VidsPlayer.onCar` says where the picture is; `SharedPicture` (ui/Watch.kt) shows it there and a note on the phone. Video, place and queue stay the same going back and forth. Auto quality goes by the car screen's height, without HDR.
-4. **Made for the car's screen** (`LocalInCar`): keys of its own for searching (`ui/CarKeys.kt`), because the phone's keyboard may not show there. Signing in, sharing, comments, new playlists, voice search and app updates are for the phone.
-5. **Settings, Android Auto, "Video on the car's screen when parked"** switches the activity off with `PackageManager`, in case the second entry ever hides the sound one.
-6. On low, wide screens the video no longer reaches over the words below it.
+**New in 1.0.110: sound only in the car, and answers out loud**
+The owner: "leave video playing in android auto remove from the settings of app music is fine for me make sure voice command works properly" (24 December 2026).
+1. **The parked view of 1.0.109 is gone** (`CarActivity`, its keyboard, its setting). Android Auto offers video only to Google's partners. The code is in commit `6afd567` if that ever opens to all. The fix for low, wide screens stays.
+2. **Voice hears the name in more ways:** "vizzy", "with z", "the Vidzee app", and "ask Vidzee to play ...", "open Vidzee and play ...", "Vidzee, play ...". "play kal ho na ho in Vidzee" has its own tests, in the car, on the phone and in Hindi.
+3. **"Okay, playing ... on Vidzee"** is spoken after a request through the app's own microphone (`player/Speaker.kt`), with the device's voice, while the sound playing gets quieter. Settings, "Spoken replies" switches it off. Requests through Google's assistant are answered by the assistant, in its own words, so the app stays silent there.
+4. **Not built yet:** a Video / Music switch, with a Music side like YouTube Music. Drawn first, waiting for the owner's "build".
 
 **New in 1.0.108: the name Vidzee and a red icon**
 The owner: "Change the Name to Vidzee and use the cureent icon with red color instead of yellow and build" (24 December 2026). The app was Unskip from 1.0.101 to 1.0.107, and Play Pro before; older parts of this file use those names. Package and signing key are the same, so it installs over them and keeps everything.
@@ -105,7 +103,7 @@ What can't be the same: YouTube reshuffles Home each time it's opened, and its p
 1. **Name and icon:** Unskip, with the TV icon, everywhere people see them. Package and signing key are the same, so it installs over Play Pro and keeps its data.
 2. **Cleared history stays cleared.** When signed in, clearing asks: only in Unskip, or here and on YouTube. Removing one video asks the same. Cleared videos are remembered (`hidden` in library.json), so a sync can't bring them back; watching one again shows it again. If YouTube can't be cleared, nothing is cleared here and the app says so.
 3. **YouTube's own lists when signed in:** Home and its topics, Shorts, Subscriptions, History, Liked, Watch later, playlists and Up next come from the account and load more as you scroll. Signed out, or if YouTube doesn't answer, the older lists are used.
-4. **Android Auto (sound; the parked picture came in 1.0.109):** Home, Subscriptions, Library and Search with pictures; search and voice; queue, next and previous; carry on where you stopped; messages when signed out or offline.
+4. **Android Auto (sound):** Home, Subscriptions, Library and Search with pictures; search and voice; queue, next and previous; carry on where you stopped; messages when signed out or offline.
 5. **Rear seat screens:** a wide touch layout with side tabs, cards side by side, and the video beside its list. The screen stays on while a video plays. Nothing looks at whether the car is parked. No Google Play services needed. If a weak chip drops many frames, the app goes one size lower on Auto; picking a quality yourself resets that.
 6. **Phone and car together:** a video picked from the car's lists opens with its picture on the phone when the app is open there, and the phone and the car's buttons control the same player.
 
@@ -200,8 +198,8 @@ Certificate SHA-256: `BC:AA:DC:86:3B:A7:81:69:73:1A:F7:2D:D9:22:24:A7:15:34:3A:6
 vids/src/main/java/com/keval/vids/
   VidsApp.kt            creates the catalog, library, settings, account and the one player
   MainActivity.kt       phone or TV choice, incoming links, picture-in-picture, voice search
-  CarActivity.kt        the app on a parked car's own screen, opened by Android Auto
   player/VidsPlayer.kt  opening videos, picking quality, expired links, decoder fallback, next video
+  player/Speaker.kt     says what plays after a request through the app's microphone
   player/Details.kt     details of videos, fetched ahead for what plays next
   player/Pace.kt        the connection's speed, and what size fits it
   player/WatchTime.kt   which parts were really watched, for YouTube's suggestions
@@ -235,20 +233,20 @@ core/src/main/kotlin/com/keval/music/core/
   everything else       Vibe Music's engine, not used by Unskip except small shared helpers
 ```
 
-## 7. State of 1.0.109
+## 7. State of 1.0.110
 
 | Check | Result |
 |---|---|
-| Release APK | Builds, signed with the same key, versionCode 109, about 7.7 MB |
-| Engine tests (`core`) | 337 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
-| App tests | 141 passed, on the code as written and again on the code after R8 (both sign-in ways, sync, the car and every screen), with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, search, Mixes and what plays next, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, four rear seat sizes, tablets and an unfolded phone both ways, and halves of a split screen. `RoadTest` loads real sound over a line that breaks, refuses links and comes back, and simulates calls and navigation voices |
-| Parked view (`CarScreenTest`) | Only with a simulated second display: 800x480, 1280x720, 1920x484, 960x300 and 1042x1080, handing over between phone, car sound and parked view, the picture off the moment the view is left, the Settings switch, and what the manifest declares. Never tried in a car, on Google's desktop head unit or on a phone |
+| Release APK | Builds, versionCode 110, about 7.8 MB. Built here with a debug key: the release key is not in this repo |
+| Engine tests (`core`) | 339 passed. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
+| App tests | 138 passed, on the code as written; not repeated on the code after R8 for 1.0.110 (both sign-in ways, sync, the car and every screen), with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, search, Mixes and what plays next, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, four rear seat sizes, tablets and an unfolded phone both ways, and halves of a split screen. `RoadTest` loads real sound over a line that breaks, refuses links and comes back, and simulates calls and navigation voices |
+| Spoken replies | What is said and when is tested; the voice itself has never been heard on a device |
 | Live Google Drive | Not tested: the build machine can't open Google Drive. The folder page is read the way the owner's MoneyWise app reads it |
 | Google's sign-in page | Opens with an email in its address, checked with a made-up one. No real account was used |
 | Live YouTube | Not tested from the build machine, which can't open YouTube. On the owner's phone signing in (1.0.104) and the YouTube history (1.0.105) work |
 | Android's installer, a real TV, TV box, phone, car or rear seat screen | Not tested |
 
-**Android Auto and video (checked 24 December 2026).** Google's developer pages name games as the only parked type Android Auto supports for all apps; video is "coming in beta", with an early access form for partners. Parked apps need Android 15 or newer. News reports say YouTube's own video in Android Auto needs Android 17 and is switched on by Google for some accounts and cars. So Android Auto may not list Vidzee's parked view at all, even with "Unknown sources" on. That can't be fixed inside the app without declaring it as something it isn't. If it isn't listed, what's left is Google's early access for video apps, or waiting until video opens to all. On a rear seat screen that runs Android the app is installed on that screen itself, where Android Auto plays no part.
+**Android Auto and video (checked 24 December 2026).** Google's developer pages name games as the only parked type Android Auto supports for all apps; video is "coming in beta", with an early access form for partners. Parked apps need Android 15 or newer. News reports say YouTube's own video in Android Auto needs Android 17 and is switched on by Google for some accounts and cars. So Vidzee plays only sound there. On a rear seat screen that runs Android the app is installed on that screen itself, with video, and Android Auto plays no part.
 
 **Voice, and what Google decides (checked 24 December 2026).** Pause, next, back and seek reach whatever app is playing. "Play ... on Unskip" goes through Google's assistant, and makers of other music apps report that it often picks YouTube Music instead, or that Gemini on the phone refuses apps it has no partnership with; Google's own pages don't say. Unskip offers everything Google's documentation asks for. The microphone inside Unskip, and voice search on its screen in Android Auto, don't depend on that.
 

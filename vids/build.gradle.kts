@@ -88,6 +88,8 @@ android {
     lint {
         checkReleaseBuilds = false
         abortOnError = false
+        // These checks crash the checker itself with this Kotlin version.
+        disable += setOf("NullSafeMutableLiveData", "RememberInComposition", "FrequentlyChangingValue", "AutoboxingStateCreation")
     }
 
     packaging {

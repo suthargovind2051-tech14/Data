@@ -46,6 +46,8 @@ open class VidsApp : Application() {
 
     /** One player for the whole app (the watch page, the mini player, background play, the car). */
     val player: VidsPlayer by lazy { VidsPlayer(this, catalog, library, settings, account) }
+    /** Answers out loud what was asked for with the app's own microphone. */
+    val speaker by lazy { com.keval.vids.player.Speaker(this) }
 
     override fun onCreate() {
         super.onCreate()

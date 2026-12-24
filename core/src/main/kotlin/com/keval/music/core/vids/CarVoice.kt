@@ -58,16 +58,35 @@ object CarVoice {
     private const val THING = "(?:music|songs?|videos?|gaa?n[ae]|geet|म्यूज़िक|म्यूजिक|संगीत|गाना|गाने|गीत|वीडियो|विडियो)"
     private val ANYTHING = rx("^(?:(?:some|a|any|koi|ek|kuch|kuchh|thoda|कोई|एक|कुछ|थोड़ा)\\s+)?(?:(?:good|acch?a|acch?e|achh?a|achh?e|अच्छा|अच्छे)\\s+)?(?:(?:sa|se|सा|से)\\s+)?(?:$THING|something|anything|it|kuch|kuchh|कुछ)?$")
 
-    private const val VIDZEE = "(?:(?:vid|wid|veed|video)[\\s-]*(?:zee+|z[iy]e?|ze|z|jee|ji|see|sy)|व[िी]ड़?्?[\\s-]*(?:\u095B|ज\u093C?)[ीि])"
+    private const val VIDZEE = "(?:(?:vid|wid|veed|weed|vit|wit|video)[\\s-]*(?:zee+|z[iy]e?|ze|z|jee|ji|see|sy)|vidz|vi[sz]z?(?:ee|y|ie?)|with[\\s-]*z(?:ee)?|व[िी]ड़?्?[\\s-]*(?:\u095B|ज\u093C?)[ीि])"
     private const val UNSKIP = "(?:(?:un|an)[\\s-]*s[kc]ipp?(?:ed|s)?|अन[\\s-]*स्क[िी]प)"
     /** The app's name however a recogniser spells it: "vid zee", "Vidzy", "विडज़ी". The name it had before still counts. */
     private fun name(app: String): String {
         val plain = app.trim().split(Regex("\\s+")).joinToString("\\s*") { Regex.escape(it) }
-        return if (app.equals("Vidzee", true)) "(?:$plain|$VIDZEE|$UNSKIP)" else plain
+        return (if (app.equals("Vidzee", true)) "(?:the\\s+)?(?:$plain|$VIDZEE|$UNSKIP)" else "(?:the\\s+)?$plain") + "(?:\\s+$THE_APP)?"
     }
+    private const val THE_APP = "(?:app|application|ऐप|एप)(?=\\s|$|,)"
+    /** "I want to listen to ...". */
+    private val WISH = rx("^i(?:'d| would)? (?:want|like|wanna)(?: to)? (?:(?:listen to|hear|play|watch|see)\\s+)")
     private const val YOUTUBE = "(?:you\\s*tube|यू\\s*ट्यूब)"
     private const val ON = "(?:on|in|from|using|with|via)"
     private const val PAR = "(?:par|pe|per|mein|main|mai|me|se|पर|पे|में|से)"
+
+    /** What the app says back when it starts what was asked for. */
+    fun reply(ask: CarAsk, app: String): String {
+        val what = when (ask) {
+            CarAsk.Anything -> null
+            CarAsk.Suggestions -> "something for you"
+            CarAsk.History -> "your history"
+            CarAsk.Liked -> "your liked videos"
+            CarAsk.Later -> "your Watch later list"
+            CarAsk.Subscriptions -> "your subscriptions"
+            is CarAsk.Playlist -> "your ${ask.name} playlist"
+            is CarAsk.Latest -> "the latest from ${ask.channel}"
+            is CarAsk.Search -> ask.query
+        }
+        return "Okay, playing ${if (what == null) "" else "$what "}on $app"
+    }
 
     private fun bare(raw: String?): String = raw.orEmpty().trim().trim('.', '!', '?', ',', '।', '"', ' ')
 
@@ -77,6 +96,9 @@ object CarVoice {
         var q = WAKE.replace(bare(raw), "").replace(Regex("\\s+"), " ")
         repeat(3) { q = FILLER_END.replace(FILLER.replace(q, ""), "").trim() }
         if (rx("^(?:(?:open|start|play|launch)\\s+)?$n(?:\\s+(?:$PLAY_LAST|$SHOW_LAST))?$").matches(q)) return ""
+        // "Ask Vidzee to play ...", "open Vidzee and play ...", "Vidzee, play ...".
+        q = rx("^(?:(?:ask|tell|use|open|launch|start)\\s+)?$n(?:,|\\s+(?:to|and|for))?\\s+(?=(?:play|start|put on|listen to|watch|search|find|show|open)\\s)").replace(q, "")
+        q = WISH.replace(q, "play ")
         for (it in listOf(n, YOUTUBE)) {
             q = rx("\\s+$ON\\s+$it$").replace(q, "")
             q = rx("^$ON\\s+$it,?\\s+").replace(q, "")

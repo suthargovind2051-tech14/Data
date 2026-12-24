@@ -191,17 +191,6 @@ fun PlayerSurface(player: Player, modifier: Modifier = Modifier, zoom: Boolean =
     )
 }
 
-/** The one player's picture, where it is now: on this screen, or on the car's with a note here. */
-@Composable
-fun SharedPicture(modifier: Modifier = Modifier, zoom: Boolean = false, words: Boolean = true) {
-    val player = VidsApp.app.player
-    val onCar by player.onCar.collectAsState()
-    if (onCar == LocalInCar.current) PlayerSurface(player.exo, modifier, zoom)
-    else if (onCar && words) Box(modifier.background(Color(0xFF0F0F0F)), contentAlignment = Alignment.Center) {
-        Text("Playing on your car's screen", color = Color.White, style = Type.body)
-    } else Box(modifier.background(Color.Black))
-}
-
 /** Where the picture is on the screen, so that picture-in-picture shrinks from there. */
 object PictureAt {
     var rect: android.graphics.Rect? = null
@@ -417,7 +406,7 @@ private fun PlayerBox(
         },
     ) {
         val showPicture = watch != null && error == null
-        if (showPicture) SharedPicture(Modifier.fillMaxSize(), zoom = zoom && fullscreen)
+        if (showPicture) PlayerSurface(exo, Modifier.fillMaxSize(), zoom = zoom && fullscreen)
         // The video's picture stays until its first moment is drawn, and then fades into it.
         var drawn by remember(video?.id) { mutableStateOf(!player.loading.value && exo.playbackState == Player.STATE_READY) }
         DisposableEffect(video?.id) {
@@ -588,7 +577,6 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
     val accountState by account.state.collectAsState()
     val dislikedSet by account.disliked.collectAsState()
     val disliked = v.id in dislikedSet
-    val inCar = LocalInCar.current
     var saving by remember { mutableStateOf(false) }
     LaunchedEffect(v.id, accountState.signedIn) { account.checkRating(v) }
     var upNext by remember(v.id) { mutableStateOf("All") }
@@ -652,7 +640,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
                         }
                     }
                 }
-                if (!inCar) item {
+                item {
                     Pill(Icons.AutoMirrored.Outlined.Reply, "Share", mirror = true) { share(ctx, v.title, v.url) }
                 }
                 item {
@@ -739,8 +727,7 @@ private fun SaveSheet(v: Video, onDismiss: () -> Unit) {
                 }
             }
             HorizontalDivider(color = V.line, thickness = 0.5.dp)
-            if (LocalInCar.current) Unit
-            else if (!creating) {
+            if (!creating) {
                 SheetRow(Icons.Rounded.Add, "New playlist") { creating = true }
             } else {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1063,8 +1050,6 @@ private fun Composer(videoId: String, replyTo: Comment?, onCancelReply: () -> Un
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    // Writing is for the phone.
-    if (LocalInCar.current) return
     if (!st.signedIn) {
         Row(Modifier.fillMaxWidth().clickable { account.requestSignIn() }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.AccountCircle, null, tint = V.ink2, modifier = Modifier.size(28.dp))
