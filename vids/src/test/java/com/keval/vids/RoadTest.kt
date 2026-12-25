@@ -41,6 +41,8 @@ class RoadTest {
         val links = AtomicInteger()
         /** Bytes to send before the line breaks; negative for no trouble. */
         @Volatile var breakAfter = -1
+        /** Bytes to send before the line goes quiet without breaking; negative for no trouble. */
+        @Volatile var quietAfter = -1
         private val seconds = 600
         private val data = 8_000 * 2 * seconds
         private val head = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).put("RIFF".toByteArray()).putInt(36 + data).put("WAVEfmt ".toByteArray())
@@ -62,6 +64,7 @@ class RoadTest {
             while (at < all) {
                 // Cut off, as by a lost signal, not neatly ended.
                 if (breakAfter in 0..sent) { out.flush(); Thread.sleep(50); s.setSoLinger(true, 0); return }
+                if (quietAfter in 0..sent) { out.flush(); while (quietAfter >= 0) Thread.sleep(20); s.setSoLinger(true, 0); return }
                 val piece = if (at < 44) head.copyOfRange(at, 44) else ByteArray(minOf(8_192, all - at))
                 out.write(piece); at += piece.size; sent += piece.size
             }
@@ -118,6 +121,51 @@ class RoadTest {
             // It plays well for a while in between.
             app.player.playedWell()
         }
+    }
+
+    /** The line goes quiet and never fails: after a jump there was nobody left to notice, and the circle turned for good. */
+    @Test fun aLineThatGoesQuietIsLeftForAnother() {
+        play("long1")
+        soon("playing") { exo.playbackState == Player.STATE_READY }
+        road.quietAfter = 0
+        exo.seekTo(448_000); exo.stop(); exo.prepare()
+        soon("nothing comes") { exo.playbackState == Player.STATE_BUFFERING }
+        val before = road.asked.size
+        soon("asked again") { road.asked.size > before + 1 }
+        road.quietAfter = -1
+        soon("it goes on") { exo.playbackState == Player.STATE_READY }
+        assertTrue("from where it was: ${exo.currentPosition}", exo.currentPosition >= 448_000)
+        assertTrue(exo.playWhenReady)
+        assertNull(app.player.error.value)
+    }
+
+    @Test fun whatComesInSlowlyIsLeftAlone() {
+        val s = com.keval.vids.player.Stuck()
+        var t = 0L
+        repeat(60) { t += 500; assertFalse(s.check(t, true, t / 4)) }
+        var helped = 0
+        repeat(80) { t += 500; if (s.check(t, true, 9_000)) helped++ }
+        assertEquals("sooner at first, then with longer pauses", 3, helped)
+        s.well()
+        assertFalse(s.check(t, false, 9_000))
+    }
+
+    @Test fun longFilesAreAskedForInPieces() {
+        val all = ByteArray(95) { it.toByte() }
+        val asked = ArrayList<Pair<Long, Long>>()
+        val up = object : androidx.media3.datasource.BaseDataSource(true) {
+            var at = 0; var end = 0
+            override fun open(s: androidx.media3.datasource.DataSpec): Long { asked += s.position to s.length; at = s.position.toInt(); end = at + s.length.toInt(); return s.length }
+            override fun read(b: ByteArray, o: Int, n: Int): Int { if (at >= end) return C.RESULT_END_OF_INPUT; val k = minOf(n, end - at, 7); all.copyInto(b, o, at, at + k); at += k; return k }
+            override fun getUri() = null
+            override fun close() {}
+        }
+        val ds = com.keval.vids.player.InPieces(up, 30)
+        assertEquals(90, ds.open(androidx.media3.datasource.DataSpec(android.net.Uri.parse("https://x/y"), 5, 90)))
+        val got = ArrayList<Byte>(); val b = ByteArray(16)
+        while (true) { val n = ds.read(b, 0, 16); if (n < 0) break; got += b.take(n) }
+        assertEquals(all.drop(5), got)
+        assertEquals(listOf(5L to 30L, 35L to 30L, 65L to 30L), asked)
     }
 
     @Test fun aCallOnlyInterrupts() {

@@ -72,9 +72,9 @@ object Sources {
                 DefaultHttpDataSource.Factory()
                     .setUserAgent(USER_AGENT)
                     .setAllowCrossProtocolRedirects(true)
-                    .setConnectTimeoutMs(15_000)
-                    .setReadTimeoutMs(12_000),
-            ),
+                    .setConnectTimeoutMs(10_000)
+                    .setReadTimeoutMs(10_000),
+            ).let { web -> DataSource.Factory { InPieces(web.createDataSource()) } },
         ) { spec ->
             // YouTube slows open-ended downloads to playback speed; an exact range loads at full speed.
             val size = CLEN.find(spec.uri.toString())?.groupValues?.get(1)?.toLongOrNull()
@@ -260,7 +260,7 @@ class VidsPlayer(
     /** What was asked for by voice and is being looked for, so that the car can say so. */
     val finding: StateFlow<String?> = _finding.asStateFlow()
     private var calls: Job? = null
-    internal fun playedWell() { refetches = 0; renewed = null }
+    internal fun playedWell() { refetches = 0; renewed = null; stuck.well() }
     private var hot = false
 
     init {
@@ -306,6 +306,8 @@ class VidsPlayer(
             while (true) {
                 delay(500)
                 if (exo.isLoading) pace.sample()
+                val hangs = exo.playbackState == Player.STATE_BUFFERING && _watch.value != null && !_waiting.value && (exo.playWhenReady || visible)
+                if (stuck.check(SystemClock.elapsedRealtime(), hangs, exo.bufferedPosition)) help()
             }
         }
         scope.launch {
@@ -442,6 +444,8 @@ class VidsPlayer(
             _picture.value = wantPicture && (v.id in songOf || ownVideo(v))
         } else _picture.value = false
         pictureTrack()
+        if (_video.value?.id != v.id) stuck.well()
+        helpJob?.cancel()
         waitingForNext = false
         mixJob?.cancel()
         growMix()
@@ -687,6 +691,27 @@ class VidsPlayer(
         pace.slower(Quality.step(now.height, upright(w)))
         if (choose(w) != now) reload()
     }
+
+    private val stuck = Stuck()
+
+    /** It stands still: the same again on a new line, then with new links and a smaller picture. */
+    private fun help() {
+        val w = _watch.value ?: return
+        if (stuck.helped == 1) { reload(); return }
+        if (_mode.value == QualityMode.AUTO) _source.value?.let { pace.slower(Quality.step(it.height, upright(w))) }
+        val id = w.video.id
+        val at = exo.currentPosition.coerceAtLeast(0)
+        helpJob?.cancel()
+        helpJob = scope.launch {
+            details.forget(id)
+            // The links there are do until the new ones come, or when they don't.
+            val fresh = withTimeoutOrNull(8_000) { runCatching { details.get(id) }.getOrNull() } ?: w
+            if (_video.value?.id != id || _watch.value !== w || exo.playbackState != Player.STATE_BUFFERING) return@launch
+            _watch.value = fresh
+            play(fresh, at, exo.playWhenReady)
+        }
+    }
+    private var helpJob: Job? = null
 
     private var slow = 0
     private var shownFrames = 0
