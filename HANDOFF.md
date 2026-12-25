@@ -31,7 +31,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 ## 3. What it does today
 
-**Next name:** the owner chose "Duet" on 25 December 2026. Not built yet: six logos were offered and the choice is open. The app keeps its package and signing key; installed versions look for `Vidzy-`, `Vidzee-` and `Unskip-<version>.json`, so those must go on being uploaded beside the new name's.
+**Next name:** the owner chose "Duet" on 25 December 2026. Not built yet. Logo shortlist: "Two as one" (black glass and champagne gold, `tools/logo/duet/shortlist-two-as-one.png`); the final choice is open. Flat drawings were turned down as not premium; the owner likes real 3D. Draw them again in `tools/logo/duet` with Blender as a Python module (`pip install bpy`): `python render.py 2pair 1024 128 4`. Before it goes into the app: centre it and make it bolder for small sizes. The app keeps its package and signing key; installed versions look for `Vidzy-`, `Vidzee-` and `Unskip-<version>.json`, so those must go on being uploaded beside the new name's.
 
 **Newest published:** 1.0.116, on 25 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
