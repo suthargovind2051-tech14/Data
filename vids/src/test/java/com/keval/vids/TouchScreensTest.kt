@@ -357,6 +357,48 @@ class TouchScreensTest {
         assertEquals(0, home.firstVisibleItemIndex)
     }
 
+    /** The new head and bar: out of the way as you scroll down, back as soon as you scroll up. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xxhdpi") fun theBarsMakeRoom() {
+        start()
+        shot("new-1-home")
+        val home = model.homeLists["All"]!!
+        fun swipe(by: Float) { rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipe(center, center.copy(y = center.y + by), 400) }; rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle() }
+        swipe(-900f)
+        assertEquals("gone", 1f, nav.bars.away, 0f)
+        assertTrue(home.firstVisibleItemIndex + home.firstVisibleItemScrollOffset > 0)
+        shot("new-2-scrolled")
+        swipe(300f)
+        assertEquals("back again", 0f, nav.bars.away, 0f)
+        swipe(-900f)
+        rule.runOnUiThread { nav.goTab(3) }; rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        assertEquals("another page starts with them", 0f, nav.bars.away, 0f)
+        shot("new-3-you")
+        rule.runOnUiThread { nav.goTab(0) }; rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        rule.onNodeWithText("Subs").performClick()
+        waitFor("subscriptions") { model.subs.items.isNotEmpty() }
+        assertEquals(2, nav.tab)
+        shot("new-4-subs")
+        rule.onNodeWithText("Bollywood").performClick(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        assertEquals(0, nav.tab); assertEquals("Bollywood", model.homeChip)
+        rule.onNodeWithText("Home").performClick(); rule.waitForIdle()
+        assertEquals(com.keval.vids.data.Feeds.ALL, model.homeChip)
+    }
+
+    /** Like, comments and save are on the card itself. */
+    @Test @Config(qualifiers = "w360dp-h740dp-port-notnight-xxhdpi") fun theCardsButtons() {
+        start()
+        val v = (model.home("All").items.first { it is Hit.V } as Hit.V).video
+        rule.onAllNodesWithContentDescription("Like").onFirst().performClick(); rule.waitForIdle()
+        assertTrue(app.library.data.value.likes(v.id))
+        rule.onAllNodesWithContentDescription("Save to Watch later").onFirst().performClick(); rule.waitForIdle()
+        assertTrue(app.library.isLater(v.id))
+        assertFalse("the card itself stays closed", nav.watchOpen)
+        shot("new-5-small-phone")
+        rule.onAllNodesWithContentDescription("Comments").onFirst().performClick(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        assertTrue(seen("Comments"))
+        rule.runOnUiThread { model.shortsStart = null; nav.goTab(1) }
+    }
+
     /** The player rises over the page in one smooth move, faster at first, and goes back down the same way. */
     @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun thePlayerRisesSmoothly() {
         start()
@@ -513,8 +555,8 @@ class TouchScreensTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun signedOutPhone() {
         start(signedIn = false)
         assertTrue(seen("Popular 1"))
-        // The page, then the chips.
-        rule.onAllNodes(hasScrollToNodeAction())[1].performScrollToNode(hasText("Cricket"))
+        // The list, then the words in the head over it.
+        rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Cricket"))
         rule.onNodeWithText("Cricket").assertIsDisplayed()
         shot("phone-4-signed-out")
     }

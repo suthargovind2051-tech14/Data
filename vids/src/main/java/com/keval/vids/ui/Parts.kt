@@ -85,6 +85,15 @@ import com.keval.music.core.vids.PlaylistItem
 import com.keval.music.core.vids.Video
 import com.keval.music.core.vids.VidsText
 import com.keval.vids.VidsApp
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.ModeComment
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -268,7 +277,18 @@ val cardCorner: Dp @Composable get() = if (!V.clean) ROUND else if (wideScreen) 
 /** The corner of pictures you could hold: Shorts, a row of small cards. */
 val pieceCorner: Dp @Composable get() = if (V.clean) 12.dp else ROUND
 
-/** The feed card: full-width thumbnail, then channel picture, title and details. */
+/** A picture button in a card's panel. */
+@Composable
+private fun CardAction(icon: ImageVector, name: String, on: Boolean = false, onClick: () -> Unit) {
+    Box(Modifier.size(width = 37.dp, height = 40.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, androidx.compose.material3.ripple(bounded = false, radius = 20.dp), onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, name, tint = V.ink, modifier = Modifier.size(21.dp).hop(on))
+    }
+}
+
+/**
+ * The feed card: the picture from edge to edge, and under it a panel with the title, who made it,
+ * how often and when, and the buttons for what you do most: like, comments, save.
+ */
 @Composable
 fun VideoCard(
     video: Video,
@@ -277,20 +297,41 @@ fun VideoCard(
     onMore: (() -> Unit)? = null,
     progress: Float? = null,
 ) {
-    val wide = wideScreen
-    val flat = V.clean
     val r = cardCorner
-    Column(Modifier.fillMaxWidth().padding(horizontal = if (wide || flat) 0.dp else 14.dp).press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(r))) {
-        Thumb(video, Modifier.fillMaxWidth(), radius = r, progress = progress)
-        Row(Modifier.padding(start = if (flat && !wide) 12.dp else 4.dp, end = if (flat && !wide) 4.dp else 0.dp, top = 12.dp, bottom = if (flat) 20.dp else 24.dp)) {
-            Avatar(video.channelAvatar, video.channel, 36.dp, Modifier.clickable(enabled = onChannel != null) { onChannel?.invoke() })
-            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(video.title, style = Type.cardTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(VidsText.meta(video), style = Type.meta, color = V.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val lib = VidsApp.app.library
+    val data = lib.data.collectAsState()
+    val liked by remember(video.id) { derivedStateOf { data.value.likes(video.id) } }
+    val saved by remember(video.id) { derivedStateOf { data.value.later.any { it.id == video.id } } }
+    var comments by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(bottom = if (wideScreen) 16.dp else 12.dp).press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(topStart = r, topEnd = r, bottomStart = 16.dp, bottomEnd = 16.dp)).background(V.panel)) {
+        Thumb(video, Modifier.fillMaxWidth(), progress = progress)
+        Text(video.title, style = Type.cardTitle.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium), color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 11.dp))
+        Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(video.channelAvatar, video.channel, 34.dp, Modifier.clickable(enabled = onChannel != null) { onChannel?.invoke() })
+            Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(video.channel, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (video.verified) Verified(11.dp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (video.live) Text(VidsText.meta(video, withChannel = false), style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else {
+                        if (video.views >= 0) {
+                            Icon(Icons.Outlined.PlayArrow, null, tint = V.ink2, modifier = Modifier.size(15.dp))
+                            Text(VidsText.count(video.views), style = Type.meta, color = V.ink2, maxLines = 1, modifier = Modifier.padding(start = 2.dp, end = 8.dp))
+                        }
+                        Text(VidsText.uploaded(video.uploaded, video.uploadedAt), style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
-            MoreButton(onMore)
+            CardAction(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Like", liked) { lib.toggleLiked(video) }
+            // Four or more cards side by side leave no room for it; it's on the video's page.
+            if (!video.live && cardColumns < 4) CardAction(Icons.Outlined.ModeComment, "Comments") { comments = true }
+            CardAction(if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, "Save to Watch later", saved) { lib.toggleLater(video) }
+            if (onMore != null) CardAction(Icons.Rounded.MoreHoriz, "More", onClick = onMore)
         }
     }
+    if (comments) CommentsSheet(video.id, onDismiss = { comments = false })
 }
 
 @Composable
@@ -373,17 +414,19 @@ private fun ListBadge(p: PlaylistItem, modifier: Modifier) {
 @Composable
 fun ListCard(p: PlaylistItem, onClick: () -> Unit) {
     val r = cardCorner
-    val edge = V.clean && !wideScreen
-    Column(Modifier.fillMaxWidth().padding(horizontal = if (wideScreen || edge) 0.dp else 14.dp).press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(r)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth(0.84f).height(5.dp).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(V.ink2.copy(alpha = 0.45f)))
+    Column(Modifier.fillMaxWidth().padding(bottom = if (wideScreen) 16.dp else 12.dp).press(to = 0.98f, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The edge of the videos behind the first one.
+        Box(Modifier.fillMaxWidth(0.94f).height(5.dp).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(V.ink2.copy(alpha = 0.45f)))
         Spacer(Modifier.height(2.dp))
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(r)).background(V.chip)) {
-            AsyncImage(model = p.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            ListBadge(p, Modifier.align(Alignment.BottomEnd).padding(8.dp))
-        }
-        Column(Modifier.fillMaxWidth().padding(start = if (edge) 12.dp else 4.dp, end = 12.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(p.name, style = Type.cardTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(p.by.ifBlank { if (p.mix) "Mix" else "Playlist" }, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = r, topEnd = r, bottomStart = 16.dp, bottomEnd = 16.dp)).background(V.panel)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(V.chip)) {
+                AsyncImage(model = p.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                ListBadge(p, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+            }
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 11.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(p.name, style = Type.cardTitle.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium), color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(p.by.ifBlank { if (p.mix) "Mix" else "Playlist" }, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

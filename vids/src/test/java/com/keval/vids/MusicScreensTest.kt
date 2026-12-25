@@ -149,7 +149,14 @@ class MusicScreensTest {
         waitFor("its video is known") { player.hasVideo.value }
         val song = player.video.value!!.id
         shot("video-2-song")
-        rule.onAllNodesWithText("Video").onLast().performClick(); rule.waitForIdle(); rule.mainClock.advanceTimeBy(600)
+        rule.mainClock.autoAdvance = false
+        rule.onAllNodesWithText("Video").onLast().performClick(); rule.waitForIdle(); rule.mainClock.advanceTimeBy(260)
+        rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/music-screens/video-swap-1.png")
+        rule.mainClock.advanceTimeBy(160)
+        rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/music-screens/video-swap-2.png")
+        rule.mainClock.autoAdvance = true
+        rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+        assertEquals("the light is gone", null, nav.swap)
         assertFalse(player.coverOnly)
         assertEquals("the music video itself", "c" + song.dropLast(1), player.video.value!!.id)
         assertTrue("still music", player.upNext.value.song)
@@ -183,20 +190,34 @@ class MusicScreensTest {
         waitFor("videos") { model.home(com.keval.vids.data.Feeds.ALL).items.isNotEmpty() }
         shot("$name-0-video")
         rule.runOnUiThread { nav.goSide(true) }; waitFor("Music") { seen("Listen again") }
-        rule.runOnUiThread { nav.goSide(false) }; rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+        fun picture(n: String) = rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/music-screens/$name-$n.png")
+        fun tab() = rule.onAllNodesWithContentDescription("Subscriptions").fetchSemanticsNodes().isNotEmpty()
+        rule.runOnUiThread { nav.goSide(false) }; rule.mainClock.advanceTimeBy(1_100); rule.waitForIdle()
+        assertTrue(tab()); assertEquals("all the way back", 0f, nav.side.value, 0f)
         rule.mainClock.autoAdvance = false
-        rule.runOnUiThread { nav.goSide(true) }
-        rule.mainClock.advanceTimeBy(120)
-        rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/music-screens/$name-1-opens.png")
-        rule.mainClock.advanceTimeBy(80)
+        rule.runOnUiThread { nav.goSide(true) }; rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(300); picture("1-opens")
+        assertTrue("Music opens over Video: ${nav.side.value}", nav.opens)
+        rule.mainClock.advanceTimeBy(110)
         assertTrue("on its way: ${nav.side.value}", nav.side.value > 0.05f && nav.side.value < 0.98f)
-        rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/music-screens/$name-2-halfway.png")
+        picture("2-halfway")
+        rule.mainClock.advanceTimeBy(130); picture("3-later")
         rule.mainClock.advanceTimeBy(900)
+        assertEquals(1f, nav.side.value, 0f)
+        assertFalse("the Video side is gone", tab())
+        picture("4-music")
+        // Back it's Video that opens, out of its own half.
+        rule.runOnUiThread { nav.goSide(false) }; rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(400); picture("5-back")
+        assertFalse(nav.opens)
+        // Turned round halfway it closes again instead of jumping.
+        val at = nav.side.value
+        assertTrue(at > 0.05f && at < 0.98f)
+        rule.runOnUiThread { nav.goSide(true) }; rule.waitForIdle(); rule.mainClock.advanceTimeBy(48)
+        assertEquals(at, nav.side.value, 0.2f); assertFalse(nav.opens)
+        rule.mainClock.advanceTimeBy(1_000); assertEquals(1f, nav.side.value, 0f)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        assertEquals(1f, nav.side.value, 0f)
-        assertFalse("the Video side is gone", seen("Subscriptions"))
-        shot("$name-3-music")
     }
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun circleOnAPhone() = circle("circle-phone", true)
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun circleInTheLight() = circle("circle-light", false)

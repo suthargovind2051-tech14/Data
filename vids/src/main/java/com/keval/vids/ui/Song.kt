@@ -113,13 +113,15 @@ fun SongOrVideo(video: Boolean, nav: Nav) {
     var to by remember { mutableStateOf(video) }
     LaunchedEffect(video) { to = video }
     val at = animateFloatAsState(if (to) 1f else 0f, tween(420, easing = Motion.ACROSS), label = "song or video")
-    GlassSwitch(SONG_HALF, VIDEO_HALF, { at.value }, able = has || video) { on ->
+    val halves = remember { arrayOfNulls<androidx.compose.ui.geometry.Offset>(2) }
+    GlassSwitch(SONG_HALF, VIDEO_HALF, { at.value }, able = has || video, onPlaced = { i, o -> halves[i] = o }) { on ->
         if (on == video) return@GlassSwitch
         if (on && !has) { android.widget.Toast.makeText(ctx, "YouTube Music has no video for this song", android.widget.Toast.LENGTH_SHORT).show(); return@GlassSwitch }
         to = on
         // The cover grows into the video's place, and the other way round.
         val v = player.video.value
         if (v != null) nav.flight = PictureAt.now?.let { Flight(v.image, it, PictureAt.corner) }
+        halves[if (on) 1 else 0]?.let { nav.swap = Swap(on, it) }
         player.showPicture(on)
     }
 }

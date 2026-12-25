@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -45,6 +44,10 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.keval.music.core.vids.Video
 import com.keval.music.core.vids.VidsText
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.foundation.clickable
 import com.keval.vids.VidsApp
 
 @Composable
@@ -68,12 +71,9 @@ fun HomeScreen(model: AppModel, nav: Nav) {
     }
     PicturesAhead(state, remember(pager.items) { pager.items.map { (it as? Hit.V)?.video?.image.orEmpty() } })
 
-    Column(Modifier.fillMaxSize()) {
-        HomeBar(nav)
-        PullToRefreshBox(isRefreshing = pager.refreshing, onRefresh = { pager.load(refresh = true) }, modifier = Modifier.weight(1f)) {
-            LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+    HeadedList(model, nav, pager.refreshing, { pager.load(refresh = true) }) { top ->
+            LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top)) {
                 if (pager.note.isNotBlank()) item(key = "note") { NoteBar(pager.note, Modifier.padding(bottom = 6.dp)) { pager.load(refresh = true) } }
-                item(key = "chips") { ChipRow(model.homeChips, chip, onSelect = { model.homeChip = it }, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)) }
                 // What you didn't finish comes after the first videos.
                 val later = if (columns > 1) 1 else 2
                 // YouTube's own list has its Shorts in place; a list made here gets a row after the first videos.
@@ -101,16 +101,29 @@ fun HomeScreen(model: AppModel, nav: Nav) {
                 }
                 item { ListFooter(pager) }
             }
-        }
     }
     menu?.let { v -> VideoMenu(v, onDismiss = { menu = null }, onChannel = { nav.openChannel(v.channelUrl, v.channel) }) }
+}
+
+/** A list that scrolls under the [VideoHeader], and loads again when pulled. */
+@Composable
+fun HeadedList(model: AppModel, nav: Nav, refreshing: Boolean, onRefresh: () -> Unit, list: @Composable (top: androidx.compose.ui.unit.Dp) -> Unit) {
+    val top = videoHeader
+    val pull = rememberPullToRefreshState()
+    Box(Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = refreshing, onRefresh = onRefresh, state = pull, modifier = Modifier.fillMaxSize(),
+            indicator = { PullToRefreshDefaults.Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter).padding(top = top)) },
+        ) { list(top) }
+        VideoHeader(model, nav)
+    }
 }
 
 /** What you started and didn't finish. */
 @Composable
 private fun GoingOn(videos: List<Video>, progress: Map<String, Float>, onOpen: (Video) -> Unit) {
     Column(Modifier.padding(bottom = 26.dp)) {
-        Text("Continue watching", style = Type.header, color = V.ink, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+        Text("Continue watching", style = Type.section, color = V.ink, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(videos, key = { it.id }) { v ->
                 Column(Modifier.width(if (wideScreen) 260.dp else 236.dp).press { onOpen(v) }) {
@@ -123,24 +136,27 @@ private fun GoingOn(videos: List<Video>, progress: Map<String, Float>, onOpen: (
     }
 }
 
-/** Two tall Shorts side by side, scrolling sideways. */
+/** Two tall Shorts side by side from edge to edge, with more of them to the side. */
 @Composable
 fun ShortsShelf(items: List<Video>, onOpen: (Video) -> Unit) {
-    Column(Modifier.padding(bottom = 24.dp)) {
-        Row(Modifier.padding(start = 16.dp, end = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    var menu by remember { mutableStateOf<Video?>(null) }
+    val flat = V.clean
+    Column(Modifier.padding(bottom = if (flat) 12.dp else 24.dp)) {
+        Row(Modifier.padding(start = 14.dp, end = 12.dp, top = if (flat) 8.dp else 0.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(VIcons.shortsOn, null, tint = V.red, modifier = Modifier.size(26.dp))
-            Text("Shorts", style = Type.header, color = V.ink, modifier = Modifier.padding(start = 6.dp))
+            Text("Shorts", style = Type.section, color = V.ink, modifier = Modifier.padding(start = 6.dp))
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val w = if (wideScreen) 150.dp else (maxWidth - 16.dp * 2 - 10.dp) / 2.3f
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val gap = if (wideScreen) 10.dp else 4.dp
+            val w = if (wideScreen) 170.dp else (maxWidth - gap) / 2
+            LazyRow(contentPadding = PaddingValues(horizontal = if (wideScreen) 12.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 items(items, key = { it.id }) { v ->
-                    Box(Modifier.width(w).aspectRatio(9f / 16f).press { onOpen(v) }.clip(RoundedCornerShape(pieceCorner)).background(V.chip)) {
+                    Box(Modifier.width(w).aspectRatio(if (wideScreen) 9f / 16f else 0.62f).press { onOpen(v) }.clip(RoundedCornerShape(if (wideScreen) pieceCorner else 6.dp)).background(V.chip)) {
                         AsyncImage(v.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color(0x99000000))))
-                        Icon(Icons.Rounded.MoreVert, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp))
-                        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 10.dp)) {
-                            Text(v.title, color = Color.White, style = Type.cardTitle.copy(fontSize = 15.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x40000000), 0.2f to Color.Transparent, 0.6f to Color.Transparent, 1f to Color(0xB3000000))))
+                        Box(Modifier.align(Alignment.TopEnd).size(44.dp).clickable { menu = v }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MoreHoriz, "More", tint = Color.White, modifier = Modifier.size(22.dp)) }
+                        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 12.dp, vertical = 12.dp)) {
+                            Text(v.title, color = Color.White, style = Type.cardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (v.views >= 0) Text(VidsText.views(v.views), color = Color.White, style = Type.meta, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
@@ -148,4 +164,5 @@ fun ShortsShelf(items: List<Video>, onOpen: (Video) -> Unit) {
             }
         }
     }
+    menu?.let { v -> VideoMenu(v, onDismiss = { menu = null }, onChannel = null) }
 }

@@ -69,6 +69,14 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.keval.music.core.vids.Video
 import com.keval.vids.VidsApp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import com.keval.vids.data.AccountState
 
 // ---- Subscriptions -------------------------------------------------------------------------------
@@ -100,14 +108,15 @@ fun SubsScreen(model: AppModel, nav: Nav) {
         else -> pager.items
     }
 
-    Column(Modifier.fillMaxSize()) {
-        HomeBar(nav)
-        if (data.subs.isEmpty()) {
-            EmptyBox("Don't miss new videos", "Subscribe to channels and their newest videos show up here.")
-            return@Column
+    if (data.subs.isEmpty()) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.padding(top = videoHeader)) { EmptyBox("Don't miss new videos", "Subscribe to channels and their newest videos show up here.") }
+            VideoHeader(model, nav)
         }
-        PullToRefreshBox(isRefreshing = pager.refreshing, onRefresh = { pager.load(refresh = true) }, modifier = Modifier.weight(1f)) {
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
+        return
+    }
+    HeadedList(model, nav, pager.refreshing, { pager.load(refresh = true) }) { top ->
+            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top)) {
                 item(key = "channels") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -134,7 +143,6 @@ fun SubsScreen(model: AppModel, nav: Nav) {
                 }
                 item { if (pager.loaded && shown.isEmpty()) EmptyBox("Nothing here", "No videos match this filter.") else ListFooter(pager) }
             }
-        }
     }
     menu?.let { v -> VideoMenu(v, onDismiss = { menu = null }, onChannel = { nav.openChannel(v.channelUrl, v.channel) }) }
 }
@@ -145,46 +153,76 @@ fun SubsScreen(model: AppModel, nav: Nav) {
 fun YouScreen(nav: Nav) {
     val lib = VidsApp.app.library
     val data by lib.data.collectAsState()
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                SearchAction(nav)
-                IconButton(onClick = { nav.push(Page.Settings) }) { Icon(Icons.Outlined.Settings, "Settings", tint = V.ink) }
-            }
+    val me by VidsApp.app.account.state.collectAsState()
+    // The page takes the colour of your picture.
+    val light by animateColorAsState(rememberTint(me.avatar.takeIf { me.signedIn && it.isNotBlank() })?.deep?.let { if (V.dark) it else lerp(it, Color.White, 0.55f) } ?: V.bg, tween(500), label = "you")
+    val bg = V.bg
+    Column(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(listOf(light, bg), endY = minOf(size.height, 460.dp.toPx()))) }) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { nav.push(Page.Notifications) }) { Icon(Icons.Outlined.Notifications, "Notifications", tint = V.ink) }
+            SearchAction(nav)
+            IconButton(onClick = { nav.push(Page.Settings) }) { Icon(Icons.Outlined.Settings, "Settings", tint = V.ink) }
         }
-        item { AccountHeader(music = false) }
-        item { SectionHeader("History", if (data.videos.isNotEmpty()) "View all" else null) { nav.push(Page.Saved("history")) } }
-        item {
-            val recent = data.videos.filter { !it.video.short }.take(15)
-            if (recent.isEmpty()) {
-                Text("Videos you watch show up here.", style = Type.body, color = V.ink2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            } else {
-                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(recent, key = { it.video.id }) { w ->
-                        Column(Modifier.width(160.dp).clickable { nav.openVideo(w.video) }) {
-                            val p = if (w.video.durationSec > 0) w.positionMs / (w.video.durationSec * 1000f) else null
-                            Thumb(w.video, Modifier.fillMaxWidth(), radius = 16.dp, progress = p)
-                            Text(w.video.title, style = Type.rowTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-                            Text(w.video.channel, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            item { AccountHeader(music = false, pill = lerp(light, V.ink, 0.16f), onChannel = me.handle.takeIf { me.signedIn && it.startsWith("@") }?.let { h -> { nav.openChannel("https://www.youtube.com/$h", me.name) } }) }
+            item { Chevron("History") { nav.push(Page.Saved("history")) } }
+            item {
+                val recent = data.videos.filter { !it.video.short }.take(15)
+                if (recent.isEmpty()) {
+                    Text("Videos you watch show up here.", style = Type.body, color = V.ink2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                } else {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(recent, key = { it.video.id }) { w ->
+                            Column(Modifier.width(168.dp).press { nav.openVideo(w.video) }) {
+                                val p = if (w.video.durationSec > 0) w.positionMs / (w.video.durationSec * 1000f) else null
+                                Thumb(w.video, Modifier.fillMaxWidth(), radius = 12.dp, progress = p)
+                                Text(w.video.title, style = Type.rowTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                                Text(w.video.channel, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            }
                         }
                     }
                 }
             }
+            item { Text("Library", style = Type.section, color = V.ink, modifier = Modifier.padding(start = 16.dp, top = 22.dp, bottom = 8.dp)) }
+            item { ShelfRow("Watch later", "Private", data.later.firstOrNull()?.image.orEmpty(), data.later.size, Icons.Outlined.WatchLater) { nav.push(Page.Saved("later")) } }
+            item { ShelfRow("Liked videos", "Private", data.liked.firstOrNull()?.image.orEmpty(), data.liked.size, Icons.Outlined.ThumbUp) { nav.push(Page.Saved("liked")) } }
+            items(data.ytPlaylists, key = { it.url }) { p -> ShelfRow(p.name, p.by.ifBlank { "Playlist" }, p.thumb, p.count.toInt(), null) { nav.push(Page.PlaylistOf(p)) } }
+            item { Spacer(Modifier.height(10.dp)); ListRow(Icons.Outlined.Subscriptions, "All subscriptions") { nav.push(Page.Saved("subs")) } }
+            item { Spacer(Modifier.height(24.dp)); DockRoom() }
         }
-        item { SectionHeader("Playlists", null) {} }
-        item {
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { PlaylistCard("Watch later", data.later, Icons.Outlined.WatchLater) { nav.push(Page.Saved("later")) } }
-                item { PlaylistCard("Liked videos", data.liked, Icons.Outlined.ThumbUp) { nav.push(Page.Saved("liked")) } }
-                items(data.ytPlaylists, key = { it.url }) { p -> YtPlaylistCard(p) { nav.push(Page.PlaylistOf(p)) } }
+    }
+}
+
+/** A heading that leads to all of it. */
+@Composable
+private fun Chevron(title: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = Type.section, color = V.ink)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = V.ink, modifier = Modifier.size(24.dp))
+    }
+}
+
+/** One of your lists: a large picture with the others behind it, its name and who sees it. [sign] marks YouTube's own lists. */
+@Composable
+private fun ShelfRow(title: String, line: String, image: String, count: Int, sign: ImageVector?, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().press(to = 0.98f, onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.width(156.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth(0.86f).height(4.dp).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)).background(V.ink2.copy(alpha = 0.45f)))
+            Spacer(Modifier.height(2.dp))
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(V.chip), contentAlignment = Alignment.Center) {
+                if (image.isNotBlank()) AsyncImage(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (sign != null) {
+                    if (image.isBlank()) Icon(sign, null, tint = V.ink2, modifier = Modifier.size(30.dp))
+                    else Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) { Icon(sign, null, tint = Color.White, modifier = Modifier.size(21.dp)) }
+                }
+                if (count >= 0) TimeBadge("$count", Modifier.align(Alignment.BottomEnd).padding(6.dp))
             }
         }
-        item { HorizontalDivider(color = V.line, thickness = 0.5.dp, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp)) }
-        item { ListRow(Icons.Outlined.History, "History") { nav.push(Page.Saved("history")) } }
-        item { ListRow(Icons.Outlined.Subscriptions, "All subscriptions") { nav.push(Page.Saved("subs")) } }
-        item { ListRow(Icons.Outlined.Settings, "Settings") { nav.push(Page.Settings) } }
-        item { Spacer(Modifier.height(24.dp)); DockRoom() }
+        Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = Type.cardTitle.copy(fontSize = 16.sp), color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(line, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -230,12 +268,12 @@ fun MusicYouScreen(model: AppModel, nav: Nav) {
 
 /** Your YouTube account at the top of You: sign in, or who you are and when it last synced. */
 @Composable
-private fun AccountHeader(music: Boolean) {
+private fun AccountHeader(music: Boolean, pill: Color? = null, onChannel: (() -> Unit)? = null) {
     val account = VidsApp.app.account
     val st by account.state.collectAsState()
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (st.signedIn) Avatar(st.avatar, st.name.ifBlank { "Y" }, 72.dp)
+            if (st.signedIn) Avatar(st.avatar, st.name.ifBlank { "Y" }, if (music) 72.dp else 84.dp)
             else Box(Modifier.size(72.dp).clip(CircleShape).background(V.chip), contentAlignment = Alignment.Center) { VidsMark(46.dp) }
             Column(Modifier.padding(start = 16.dp).weight(1f)) {
                 Text(if (st.signedIn) st.name.ifBlank { "Your channel" } else "You", style = Type.header.copy(fontSize = 24.sp, lineHeight = 30.sp), color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -256,12 +294,19 @@ private fun AccountHeader(music: Boolean) {
                     contentAlignment = Alignment.Center,
                 ) { Text(if (st.signingIn) "Signing in..." else "Sign in with Google", style = Type.button, color = V.onInk) }
             } else {
+                if (onChannel != null) Tonal("View channel", pill, onChannel)
                 if (st.ended) Solid("Sign in again") { account.requestSignIn() }
-                else OutlinePill(if (st.syncing) "Syncing..." else if (st.error != null) "Try again" else "Sync now") { account.syncNow() }
+                else (if (st.syncing) "Syncing..." else if (st.error != null) "Try again" else "Sync now").let { word -> if (pill != null) Tonal(word, pill) { account.syncNow() } else OutlinePill(word) { account.syncNow() } }
             }
         }
         AccountProblem(st)
     }
+}
+
+/** A filled pill in the page's own colour. */
+@Composable
+private fun Tonal(text: String, color: Color?, onClick: () -> Unit) {
+    Box(Modifier.press(to = 0.95f, onClick = onClick).height(38.dp).clip(RoundedCornerShape(50)).background(color ?: V.chip).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Text(text, style = Type.button, color = V.ink) }
 }
 
 /** What went wrong with the account, and the details to copy or send. */
@@ -279,52 +324,10 @@ private fun AccountProblem(st: AccountState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun YtPlaylistCard(p: com.keval.music.core.vids.PlaylistItem, onClick: () -> Unit) {
-    Column(Modifier.width(160.dp).clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(V.chip), contentAlignment = Alignment.Center) {
-            if (p.thumb.isNotBlank()) AsyncImage(p.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null, tint = V.ink2, modifier = Modifier.size(32.dp))
-            Row(
-                Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(androidx.compose.ui.graphics.Color(0xCC000000)).padding(horizontal = 4.dp, vertical = 1.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(14.dp))
-                if (p.count >= 0) Text(" ${p.count}", color = androidx.compose.ui.graphics.Color.White, style = Type.badge)
-            }
-        }
-        Text(p.name, style = Type.rowTitle, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-            if (p.by == "Private") Icon(Icons.Outlined.Lock, null, tint = V.ink2, modifier = Modifier.size(12.dp).padding(end = 2.dp))
-            Text(listOf(p.by, "Playlist").filter { it.isNotBlank() }.joinToString(" · "), style = Type.meta, color = V.ink2)
-        }
-    }
-}
-
-@Composable
 private fun SectionHeader(title: String, action: String?, onAction: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = Type.header, color = V.ink, modifier = Modifier.weight(1f))
         if (action != null) OutlinePill(action, onAction)
-    }
-}
-
-@Composable
-private fun PlaylistCard(title: String, videos: List<Video>, icon: ImageVector, onClick: () -> Unit) {
-    Column(Modifier.width(160.dp).clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(V.chip), contentAlignment = Alignment.Center) {
-            val first = videos.firstOrNull()
-            if (first != null) AsyncImage(first.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else Icon(icon, null, tint = V.ink2, modifier = Modifier.size(32.dp))
-            Row(
-                Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(androidx.compose.ui.graphics.Color(0xCC000000)).padding(horizontal = 4.dp, vertical = 1.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(14.dp))
-                Text(" ${videos.size}", color = androidx.compose.ui.graphics.Color.White, style = Type.badge)
-            }
-        }
-        Text(title, style = Type.rowTitle, color = V.ink, modifier = Modifier.padding(top = 8.dp))
-        Text("Private · Playlist", style = Type.meta, color = V.ink2, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

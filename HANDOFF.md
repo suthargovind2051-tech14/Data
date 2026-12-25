@@ -1,7 +1,7 @@
 # Vidzy (was Vidzee, Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 25 December 2026, for version 1.0.115.
+Prepared 25 December 2026, for version 1.0.116.
 
 ## 1. What to attach to the new chat
 
@@ -22,7 +22,7 @@ Vidzy plays YouTube videos without ads, on phones, tablets, rear seat screens th
 |---|---|
 | App name | Vidzy, set once in `gradle.properties` (`appName`). It was Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.115, versionCode 115 |
+| This version | 1.0.116, versionCode 116 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -34,6 +34,12 @@ It started inside the Vibe Music project and shares that project's `core` engine
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 
 **Published on 25 December 2026:** 1.0.112, signed with the owner's key, is in "Unskip updates". The owner agreed to open that folder to anyone with the link. The public list and the download were checked from outside: the parts put together have the SHA-256 in the json. Open: the owner's phone said "App not installed" for the APK opened by hand; the file's package, version, certificate and alignment are right, cause not known yet.
+
+**New in 1.0.116: YouTube's newest layout, no more standing still, a richer switch**
+The owner (25 December 2026): "For video follow this latest UI of Youtube Official app", "sometimes it gets stuck as well fix that", and the switch between Video and Music should be "more premium and ultra rich".
+1. **Layout of the Video side** (`ui/Bars.kt`, `VideoCard` in `ui/Parts.kt`, `YouScreen` in `ui/You.kt`): Home, Subs and YouTube's topics are words in a row in the head; the bar below has pictures only, and your own picture for You. Head and bar go away as you scroll down and come back as you scroll up (`Nav.bars`, drawing only; lists under the head start with `videoHeader` as padding). Cards have a panel with like, comments, save and more. Two Shorts side by side from edge to edge. You has the colour of your picture and Library as a list. Left out on purpose: ads, the create button, YouTube's name and mark. The third tab stays Subscriptions.
+2. **Standing still** (`player/Stuck.kt`): a line can go quiet without failing, and after a jump nothing watched for that. Now, when no more of a video arrives for 4.5 seconds, it's asked for again on a new line; after that with new links and, in Auto, a smaller picture. Long files are asked for in pieces of 10 MB (`InPieces`), as YouTube's player does. Tested against a local server that goes quiet (`RoadTest`), not yet on a real phone.
+3. **The switch** (`ofSide`, `SideLight` in `ui/Sides.kt`): the new side opens out of its own half in a drop of its colours (Music purple and pink, Video red and orange), with a bright edge, a wave and sparks, while the old one steps back. Turned round halfway it closes again. `SwapLight` does the same for Song and Video in the player. All of it is drawing.
 
 **New in 1.0.115: two apps in one**
 The owner (25 December 2026): Aura doesn't look good on the Video side; the switch must feel premium; "basically two different apps inside one both can have different UI as well"; removing the app from recents should end it; "android auto should use music version and also music should show all the musics of youtube music". They also asked for **no more test APKs, only proper versions.** 1.0.114's music channel works on their phone.

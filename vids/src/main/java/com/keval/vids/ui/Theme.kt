@@ -48,6 +48,8 @@ data class VColors(
     val rim: Color,
     /** The Video side's look: flat pages and pictures from edge to edge. Music has the light of its covers. */
     val clean: Boolean = false,
+    /** The part of a card under its picture. */
+    val panel: Color = chip,
 )
 
 /** The Video side. */
@@ -55,14 +57,14 @@ val CleanLight = VColors(
     bg = Color(0xFFFFFFFF), sheet = Color(0xFFFFFFFF), chip = Color(0xFFF2F2F2),
     ink = Color(0xFF0F0F0F), ink2 = Color(0xFF606060), ink3 = Color(0xFF909090), line = Color(0xFFE2E2E2),
     on = Color(0xFF0F0F0F), onInk = Color(0xFFFFFFFF), red = Color(0xFFFF0033), link = Color(0xFF065FD4),
-    brand = Color(0xFF2F5BFF), dark = false, glass = Color(0xFFFFFFFF), rim = Color(0x1A000000), clean = true,
+    brand = Color(0xFF2F5BFF), dark = false, glass = Color(0xF5FFFFFF), rim = Color(0x1A000000), clean = true, panel = Color(0xFFF4F4F5),
 )
 
 val CleanDark = VColors(
     bg = Color(0xFF0F0F0F), sheet = Color(0xFF212121), chip = Color(0xFF272727),
     ink = Color(0xFFF1F1F1), ink2 = Color(0xFFAAAAAA), ink3 = Color(0xFF7E7E7E), line = Color(0xFF303030),
     on = Color(0xFFF1F1F1), onInk = Color(0xFF0F0F0F), red = Color(0xFFFF0033), link = Color(0xFF3EA6FF),
-    brand = Color(0xFF5C7DFF), dark = true, glass = Color(0xFF0F0F0F), rim = Color(0x1FFFFFFF), clean = true,
+    brand = Color(0xFF5C7DFF), dark = true, glass = Color(0xF20F0F0F), rim = Color(0x1FFFFFFF), clean = true, panel = Color(0xFF1C1C1E),
 )
 
 /** The colours of one side of the app inside the other's. */
@@ -107,6 +109,8 @@ object Type {
     val logo = of(FontWeight.Bold, 20f, tight = -0.6f)
     /** The big words on the first cards and over a page. */
     val hero = of(FontWeight.SemiBold, 26f, 29f, -0.8f)
+    /** Over a row on the Video side. */
+    val section = of(FontWeight.Bold, 21f, 26f, -0.7f)
     val header = of(FontWeight.SemiBold, 21f, 26f, -0.4f)
     val watchTitle = of(FontWeight.SemiBold, 19f, 25f, -0.3f)
     val cardTitle = of(FontWeight.SemiBold, 15.5f, 20f, -0.1f)

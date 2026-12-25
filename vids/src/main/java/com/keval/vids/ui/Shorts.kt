@@ -73,6 +73,11 @@ import com.keval.music.core.vids.Video
 import com.keval.music.core.vids.VidsText
 import com.keval.music.core.vids.Watch
 import com.keval.vids.VidsApp
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.rounded.MoreHoriz
 import com.keval.vids.player.Codecs
 import com.keval.vids.player.Sources
 import com.keval.vids.player.WatchTime
@@ -98,6 +103,8 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var comments by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf<Video?>(null) }
+    /** The Short you're on. */
+    var on by remember { mutableIntStateOf(0) }
 
     DisposableEffect(Unit) {
         val l = object : Player.Listener {
@@ -141,6 +148,7 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
             }
             LaunchedEffect(state.currentPage) {
                 val page = state.currentPage
+                on = page
                 val v = pager.items.getOrNull(page) ?: return@LaunchedEffect
                 ready = false
                 time.end()
@@ -188,7 +196,7 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f))
             IconButton(onClick = { nav.push(Page.Search) }) { Icon(Icons.Outlined.Search, "Search", tint = Color.White, modifier = Modifier.size(26.dp)) }
-            IconButton(onClick = { menu = pager.items.firstOrNull() }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White, modifier = Modifier.size(26.dp)) }
+            IconButton(onClick = { menu = pager.items.getOrNull(on) }) { Icon(Icons.Rounded.MoreHoriz, "More", tint = Color.White, modifier = Modifier.size(26.dp)) }
         }
     }
     comments?.let { id -> CommentsSheet(id, onDismiss = { comments = null }) }
@@ -236,11 +244,12 @@ private fun ShortInfo(v: Video, likes: Long, onChannel: () -> Unit, onComments: 
             Text(v.title, color = Color.White, style = Type.body.merge(shadowText), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Column(Modifier.padding(start = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Rail(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (likes > 0) VidsText.count(likes + if (liked) 1 else 0) else "Like", on = liked) { lib.toggleLiked(v) }
+            Rail(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (likes > 0) VidsText.count(likes + if (liked) 1 else 0) else "Like", on = liked) { lib.toggleLiked(v) }
             Rail(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, "Dislike", on = disliked) { VidsApp.app.account.dislike(v, !disliked) }
             Rail(Icons.Outlined.Comment, "Comments") { onComments() }
+            val saved = data.later.any { it.id == v.id }
+            Rail(if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Saved" else "Save", on = saved) { lib.toggleLater(v) }
             Rail(Icons.AutoMirrored.Outlined.Reply, "Share", mirror = true) { share(ctx, v.title, "https://www.youtube.com/shorts/${v.id}") }
-            Avatar(v.channelAvatar, v.channel, 36.dp, Modifier.clickable(onClick = onChannel), shape = RoundedCornerShape(8.dp))
         }
     }
 }
@@ -248,9 +257,11 @@ private fun ShortInfo(v: Video, likes: Long, onChannel: () -> Unit, onComments: 
 @Composable
 private fun Rail(icon: ImageVector, label: String, mirror: Boolean = false, on: Boolean = false, onClick: () -> Unit) {
     Column(Modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0x1FFFFFFF)), contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = Color.White, modifier = Modifier.size(26.dp).hop(on).graphicsLayer { scaleX = if (mirror) -1f else 1f })
+        Box(Modifier.size(width = 52.dp, height = 40.dp), contentAlignment = Alignment.Center) {
+            // A soft dark edge keeps it readable on a bright picture.
+            Icon(icon, null, tint = Color(0x59000000), modifier = Modifier.size(33.dp).graphicsLayer { scaleX = if (mirror) -1f else 1f })
+            Icon(icon, label, tint = Color.White, modifier = Modifier.size(30.dp).hop(on).graphicsLayer { scaleX = if (mirror) -1f else 1f })
         }
-        Text(label, color = Color.White, style = Type.meta.copy(fontWeight = FontWeight.Medium).merge(shadowText), modifier = Modifier.padding(top = 4.dp))
+        Text(label, color = Color.White, style = Type.meta.copy(fontWeight = FontWeight.Medium).merge(shadowText), modifier = Modifier.padding(top = 1.dp))
     }
 }

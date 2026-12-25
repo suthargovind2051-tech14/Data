@@ -1,7 +1,11 @@
 package com.keval.vids.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +14,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +25,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -33,13 +39,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,44 +61,134 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.pow
+import kotlin.math.sin
 
 /*
  * The app is two apps in one: Video and Music, each with its own look, tabs, search, You page and
- * settings. Changing sides, Music opens in a circle out of the switch, and closes back into it.
+ * settings. Changing sides, the new one opens in a drop of light out of its half of the switch.
  */
 
-/** How long the circle takes. */
-const val SIDE_MS = 560
+/** How long the change of sides takes. */
+const val SIDE_MS = 820
 
-/** Both sides' versions of something while the circle is on its way, and one of them the rest of the time. */
+/** Both sides' versions of something while the change is on its way, and one of them the rest of the time. */
 @Composable
 fun BothSides(nav: Nav, content: @Composable (music: Boolean) -> Unit) {
     val going by remember(nav) { derivedStateOf { nav.side.value != (if (nav.music) 1f else 0f) } }
     for (music in listOf(false, true)) if (going || nav.music == music) key(music) { SideTheme(music) { content(music) } }
 }
 
-/** Draws only the part of this that belongs to its side: Music's inside the circle, Video's outside it. */
-fun Modifier.ofSide(nav: Nav, music: Boolean): Modifier = composed {
+/** The drop the new side opens in: a circle whose edge still swings a little on the way out. */
+private class Drop {
+    val path = Path()
+    private val x = FloatArray(N); private val y = FloatArray(N)
+    fun set(c: Offset, r: Float, p: Float) {
+        val swing = 0.05f * sin(PI.toFloat() * p)
+        for (i in 0 until N) {
+            val a = 2 * PI.toFloat() * i / N
+            val q = r * (1f + swing * (0.6f * sin(3 * a + 5 * p) + 0.4f * sin(5 * a - 7 * p)))
+            x[i] = c.x + q * cos(a); y[i] = c.y + q * sin(a)
+        }
+        path.reset()
+        path.moveTo((x[N - 1] + x[0]) / 2, (y[N - 1] + y[0]) / 2)
+        for (i in 0 until N) { val n = (i + 1) % N; path.quadraticTo(x[i], y[i], (x[i] + x[n]) / 2, (y[i] + y[n]) / 2) }
+        path.close()
+    }
+    private companion object { const val N = 40 }
+}
+
+/** From [c] to the farthest corner, and a little more. */
+private fun reach(c: Offset, w: Float, h: Float) = 1.03f * maxOf(hypot(c.x, c.y), hypot(w - c.x, c.y), hypot(c.x, h - c.y), hypot(w - c.x, h - c.y))
+
+/**
+ * Draws only the part of this that belongs to its side: the new one's inside the drop, where it
+ * comes forward, the old one's outside it, where it steps back. [still] is for what fills the screen.
+ */
+fun Modifier.ofSide(nav: Nav, music: Boolean, still: Boolean = false): Modifier = composed {
     val me = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val hole = remember { Path() }
+    val drop = remember { Drop() }
     onPlaced { me[0] = it }.drawWithContent {
         val f = nav.side.value
         val at = me[0]?.takeIf { it.isAttached }
         when {
             f <= 0f || f >= 1f || at == null -> if ((f >= 1f) == music || at == null && nav.music == music) drawContent()
             else -> {
+                val p = if (nav.opens) f else 1f - f
                 val root = at.findRootCoordinates().size
-                val c = nav.sideAt ?: Offset(root.width / 2f, 0f)
-                val far = maxOf(hypot(c.x, c.y), hypot(root.width - c.x, c.y), hypot(c.x, root.height - c.y), hypot(root.width - c.x, root.height - c.y))
-                val here = c - at.positionInWindow()
-                hole.reset()
-                hole.addOval(Rect(here, far * f))
-                clipPath(hole, if (music) ClipOp.Intersect else ClipOp.Difference) { this@drawWithContent.drawContent() }
+                val c = nav.sideAt(nav.opens, root.width.toFloat())
+                val from = at.positionInWindow()
+                drop.set(c - from, reach(c, root.width.toFloat(), root.height.toFloat()) * p, p)
+                val new = music == nav.opens
+                val s = if (still) 1f else if (new) 1.08f - 0.08f * p else 1f - 0.07f * p
+                // Around the switch, so that itself stays where it is under your finger.
+                clipPath(drop.path, if (new) ClipOp.Intersect else ClipOp.Difference) {
+                    scale(s, c - from) { this@drawWithContent.drawContent() }
+                }
             }
         }
     }
 }
+
+/**
+ * The light of the change: the new side comes out of the switch as a drop of its own colour that
+ * clears as it grows, with a bright edge, a fainter wave ahead of it and sparks along it.
+ * [p] is how far it is, 0 to 1. [thick] keeps the colour longer, over something that changes underneath.
+ */
+@Composable
+private fun DropLight(half: Half, c: (Float) -> Offset, thick: Boolean, p: () -> Float) {
+    val drop = remember { Drop() }
+    val wave = remember { Drop() }
+    Canvas(Modifier.fillMaxSize()) {
+        val t = p()
+        if (t <= 0f || t >= 1f) return@Canvas
+        val at = c(size.width)
+        val r = reach(at, size.width, size.height) * t
+        drop.set(at, r, t)
+        val glow = sin(PI.toFloat() * t).pow(0.6f)
+        // What's left behind gets darker.
+        clipPath(drop.path, ClipOp.Difference) { drawRect(Color.Black, alpha = 0.5f * t) }
+        clipPath(drop.path) {
+            val a = if (thick) (1f - ((t - 0.35f) / 0.6f).coerceIn(0f, 1f)) else (1f - t / 0.8f).coerceIn(0f, 1f).pow(1.3f)
+            drawRect(Brush.radialGradient(0f to half.to.copy(alpha = a), 0.6f to half.from.copy(alpha = a), 1f to half.from.copy(alpha = a * 0.75f), center = at, radius = r.coerceAtLeast(1f)))
+        }
+        val run = Brush.linearGradient(listOf(half.from, half.to, half.from), at - Offset(r, r), at + Offset(r, r))
+        listOf(60f to 0.10f, 30f to 0.18f, 12f to 0.45f).forEach { (w, a) -> drawPath(drop.path, run, alpha = a * glow, style = Stroke(w.dp.toPx())) }
+        drawPath(drop.path, Color.White, alpha = 0.85f * glow, style = Stroke(2.dp.toPx()))
+        wave.set(at, r * 1.1f + 34.dp.toPx() * t, 1f - t)
+        drawPath(wave.path, half.to, alpha = 0.35f * glow * (1f - t), style = Stroke(1.5.dp.toPx()))
+        for (i in 0 until 22) {
+            // The same sparks every time, spread by the golden angle.
+            val turn = i * 2.39996f + t * (if (i % 2 == 0) 0.5f else -0.4f)
+            val out = r * (1f + 0.02f * (i % 5)) + (6f + 9f * (i % 7)).dp.toPx() * t
+            drawCircle(if (i % 3 == 0) Color.White else half.to, (1.2f + 0.7f * (i % 4)).dp.toPx(), at + Offset(cos(turn), sin(turn)) * out, alpha = 0.8f * glow)
+        }
+    }
+}
+
+/** Over both sides while they change places. */
+@Composable
+fun SideLight(nav: Nav) {
+    val going by remember(nav) { derivedStateOf { nav.side.value.let { it > 0f && it < 1f } } }
+    if (going) DropLight(if (nav.opens) MUSIC_HALF else VIDEO_HALF, { nav.sideAt(nav.opens, it) }, thick = false) { if (nav.opens) nav.side.value else 1f - nav.side.value }
+}
+
+/** In the player: the song turning into its video, or back. */
+class Swap(val video: Boolean, val at: Offset)
+
+@Composable
+fun SwapLight(nav: Nav) {
+    val s = nav.swap ?: return
+    val p = remember(s) { Animatable(0.001f) }
+    LaunchedEffect(s) { p.animateTo(1f, tween(760, easing = SIDE_EASE)); if (nav.swap === s) nav.swap = null }
+    key(s) { DropLight(if (s.video) VIDEO_HALF else SONG_HALF, { _ -> s.at }, thick = true) { p.value } }
+}
+
+/** Leaves the switch slowly, crosses the screen fast and lands softly. */
+val SIDE_EASE = CubicBezierEasing(0.42f, 0f, 0.16f, 1f)
 
 /** One half of a [GlassSwitch]: its name, picture and the two colours of the light behind it. */
 class Half(val label: String, val icon: ImageVector, val from: Color, val to: Color)
@@ -110,7 +207,7 @@ private fun smooth(x: Float) = x * x * (3 - 2 * x)
  * [at] is where it is, from 0 to 1; [able] is false when there's nothing behind the second one.
  */
 @Composable
-fun GlassSwitch(first: Half, second: Half, at: () -> Float, able: Boolean = true, onPlaced: ((Offset) -> Unit)? = null, onPick: (Boolean) -> Unit) {
+fun GlassSwitch(first: Half, second: Half, at: () -> Float, able: Boolean = true, onPlaced: ((Int, Offset) -> Unit)? = null, onPick: (Boolean) -> Unit) {
     val spots = remember { arrayOf(mutableStateOf(0f to 0f), mutableStateOf(0f to 0f)) }
     val dark = V.dark
     val shape = RoundedCornerShape(50)
@@ -142,7 +239,7 @@ fun GlassSwitch(first: Half, second: Half, at: () -> Float, able: Boolean = true
             Row(
                 Modifier.onPlaced { c ->
                     spots[i].value = c.positionInParent().x to c.size.width.toFloat()
-                    if (i == 1) onPlaced?.invoke(c.boundsInWindow().center)
+                    onPlaced?.invoke(i, c.boundsInWindow().center)
                 }
                     .fillMaxHeight().clip(shape).semantics { selected = mine > 0.5f }.graphicsLayer { alpha = if (i == 1 && !able) 0.42f else 1f }
                     .clickable(touch, indication = null) { feel.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPick(i == 1) }
@@ -158,4 +255,4 @@ fun GlassSwitch(first: Half, second: Half, at: () -> Float, able: Boolean = true
 
 /** Video or Music: the whole app changes sides. */
 @Composable
-fun SideSwitch(nav: Nav) = GlassSwitch(VIDEO_HALF, MUSIC_HALF, { nav.side.value }, onPlaced = { nav.sideAt = it }) { nav.goSide(it) }
+fun SideSwitch(nav: Nav) = GlassSwitch(VIDEO_HALF, MUSIC_HALF, { nav.side.value }, onPlaced = { i, o -> nav.halves[i] = o }) { nav.goSide(it) }

@@ -115,6 +115,11 @@ import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.rounded.SkipNext
 import com.keval.music.core.vids.PlaylistItem
 import com.keval.music.core.vids.Video
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.shape.CircleShape
 import com.keval.vids.VidsApp
 import com.keval.vids.data.Feeds
 import com.keval.vids.data.LibraryData
@@ -157,8 +162,15 @@ class Nav(start: Int = 0) {
     /** The switch between the sides, on its way from 0 (Video) to 1 (Music); every page draws the same one. */
     val side = Animatable(if (start >= MUSIC) 1f else 0f)
 
-    /** Where the switch's Music half is in the window: the circle opens from there. */
-    var sideAt: androidx.compose.ui.geometry.Offset? = null
+    /** Where the switch's two halves are in the window. */
+    val halves = arrayOfNulls<androidx.compose.ui.geometry.Offset>(2)
+    /** The side that opens over the other: Music or not. Going back halfway it's still the same one, closing. */
+    var opens = !music
+    /** Where a side opens from: its half of the switch. */
+    fun sideAt(music: Boolean, width: Float) = halves[if (music) 1 else 0] ?: androidx.compose.ui.geometry.Offset(width / 2f, 0f)
+    /** The song in the player turning into its video, or back. */
+    var swap by mutableStateOf<Swap?>(null)
+    val bars = Bars()
 
     /** The settings of the side you're on. */
     fun openSettings() = push(if (music) Page.MusicSettings else Page.Settings)
@@ -412,7 +424,17 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
 
     BackHandler(enabled = !nav.watchOpen && nav.stack.isNotEmpty()) { nav.pop() }
     BackHandler(enabled = !nav.watchOpen && nav.stack.isEmpty() && nav.tab != nav.home) { nav.tab = nav.home }
-    LaunchedEffect(nav.music) { nav.side.animateTo(if (nav.music) 1f else 0f, tween(SIDE_MS, easing = Motion.ACROSS)) }
+    val feel = LocalHapticFeedback.current
+    LaunchedEffect(nav.music) {
+        val to = if (nav.music) 1f else 0f
+        if (nav.side.value == to) return@LaunchedEffect
+        if (nav.side.value == 0f || nav.side.value == 1f) nav.opens = nav.music
+        nav.side.animateTo(to, tween(SIDE_MS, easing = SIDE_EASE))
+        feel.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+    nav.bars.travel = with(androidx.compose.ui.platform.LocalDensity.current) { 102.dp.toPx() }
+    // Another page or topic starts with its bars.
+    LaunchedEffect(nav.tab, nav.stack.size, model.homeChip, nav.again, nav.watchOpen) { nav.bars.show() }
 
     val wide = sideTabs
     val onShorts = nav.tab == 1 && nav.stack.isEmpty()
@@ -436,7 +458,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
     fun room(music: Boolean) = if (music) low + 8.dp + (if (docked) MINI else 0.dp) + (if (!wide) TABS else 0.dp) + (if (docked || !wide) 12.dp else 0.dp)
         else low + (if (docked) BAR_MINI else 0.dp) + (if (!wide) BAR else 0.dp) + 8.dp
     Box(Modifier.fillMaxSize()) {
-        BothSides(nav) { music -> Box(Modifier.fillMaxSize().ofSide(nav, music).aura(light)) }
+        BothSides(nav) { music -> Box(Modifier.fillMaxSize().ofSide(nav, music, still = true).aura(light)) }
         Row(
             Modifier.fillMaxSize().drawWithContent { if (covered() < 1f) { drawContent(); drawRect(Color.Black, alpha = covered() * 0.55f) } }
                 .graphicsLayer {
@@ -447,7 +469,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
         ) {
         if (wide) Box { BothSides(nav) { music -> SideBar(nav, music, dark = onShorts, Modifier.ofSide(nav, music)) } }
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            Box(Modifier.weight(1f).padding(bottom = if (onShorts && !wide) low + BAR else 0.dp)) {
+            Box(Modifier.weight(1f).padding(bottom = if (onShorts && !wide) low + BAR else 0.dp).then(if (nav.music || onShorts) Modifier else Modifier.nestedScroll(nav.bars))) {
                 val chain = listOf("tab${nav.tab}") + nav.stack.mapIndexed { i, p -> "$i:$p" }
                 val target = PageAt(chain.last(), chain.size, nav.stack.lastOrNull(), nav.tab)
                 // Every page keeps what it loaded and where it was until you leave it for good.
@@ -505,7 +527,9 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                     ) { small(); if (!wide) Tabs(nav, true, dark = V.dark) }
                 } else if (!wide || docked) {
                     val black = onShorts && !wide
-                    Column(Modifier.padding(start = if (wide) 88.dp else 0.dp).then(away).fillMaxWidth().background(if (black) Color.Black else V.glass)) {
+                    Column(Modifier.padding(start = if (wide) 88.dp else 0.dp).then(away)
+                        // The small player stays; the tabs go below the edge.
+                        .graphicsLayer { if (!wide) translationY = nav.bars.away * (if (docked) BAR else BAR + low).toPx() }.fillMaxWidth().background(if (black) Color.Black else V.glass)) {
                         small()
                         if (!wide) { HorizontalDivider(thickness = 0.6.dp, color = if (black) Color(0x33FFFFFF) else V.rim); FlatTabs(nav, dark = black || V.dark) }
                         Spacer(Modifier.navigationBarsPadding())
@@ -513,12 +537,14 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                 }
             }
         }
+        SideLight(nav)
         AnimatedVisibility(
             nav.watchOpen && video != null,
             enter = if (nav.flew) fadeIn(tween(90)) else Motion.playerIn, exit = if (cover) Motion.songOut else Motion.playerOut,
         ) {
-            Crossfade(cover, animationSpec = tween(320), label = "song") { song -> SideTheme(music = song) { if (song) SongScreen(nav) else WatchScreen(nav, host) } }
+            Crossfade(cover, animationSpec = tween(420), label = "song") { song -> SideTheme(music = song) { if (song) SongScreen(nav) else WatchScreen(nav, host) } }
         }
+        SwapLight(nav)
         nav.flight?.let { f -> FlyingPicture(f, { if (f.home) MiniAt.now else PictureAt.now }, { if (f.home) 14.dp else PictureAt.corner }) { if (nav.flight === f) nav.flight = null } }
     }
     // Never over a video, and not on top of the update page itself.
@@ -575,7 +601,7 @@ private fun SideBar(nav: Nav, music: Boolean, dark: Boolean, modifier: Modifier)
 private val MINI = 70.dp
 private val TABS = 62.dp
 /** The Video side's flat bar and the small player on top of it. */
-private val BAR = 54.dp
+private val BAR = 50.dp
 private val BAR_MINI = 62.dp
 private const val MINI_ID = "small player"
 
@@ -620,19 +646,21 @@ private fun Tabs(nav: Nav, music: Boolean, dark: Boolean) {
     }
 }
 
-/** The Video side's tabs: a plain bar, as on YouTube. */
+/** The Video side's tabs, as on YouTube: pictures without words, and your own picture for You. */
 @Composable
 private fun FlatTabs(nav: Nav, dark: Boolean) {
     val ink = if (dark) Color(0xFFF1F1F1) else V.ink
-    Row(Modifier.fillMaxWidth().height(BAR)) {
+    val me by VidsApp.app.account.state.collectAsState()
+    Row(Modifier.fillMaxWidth().height(BAR).graphicsLayer { alpha = 1f - nav.bars.away }) {
         VIDEO_TABS.forEach { tab ->
             val on = nav.tab == tab.id
-            Column(
-                Modifier.weight(1f).fillMaxSize().semantics { selected = on }.clickable(remember { MutableInteractionSource() }, indication = null) { nav.watchOpen = false; nav.goTab(tab.id) },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            Box(
+                Modifier.weight(1f).fillMaxSize().semantics { selected = on; if (tab.id == 3 && me.signedIn) contentDescription = tab.label }
+                    .clickable(remember { MutableInteractionSource() }, indication = null) { nav.watchOpen = false; nav.goTab(tab.id) },
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(if (on) tab.on else tab.icon, tab.label, tint = ink, modifier = Modifier.size(24.dp).hop(on))
-                Text(tab.label, style = Type.tab.copy(fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal), color = ink, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                if (tab.id == 3 && me.signedIn) Box(Modifier.hop(on).size(32.dp).border(2.dp, animateColorAsState(if (on) ink else ink.copy(alpha = 0f), tween(200), label = "me").value, CircleShape), contentAlignment = Alignment.Center) { Avatar(me.avatar, me.name.ifBlank { "Y" }, 25.dp) }
+                else Icon(if (on) tab.on else tab.icon, tab.label, tint = ink, modifier = Modifier.size(27.dp).hop(on))
             }
         }
     }
