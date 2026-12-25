@@ -132,6 +132,8 @@ class PlayerTest : Journey(8792) {
         login("sana_k"); open(); val id = data["next"]!!; go("match/$id"); see("Hosted by Arjun Mehta")
         // Offline: shows at once, with a small clock, and goes when the connection is back.
         val real = server!!; val base = repo.server.value!!; repo.testServer("http://localhost:1/v1/"); tap("IN"); see("It will be sent when you're back online"); shot("vote-offline"); assertTrue(repo.snap.value.match(id)!!.voteWaiting); until("offline bar") { has("You're offline") }
+        // The phone has internet and the server doesn't answer: say that instead.
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java); val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance(); shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED); shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps); until("server bar") { has("Can't reach the CricFy server") && !has("You're offline") }
         repo.testServer(base); runBlocking { assertTrue(repo.sendVotes()) }; until("sent") { !repo.snap.value.match(id)!!.voteWaiting && repo.snap.value.match(id)!!.myVote == "in" }; val arjun = Other(real, "arjun_11"); assertTrue(arjun.match(id)["people"]!!.jsonArray.any { str(it.jsonObject, "name") == "Sana Khan" && str(it.jsonObject, "vote") == "in" })
         // OUT from the notification, without opening the app.
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)

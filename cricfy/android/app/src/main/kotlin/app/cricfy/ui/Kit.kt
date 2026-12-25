@@ -423,10 +423,12 @@ fun Modifier.rise(index: Int): Modifier = composed {
 
 @Composable fun OfflineBar() {
     val repo = LocalRepo.current; val off by repo.offline.collectAsState(); val snap by repo.snap.collectAsState()
+    // Looked at again while it lasts, since either side can come back first.
+    val phone by produceState(false, off) { while (off) { value = repo.phoneOnline(); kotlinx.coroutines.delay(3000) } }
     AnimatedVisibility(off) {
         Row(Modifier.fillMaxWidth().background(pal.waitSoft).padding(horizontal = 20.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Ico(Ic.clock, null, size = 16.dp, tint = pal.wait); Spacer(Modifier.width(8.dp))
-            Text(snap.updatedAt?.let { tr(R.string.offline_since, app.cricfy.core.fmtTime(it)) } ?: tr(R.string.offline), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.small)
+            Text(snap.updatedAt?.let { tr(if (phone) R.string.no_answer_since else R.string.offline_since, app.cricfy.core.fmtTime(it)) } ?: tr(if (phone) R.string.no_answer else R.string.offline), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.small)
         }
     }
 }

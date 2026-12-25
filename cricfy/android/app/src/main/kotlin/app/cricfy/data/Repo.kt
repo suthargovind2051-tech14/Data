@@ -144,7 +144,12 @@ class Repo(private val c: Context, val settings: Settings, private val dao: Save
     } catch (e: Offline) { _offline.value = true; Result.failure(e) }
 
     fun say(text: String) { _messages.tryEmit(text) }
-    fun explain(e: Throwable): String = (e as? ApiError)?.message ?: c.getString(R.string.error_offline)
+    fun explain(e: Throwable): String = (e as? ApiError)?.message ?: c.getString(if (phoneOnline()) R.string.error_no_answer else R.string.error_offline)
+    /** The phone has working internet, so if nothing answers, it's the server and not the phone. */
+    fun phoneOnline(): Boolean {
+        val m = c.getSystemService(android.net.ConnectivityManager::class.java)
+        return m.getNetworkCapabilities(m.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }
 
     // ---------- keeping fresh ----------
 

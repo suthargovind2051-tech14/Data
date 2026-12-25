@@ -68,6 +68,9 @@
     <string name="needs_net">You need a connection for this.</string>
     <string name="offline">You\'re offline.</string>
     <string name="offline_since">You\'re offline. Showing the last update from %1$s.</string>
+    <string name="error_no_answer">Can\'t reach the CricFy server. Your internet is working, so try again in a few minutes.</string>
+    <string name="no_answer">Can\'t reach the CricFy server.</string>
+    <string name="no_answer_since">Can\'t reach the CricFy server. Showing the last update from %1$s.</string>
     <string name="try_again">Try again</string>
     <string name="back">Back</string>
     <string name="close">Close</string>
