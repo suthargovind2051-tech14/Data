@@ -32,6 +32,13 @@ jobs:
       - run: npm run typecheck && npm run build
       - run: npm test
 
+  vps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash cricfy/server/deploy/test-vps.sh
+
   app:
     runs-on: ubuntu-latest
     timeout-minutes: 25
