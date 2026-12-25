@@ -38,7 +38,7 @@ class App : Application(), SingletonImageLoader.Factory, Configuration.Provider 
         super.onCreate()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val settings = Settings(this)
-        repo = Repo(this, settings, openDb(this).dao(), scope, BuildConfig.SERVER_URL, BuildConfig.DEBUG)
+        repo = Repo(this, settings, openDb(this).dao(), scope, BuildConfig.SERVER_URL, BuildConfig.LOCAL_SERVER)
         notifier = Notifier(this, repo)
         notifier.channels()
         alarms = Alarms(this, repo, notifier)

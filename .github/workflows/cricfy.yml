@@ -1,0 +1,92 @@
+name: CricFy
+
+# Tests CricFy on every change to its folder. Touches nothing else in this repository.
+on:
+  push:
+    paths: ['cricfy/**', '.github/workflows/cricfy.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cricfy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services: &db
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: cricfy, POSTGRES_PASSWORD: cricfy }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U cricfy" --health-interval 3s --health-retries 20
+    defaults: { run: { working-directory: cricfy/server } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: cricfy/server/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck && npm run build
+      - run: npm test
+
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults: { run: { working-directory: cricfy/android } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android 17 tools
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+      # The same shrunk build that people install, but for an emulator and a server next to it. Two versions, to test an update.
+      - run: |
+          export CRICFY_SERVER_URL=http://10.0.2.2:8787
+          CRICFY_BUILD=1 ./gradlew --no-daemon -q :app:testDebugUnitTest --tests 'app.cricfy.RulesTest' :app:assembleSmoke && mkdir -p out && cp app/build/outputs/apk/smoke/app-smoke.apk out/v1.apk
+          CRICFY_BUILD=2 ./gradlew --no-daemon -q :app:assembleSmoke && cp app/build/outputs/apk/smoke/app-smoke.apk out/v2.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: cricfy-smoke, path: cricfy/android/out, retention-days: 7 }
+
+  phone:
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { api: [26, 34] }
+    services: *db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: cricfy/server/package-lock.json }
+      - uses: actions/download-artifact@v4
+        with: { name: cricfy-smoke, path: apk }
+      - name: A test server with test people
+        run: |
+          cd cricfy/server && npm ci --silent && npm run build
+          DATABASE_URL=postgres://cricfy:cricfy@localhost:5432/cricfy APP_SECRET=ci JOB_SECRET=ci TEST_CLOCK=1 PORT=8787 nohup node dist/node.js > /tmp/server.log 2>&1 &
+          for i in $(seq 40); do curl -sf http://localhost:8787/v1/health && break; sleep .5; done
+          node cricfy/android/tools/seed.mjs http://localhost:8787 > /tmp/demo.json
+      - name: Allow the fast emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Use the app on a phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 cricfy/android/tools/phone_test.py apk /tmp/demo.json shots
+      - if: always()
+        run: cp /tmp/server.log shots/ || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'cricfy-phone-${{ matrix.api }}', path: shots, retention-days: 7 }

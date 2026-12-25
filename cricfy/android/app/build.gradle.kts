@@ -24,6 +24,8 @@ android {
         versionName = "1.0.$build"
         // The public address of the server. Leave it empty and the app asks for it on first start.
         buildConfigField("String", "SERVER_URL", "\"${setting("CRICFY_SERVER_URL")}\"")
+        // Test builds may talk to a server on the same computer, without HTTPS.
+        buildConfigField("boolean", "LOCAL_SERVER", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -42,9 +44,20 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystore.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
-        debug { applicationIdSuffix = ".debug" }
+        debug { applicationIdSuffix = ".debug"; buildConfigField("boolean", "LOCAL_SERVER", "true") }
+        // The release build, as it is, for the automatic run on an emulator. Never shared.
+        create("smoke") {
+            initWith(getByName("release"))
+            ndk { abiFilters.clear(); abiFilters += "x86_64" }
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "LOCAL_SERVER", "true")
+            matchingFallbacks += "release"
+        }
     }
+
+    sourceSets.getByName("smoke").res.srcDir("src/debug/res")
 
     buildFeatures {
         compose = true
