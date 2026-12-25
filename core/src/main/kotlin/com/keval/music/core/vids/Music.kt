@@ -43,7 +43,7 @@ sealed interface MusicItem {
         override val key get() = "g$id$params"
         val kind: Kind get() = when {
             id.startsWith("MPRE") -> Kind.ALBUM
-            id.startsWith("VL") -> Kind.PLAYLIST
+            id.removePrefix(MusicCatalog.MAIN).startsWith("VL") -> Kind.PLAYLIST
             id.startsWith("UC") || id.startsWith("MPLAUC") -> Kind.ARTIST
             else -> Kind.PAGE
         }
@@ -88,6 +88,8 @@ open class MusicCatalog(
     private val gl: String = "IN",
     private val hl: String = "en",
     private val base: String = YtSite.MUSIC.origin,
+    /** The main channel, while [account] is a music channel of its own: its playlists and likes stay within reach. */
+    private val other: () -> YtWeb? = { null },
 ) {
     private val radio = YtmRadio(http, account, base, gl, hl)
     @Volatile private var visitor: String? = null
@@ -109,7 +111,15 @@ open class MusicCatalog(
         })
     }
 
-    open fun more(token: String): MusicPage = MusicParse.page(ask("browse", JsonObject(emptyMap()), "&ctoken=$token&continuation=$token&type=next"))
+    open fun more(token: String): MusicPage {
+        val t = token.removePrefix(MAIN)
+        val page = MusicParse.page(ask("browse", JsonObject(emptyMap()), "&ctoken=$t&continuation=$t&type=next", from(token)))
+        return page.marked(token)
+    }
+
+    /** Whose a list is: the main channel's are marked. */
+    private fun from(id: String): YtWeb? = if (id.startsWith(MAIN)) other() ?: account() else account()
+    private fun MusicPage.marked(id: String) = if (id.startsWith(MAIN) && next != null) copy(next = MAIN + next) else this
 
     open fun search(query: String, filter: MusicFilter = MusicFilter.ALL): MusicPage =
         MusicParse.page(ask("search", buildJsonObject { put("query", query); filter.params?.let { put("params", it) } }))
@@ -136,24 +146,35 @@ open class MusicCatalog(
     /** Your own library: playlists, albums and artists. Empty when signed out. */
     open fun library(): List<MusicShelf> {
         if (account()?.signedIn != true) return emptyList()
+        val main = other()
+        if (main == null) return lists(account()!!)
+        // Your music channel's own first, then what the main channel has.
+        val mine = lists(account()!!); val theirs = lists(main)
+        return LIBRARY.mapNotNull { (_, title) ->
+            val a = mine.firstOrNull { it.title == title }?.items.orEmpty()
+            val b = theirs.firstOrNull { it.title == title }?.items.orEmpty().filter { x -> a.none { it.key == x.key } }
+                .map { if (it is MusicItem.Group && it.id.startsWith("VL")) it.copy(id = MAIN + it.id) else it }
+            (a + b).takeIf { it.isNotEmpty() }?.let { MusicShelf(title, it) }
+        }
+    }
+
+    private fun lists(web: YtWeb): List<MusicShelf> {
         return LIBRARY.mapNotNull { (id, title) ->
-            val items = runCatching { mine(id) }.getOrNull()?.shelves?.flatMap { it.items }?.filterIsInstance<MusicItem.Group>()?.filter { it.kind != MusicItem.Kind.PAGE }.orEmpty()
+            val items = runCatching { MusicParse.page(web.post("browse", buildJsonObject { put("browseId", id) })) }.getOrNull()?.shelves?.flatMap { it.items }?.filterIsInstance<MusicItem.Group>()?.filter { it.kind != MusicItem.Kind.PAGE }.orEmpty()
             if (items.isEmpty()) null else MusicShelf(title, items.distinctBy { it.key })
         }
     }
 
-    private fun mine(id: String): MusicPage = MusicParse.page(account()!!.post("browse", buildJsonObject { put("browseId", id) }))
-
     private fun browse(id: String, params: String): MusicPage =
         MusicParse.page(ask("browse", buildJsonObject {
-            put("browseId", id)
+            put("browseId", id.removePrefix(MAIN))
             if (params.isNotBlank()) put("params", params)
             // The charts of this country, whatever network the phone is on.
             if (id == CHARTS) putJsonObject("formData") { putJsonArray("selectedValues") { add(gl) } }
-        }))
+        }, "", from(id))).marked(id)
 
-    private fun ask(endpoint: String, body: JsonObject, query: String = ""): JsonObject {
-        val web = account()?.takeIf { it.signedIn }
+    private fun ask(endpoint: String, body: JsonObject, query: String = "", who: YtWeb? = account()): JsonObject {
+        val web = who?.takeIf { it.signedIn }
         if (web != null) {
             try { return web.post(endpoint, body, query) } catch (e: YtWebException) { /* everyone's page still opens */ }
         }
@@ -188,6 +209,9 @@ open class MusicCatalog(
         const val EXPLORE = "FEmusic_explore"
         /** Your liked songs, as a playlist. */
         val LIKED = MusicItem.Group("VLLM", "Liked songs")
+        /** Before the id of a list that's the main channel's, while songs have a channel of their own. */
+        const val MAIN = "main:"
+        val LIKED_MAIN = MusicItem.Group(MAIN + "VLLM", "Liked on your main channel")
         private val LIBRARY = listOf("FEmusic_liked_playlists" to "Playlists", "FEmusic_liked_albums" to "Albums", "FEmusic_library_corpus_track_artists" to "Artists")
         private const val AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
         /** A radio's id: the list that goes on after a song. */

@@ -151,4 +151,40 @@ class YtWebTest {
         assertEquals("Chai and rain", l.title)
         assertEquals(1204, l.count)
     }
+
+    @Test fun anotherChannelOfTheAccountIsNamedInEveryCall() {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val stats = server.url("/api/stats/playback?docid=aaaaaaaaaaa").toString()
+            server.enqueue(MockResponse().setBody("""{"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"$stats"},"videostatsWatchtimeUrl":{"baseUrl":"$stats"}}}"""))
+            repeat(3) { server.enqueue(MockResponse().setBody("{}")) }
+            val at = server.url("/").toString().trimEnd('/')
+            val songs = YtWeb(OkHttpClient(), YtSite.MUSIC, { cookies }, base = at, page = "P1")
+            val v = songs.viewing("aaaaaaaaaaa")!!
+            songs.viewingStarted(v); songs.viewingWatched(v, 0.0, 9.0, 10)
+            val ask = server.takeRequest()
+            assertEquals("P1", ask.getHeader("X-Goog-PageId"))
+            assertEquals("P1", Json.parseToJsonElement(ask.body.readUtf8()).jsonObject["context"]!!.jsonObject["user"]!!.jsonObject["onBehalfOfUser"]!!.jsonPrimitive.content)
+            repeat(2) { server.takeRequest().let { r -> assertEquals("P1", r.getHeader("X-Goog-PageId")); assertTrue(r.getHeader("Authorization")!!.startsWith("SAPISIDHASH")) } }
+            // The main channel is asked for as before, without any of it.
+            YtWeb(OkHttpClient(), YtSite.MUSIC, { cookies }, base = at).like("aaaaaaaaaaa")
+            val plain = server.takeRequest()
+            assertEquals(null, plain.getHeader("X-Goog-PageId")); assertTrue("onBehalfOfUser" !in plain.body.readUtf8())
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test fun readsTheChannelsOfAnAccount() {
+        fun item(name: String, tokens: String, more: String = "") = """{"accountItem":{"accountName":{"simpleText":"$name"}$more,"serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[$tokens]}}}}"""
+        val l = YtParse.profiles(Json.parseToJsonElement("""{"contents":[
+            ${item("Me", """{"datasyncIdToken":{"datasyncIdToken":"42||"}},{"accountSigninToken":{"signinUrl":"/signin?authuser=0"}}""", ""","isSelected":true""")},
+            ${item("Songs", """{"pageIdToken":{"pageId":"77"}}""")},
+            ${item("Other", """{"datasyncIdToken":{"datasyncIdToken":"88||42"}}""", ""","hasChannel":false""")}]}"""))
+        assertEquals(listOf("", "77", "88"), l.map { it.pageId })
+        assertEquals(listOf(true, false, false), l.map { it.main })
+        assertEquals("https://www.youtube.com/signin?authuser=0", l[0].signIn)
+        assertEquals(listOf(true, true, false), l.map { it.hasChannel })
+    }
 }

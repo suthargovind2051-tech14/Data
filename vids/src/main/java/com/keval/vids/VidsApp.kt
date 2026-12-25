@@ -56,7 +56,7 @@ open class VidsApp : Application() {
     val speaker by lazy { com.keval.vids.player.Speaker(this) }
 
     /** YouTube Music (a stand-in in tests). */
-    open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country)
+    open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country, other = { account.mainMusic.takeIf { account.music.web != null } })
 
     override fun onCreate() {
         super.onCreate()

@@ -132,8 +132,11 @@ class Outbox(private val file: File, private val clock: () -> Long = System::cur
     fun nextPage(): Seen? = data.seen.firstOrNull { it.state == Reached.PAGE }
     fun pageDone(key: Long) = edit(key) { it.copy(state = Reached.SENT, told = true, paged = true, sentAt = clock()) }
 
-    /** Your YouTube history as it was at [asked], newest first: what's in it has arrived. */
-    fun listed(ids: List<String>, paused: Boolean, asked: Long) = change { d ->
+    /** Neither way worked, and there's no other. */
+    fun missed(key: Long) = edit(key) { it.copy(told = true, state = Reached.MISSED, parts = emptyList()) }
+
+    /** Your YouTube history as it was at [asked], newest first: what's in it has arrived. [page]: YouTube's own page can add the rest. */
+    fun listed(ids: List<String>, paused: Boolean, asked: Long, page: Boolean = true) = change { d ->
         var newer = 0
         val seen = d.seen.asReversed().map { s ->
             // An old viewing of the same video further down the list proves nothing.
@@ -142,7 +145,7 @@ class Outbox(private val file: File, private val clock: () -> Long = System::cur
             when {
                 s.state == Reached.WAITING || s.state == Reached.LISTED || s.sentAt >= asked -> s
                 there && s.state != Reached.PAGE -> s.copy(state = Reached.LISTED)
-                s.state == Reached.SENT && asked - s.sentAt > PATIENCE_MS -> if (s.paged || paused) s.copy(state = Reached.MISSED) else s.copy(state = Reached.PAGE)
+                s.state == Reached.SENT && asked - s.sentAt > PATIENCE_MS -> if (s.paged || paused || !page) s.copy(state = Reached.MISSED) else s.copy(state = Reached.PAGE)
                 else -> s
             }
         }.asReversed()
@@ -202,9 +205,26 @@ class Outbox(private val file: File, private val clock: () -> Long = System::cur
             }
         }
 
-        fun word(s: Seen): String = when {
+        /** The same for songs, which go to the music channel. */
+        fun songs(d: OutboxData): String {
+            val last = d.seen.takeLast(20)
+            val listed = last.count { it.state == Reached.LISTED }
+            val waiting = last.count { it.unsent && it.state != Reached.SENT }
+            val missed = last.count { it.state == Reached.MISSED }
+            fun n(k: Int) = if (k == 1) "1 song" else "$k songs"
+            return when {
+                last.isEmpty() -> "Play a song, and Vidzy checks that it arrives"
+                missed == last.size -> "YouTube Music doesn't show the songs sent to it yet"
+                waiting > 0 -> if (listed > 0) "${n(listed)} arrived, ${n(waiting)} waiting" else "${n(waiting)} waiting to be sent"
+                listed == 0 -> "Sent. Checking your music channel"
+                listed == 1 -> "The last song you played is in your music channel"
+                else -> "$listed of the last ${last.size} songs are in your music channel"
+            }
+        }
+
+        fun word(s: Seen, song: Boolean = false): String = when {
             s.unsent && s.state != Reached.SENT -> "Waiting to be sent"
-            s.state == Reached.LISTED -> "In your YouTube history"
+            s.state == Reached.LISTED -> if (song) "In your music channel" else "In your YouTube history"
             s.state == Reached.PAGE -> "Added when nothing is playing"
             s.state == Reached.MISSED -> "Not shown by YouTube"
             else -> "Sent, not seen there yet"

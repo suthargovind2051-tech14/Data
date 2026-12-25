@@ -329,6 +329,15 @@ class AppModel(val scope: CoroutineScope, private val tv: () -> Boolean = { fals
                 if (subs.loaded) subs.load()
             }
         }
+        // Another channel for songs: YouTube Music's lists are that channel's now.
+        scope.launch {
+            app.account.music.state.map { it.channel?.pageId }.distinctUntilChanged().drop(1).collect {
+                songs.reset()
+                musicPagers.clear()
+                musicLists.clear()
+                account++
+            }
+        }
     }
 }
 

@@ -417,14 +417,16 @@ class VidsPlayer(
                 _watch.value = full
                 _upNext.value = _upNext.value.fill(full.video)
                 if (!account.state.value.signedIn) general(full, "")
-                library.watched(full.video, isSong)
-                if (isSong) library.played(full.video)
+                // A song's still picture opened from anywhere is a song too, here and to YouTube.
+                val toMusic = isSong || library.data.value.apart.pictureOnly(w.video)
+                library.watched(full.video, toMusic)
+                if (toMusic) library.played(full.video)
                 val durMs = full.video.durationSec * 1000
                 // Where you stopped here, else where YouTube says you stopped on another device.
                 val saved = library.position(v.id).takeIf { it > 0 } ?: v.watched.takeIf { it in 1..94 }?.let { durMs * it / 100 } ?: 0L
                 val resume = saved.takeIf { it > 5_000 && (durMs == 0L || it < durMs - 15_000) } ?: 0L
                 val start = startMs ?: if (full.video.live || isSong) 0 else resume
-                time.begin(full.video, start)
+                time.begin(full.video, start, song = toMusic)
                 play(full, start, exo.playWhenReady)
             } catch (e: CancellationException) {
                 throw e

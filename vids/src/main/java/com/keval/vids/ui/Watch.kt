@@ -684,7 +684,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
             }
         }
         item(key = "actions") {
-            val liked = data.liked.any { it.id == v.id }
+            val liked = data.likes(v.id)
             val later = data.later.any { it.id == v.id }
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {

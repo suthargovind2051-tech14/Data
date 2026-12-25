@@ -1,7 +1,7 @@
 # Vidzy (was Vidzee, Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 24 December 2026, for version 1.0.112.
+Prepared 25 December 2026, for version 1.0.113 (a test version, see section 3).
 
 ## 1. What to attach to the new chat
 
@@ -22,7 +22,7 @@ Vidzy plays YouTube videos without ads, on phones, tablets, rear seat screens th
 |---|---|
 | App name | Vidzy, set once in `gradle.properties` (`appName`). It was Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.112, versionCode 112 |
+| This version | 1.0.113, versionCode 113 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -32,6 +32,16 @@ It started inside the Vibe Music project and shares that project's `core` engine
 ## 3. What it does today
 
 **Published on 25 December 2026:** 1.0.112, signed with the owner's key, is in "Unskip updates". The owner agreed to open that folder to anyone with the link. The public list and the download were checked from outside: the parts put together have the SHA-256 in the json. Open: the owner's phone said "App not installed" for the APK opened by hand; the file's package, version, certificate and alignment are right, cause not known yet.
+
+**New in 1.0.113 (test version): songs on a channel of their own**
+YouTube and YouTube Music share one history per channel, so songs filled the owner's video suggestions with still pictures. They want YouTube's and YouTube Music's real suggestions, not something learned on the device, and agreed to a second channel in the same Google account (25 December 2026).
+1. **How:** `YtWeb(page = ...)` acts as another channel (`X-Goog-PageId` and `onBehalfOfUser`, as yt-dlp, ytmusicapi and youtubei.js do). `data/MusicSide.kt` holds that channel, its own outbox (`music.json`), its likes and its checks. `YtAccount.musicWeb` is that channel, so YouTube Music's Home, radio and autoplay are too; `mainMusic` is the main one, for its playlists and "Liked on your main channel".
+2. **A song is never told to the main channel.** Without a music channel it is told to nobody. YouTube's hidden watch page (`WatchMarker`) is never used for songs. `MusicSide.choose` asks YouTube who it is acting as before it accepts a channel. The first song is a trial: the video history is read before and after, and if the song turns up there, sending stops (`MusicState.stopped`).
+3. **Setting up:** Settings, "Music channel" (`ui/MusicChannelActivity.kt`). YouTube's own page makes the channel and the app notices it. That page may switch the browser to the new channel, so the app opens the main channel's sign-in link afterwards (`YtAccount.MAIN_CHANNEL`, `away`). On TV you only pick; the channel is made on the phone.
+4. **Video side:** `LibraryData.videos` is the history without songs, and Home leaves out "- Topic" still pictures (`SongsApart` in `core/.../WatchHistory.kt`). `history` stays a full copy of YouTube's.
+5. Copying liked songs to the music channel only happens when picked in Settings.
+
+**Not known until it is tried on a real account:** whether YouTube counts plays for the second channel this way, and how its channel page behaves in the app's browser. If it refuses, the agreed way back is learning on the device.
 
 **New in 1.0.112: Aura on the TV, and larger pictures in Android Auto**
 The owner saw drawings of the TV and said "Yes do aura for mobile tv and tablet and a android auto and build the app" (25 December 2026).
@@ -257,7 +267,7 @@ core/src/main/kotlin/com/keval/music/core/
   everything else       Vibe Music's engine, not used by Unskip except small shared helpers
 ```
 
-## 7. State of 1.0.112
+## 7. State of 1.0.113
 
 | Check | Result |
 |---|---|

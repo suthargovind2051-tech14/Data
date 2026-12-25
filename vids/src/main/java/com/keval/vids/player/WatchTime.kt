@@ -10,17 +10,18 @@ import com.keval.vids.data.YtAccount
  * left after five seconds must not count like one watched to the end.
  */
 class WatchTime(private val player: Player, private val account: YtAccount) : Player.Listener {
-    private var viewing: YtAccount.Viewing? = null
+    /** Whom to tell which part was watched. */
+    private var viewing: ((Double, Double) -> Unit)? = null
     /** Where the stretch being watched began, or -1 while nothing plays. */
     private var from = -1L
     private var step = FIRST_MS
 
     init { player.addListener(this) }
 
-    /** [v] opens, from [atMs]. */
-    fun begin(v: Video, atMs: Long) {
+    /** [v] opens, from [atMs]. A [song] is only ever told to the music channel, a video only to the main one. */
+    fun begin(v: Video, atMs: Long, song: Boolean = false) {
         end()
-        viewing = account.viewing(v, atMs / 1000.0)
+        viewing = if (song) account.music.viewing(v, atMs / 1000.0)?.let { it::part } else account.viewing(v, atMs / 1000.0)?.let { it::part }
         step = FIRST_MS
         if (player.isPlaying) from = player.currentPosition
     }
@@ -55,7 +56,7 @@ class WatchTime(private val player: Player, private val account: YtAccount) : Pl
 
     private fun tell(to: Long) {
         val v = viewing ?: return
-        if (from in 0..to - LEAST_MS) v.part(from / 1000.0, to / 1000.0)
+        if (from in 0..to - LEAST_MS) v(from / 1000.0, to / 1000.0)
     }
 
     private companion object {

@@ -343,6 +343,8 @@ fun SettingsScreen(nav: Nav) {
         val account = app.account
         val st by account.state.collectAsState()
         val sent by account.sent.collectAsState()
+        val music by account.music.state.collectAsState()
+        val songsSent by account.music.sent.collectAsState()
         LazyColumn(Modifier.weight(1f)) {
             item { Group("Account") }
             if (st.signedIn) {
@@ -357,6 +359,9 @@ fun SettingsScreen(nav: Nav) {
                 item { SwitchRow("Add to YouTube history", "What you watch and search for here goes into your YouTube history", ytHistory) { s.ytHistory.value = it } }
                 item { ValueRow("Your videos on YouTube", Outbox.line(sent)) { pick = "sent" } }
                 item { ValueRow("Sign out", "Your likes and subscriptions stay in $APP_NAME") { account.signOut() } }
+                item { Group("Music") }
+                item { ValueRow("Music channel", musicLine(music)) { pick = if (music.channel == null) null else "music"; if (music.channel == null) setUpMusic(ctx) } }
+                if (music.channel != null && !music.stopped) item { ValueRow("Your songs on YouTube Music", Outbox.songs(songsSent)) { pick = "songs" } }
             } else {
                 item { ValueRow("Sign in to YouTube", "Sync your history, likes, Watch later, playlists and subscriptions, and comment") { account.requestSignIn() } }
                 item {
@@ -405,34 +410,58 @@ fun SettingsScreen(nav: Nav) {
         "theme" -> Picker("Appearance", listOf(Triple(0, "Use device theme", ""), Triple(1, "Light theme", ""), Triple(2, "Dark theme", "")), theme, onDismiss = { pick = null }) { s.theme.value = it }
         "clearHistory" -> ClearHistorySheet(onDismiss = { pick = null })
         "sent" -> SentSheet(onDismiss = { pick = null })
+        "songs" -> SentSheet(songs = true, onDismiss = { pick = null })
+        "music" -> Picker("Music channel", MUSIC_CHOICES, -1, onDismiss = { pick = null }) { musicChoice(it, ctx) }
     }
 }
+
+/** One line on where songs go. */
+internal fun musicLine(m: com.keval.vids.data.MusicState): String = when {
+    m.channel == null -> "Set up a channel for your songs. Until then, songs aren't added to YouTube"
+    m.stopped -> "Stopped: YouTube put a song into your video history. Pick the channel again to retry"
+    else -> "Songs go to ${m.channel.name}, videos stay on your main channel"
+}
+
+internal val MUSIC_CHOICES = listOf(
+    Triple(1, "Change channel", "Pick another channel or make a new one"),
+    Triple(2, "Copy my liked songs to it", "YouTube Music then knows your taste from the start. Your main channel keeps them too"),
+    Triple(3, "Stop using a music channel", "The channel stays on YouTube, but songs aren't added to it"),
+    Triple(0, "Cancel", ""),
+)
+
+internal fun musicChoice(n: Int, ctx: android.content.Context) {
+    val account = VidsApp.app.account
+    when (n) { 1 -> setUpMusic(ctx); 2 -> account.copyLikes(); 3 -> account.music.drop() }
+}
+
+internal fun setUpMusic(ctx: android.content.Context) = ctx.startActivity(android.content.Intent(ctx, MusicChannelActivity::class.java))
 
 /** What you watched here lately and whether it's in your YouTube history, looked up there. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SentSheet(onDismiss: () -> Unit) {
+private fun SentSheet(songs: Boolean = false, onDismiss: () -> Unit) {
     val account = VidsApp.app.account
-    val sent by account.sent.collectAsState()
-    LaunchedEffect(Unit) { if (sent.seen.isNotEmpty()) account.checkNow() }
+    val sent by (if (songs) account.music.sent else account.sent).collectAsState()
+    val check = { if (songs) account.music.checkNow() else account.checkNow() }
+    LaunchedEffect(Unit) { if (sent.seen.isNotEmpty()) check() }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = V.sheet) {
         LazyColumn(Modifier.padding(bottom = 18.dp)) {
             item {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Your videos on YouTube", style = Type.header, color = V.ink)
-                    Text(Outbox.line(sent) + if (sent.checkedAt > 0) " · checked ${ago(sent.checkedAt)}" else "", style = Type.meta, color = V.ink2)
+                    Text(if (songs) "Your songs on YouTube Music" else "Your videos on YouTube", style = Type.header, color = V.ink)
+                    Text((if (songs) Outbox.songs(sent) else Outbox.line(sent)) + if (sent.checkedAt > 0) " · checked ${ago(sent.checkedAt)}" else "", style = Type.meta, color = V.ink2)
                 }
             }
             items(sent.seen.takeLast(20).reversed(), key = { it.key }) { v ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(v.title.ifBlank { "Video" }, style = Type.body.copy(fontSize = 15.sp), color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(Outbox.word(v), style = Type.meta, color = V.ink2)
+                        Text(v.title.ifBlank { if (songs) "Song" else "Video" }, style = Type.body.copy(fontSize = 15.sp), color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(Outbox.word(v, songs), style = Type.meta, color = V.ink2)
                     }
                     if (v.state == Reached.LISTED) Icon(Icons.Rounded.Check, null, tint = V.ink, modifier = Modifier.padding(start = 12.dp).size(20.dp))
                 }
             }
-            item { SheetRow(Icons.Rounded.Refresh, "Check again") { account.checkNow() } }
+            item { SheetRow(Icons.Rounded.Refresh, "Check again") { check() } }
         }
     }
 }

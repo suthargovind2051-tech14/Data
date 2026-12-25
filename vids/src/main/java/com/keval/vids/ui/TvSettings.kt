@@ -77,6 +77,9 @@ fun TvSettings(nav: Nav) {
     var back by remember { mutableStateOf<FocusRequester?>(null) }
     TvFocus(first)
     // Closing a list of choices goes back to the row it came from.
+    val music by app.account.music.state.collectAsState()
+    val songsSent by app.account.music.sent.collectAsState()
+    val ctx = LocalContext.current
     fun closed() { choice = null; signOut = false; details = false; reached = false; val b = back; scope { delay(60); runCatching { b?.requestFocus() } } }
 
     Row(Modifier.fillMaxSize()) {
@@ -93,6 +96,8 @@ fun TvSettings(nav: Nav) {
                 if (st.error != null && st.details.isNotBlank()) item { TvSetting("What went wrong", "Details you can take a picture of") { back = it; details = true } }
                 if (st.signedIn) item { TvSetting("Add to YouTube history", "What you watch and search for here goes into your YouTube history", on = ytHistory) { s.ytHistory.value = !ytHistory } }
                 if (st.signedIn) item { TvSetting("Your videos on YouTube", Outbox.line(sent)) { back = it; reached = true } }
+                if (st.signedIn) item { TvSetting("Music channel", musicLine(music)) { back = it; if (music.channel == null) setUpMusic(ctx) else choice = Choice("Music channel", musicLine(music), MUSIC_CHOICES, -1) { n -> musicChoice(n, ctx) } } }
+                if (st.signedIn && music.channel != null && !music.stopped) item { TvSetting("Your songs on YouTube Music", Outbox.songs(songsSent)) { app.account.music.checkNow() } }
                 item { TvGroup("Playing") }
                 item { TvSetting("Autoplay next video", "When a video ends, play the next one", on = autoplay) { s.autoplay.value = !autoplay } }
                 item { TvSetting("Video quality", MODES[wifi.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality", "", MODES, wifi) { m -> s.wifiMode.value = m } } }

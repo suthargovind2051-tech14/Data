@@ -45,6 +45,10 @@ import com.keval.vids.ui.Page
 import com.keval.vids.ui.Root
 import com.keval.vids.ui.VidsTheme
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -513,5 +517,40 @@ class TouchScreensTest {
         rule.onAllNodes(hasScrollToNodeAction())[2].performScrollToNode(hasText("Cricket"))
         rule.onNodeWithText("Cricket").assertIsDisplayed()
         shot("phone-4-signed-out")
+    }
+
+    private val made = com.keval.music.core.yt.WebProfile("My Music", "@mymusic", "", PAGE)
+
+    private fun musicChannel(name: String, dark: Boolean) {
+        start(dark = dark)
+        rule.runOnIdle { nav.push(Page.Settings) }
+        rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
+        rule.onNodeWithText("Music channel").performScrollTo().assertIsDisplayed()
+        shot("$name-12-music-off")
+        rule.runOnUiThread { MainScope().launch { app.account.music.choose(made) } }
+        waitFor("the channel") { app.account.music.state.value.channel != null }
+        rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
+        assertTrue(seen("Songs go to My Music, videos stay on your main channel"))
+        shot("$name-13-music-on")
+        rule.onNodeWithText("Music channel").performClick()
+        rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        rule.onNodeWithText("Copy my liked songs to it").assertIsDisplayed()
+        shot("$name-14-music-choices")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun musicChannelOnAPhone() = musicChannel("phone", dark = true)
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-notnight-mdpi") fun musicChannelOnAHeadrest() = musicChannel("headrest-1024x600", dark = false)
+
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun pickingAChannelForSongs() {
+        var list by androidx.compose.runtime.mutableStateOf(emptyList<com.keval.music.core.yt.WebProfile>())
+        var picked = ""
+        rule.setContent { VidsTheme(dark = true) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.keval.vids.ui.V.bg)) { com.keval.vids.ui.PickChannel(list, if (list.isEmpty()) "" else PAGE, "", { picked = it.pageId }, {}) } } }
+        rule.onNodeWithText("Make it on YouTube").assertIsDisplayed()
+        shot("phone-15-channel-none")
+        rule.runOnUiThread { list = listOf(made) }
+        rule.waitForIdle()
+        shot("phone-16-channel-new")
+        rule.onNodeWithText("My Music").performClick()
+        assertEquals(PAGE, picked)
     }
 }

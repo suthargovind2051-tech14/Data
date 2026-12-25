@@ -23,6 +23,8 @@ import com.keval.music.core.vids.keep
 import com.keval.music.core.vids.hitsOf
 import com.keval.music.core.vids.toVideo
 import com.keval.music.core.yt.WebAccount
+import com.keval.music.core.yt.WebProfile
+import com.keval.music.core.yt.YtAuth
 import com.keval.music.core.yt.WebNext
 import com.keval.music.core.yt.WebPage
 import com.keval.music.core.yt.WebSearch
@@ -83,7 +85,9 @@ class YtAccount(private val app: Context, private val library: Library, private 
     private val vault = SessionVault(app, "youtube")
     private val web = YtWeb(client, YtSite.YOUTUBE, { vault.load() }, gl = country)
     /** The same sign-in at YouTube Music. */
-    val musicWeb = YtWeb(client, YtSite.MUSIC, { vault.load() }, gl = country)
+    val mainMusic = YtWeb(client, YtSite.MUSIC, { vault.load() }, gl = country)
+    /** YouTube Music as the channel songs go to; as the main one while there's none. */
+    val musicWeb: YtWeb get() = music.web ?: mainMusic
     private val _state = MutableStateFlow(
         AccountState(
             signedIn = vault.load() != null,
@@ -104,6 +108,10 @@ class YtAccount(private val app: Context, private val library: Library, private 
     /** Screens ask for sign-in here; the activity opens the sign-in page. */
     val signInRequests: SharedFlow<Unit> = _signInRequests.asSharedFlow()
 
+    /** Songs on a channel of their own, apart from your videos. */
+    val music = MusicSide(app, library, client, country, { vault.load() }, scope,
+        ready = { state.value.signedIn && !state.value.ended }, record = { recordHistory() }, mainHistory = { call { watchHistory(60) }.videos.map { it.id } }, toast = ::toast)
+
     private val syncLock = Mutex()
     /** True while something plays (the history helper waits until it stops). */
     var playing: () -> Boolean = { false }
@@ -117,7 +125,8 @@ class YtAccount(private val app: Context, private val library: Library, private 
     /** The video open now, whose place here is newer than YouTube's. */
     var watching: () -> String? = { null }
     private val marker by lazy {
-        WatchMarker(app, vault, busy = { playing() || state.value.signingIn || !state.value.signedIn }, next = { outbox.nextPage()?.let { it.key to it.id } }, done = { outbox.pageDone(it); checkSoon() })
+        WatchMarker(app, vault, busy = { playing() || state.value.signingIn || !state.value.signedIn }, next = { outbox.nextPage()?.let { it.key to it.id } }, done = { outbox.pageDone(it); away = false; checkSoon() },
+            page = { id -> "https://m.youtube.com/watch?v=$id".let { if (away) MAIN_CHANNEL + java.net.URLEncoder.encode(it, "UTF-8") else it } })
     }
 
     init {
@@ -125,10 +134,12 @@ class YtAccount(private val app: Context, private val library: Library, private 
             if (on) _disliked.update { s -> s - v.id }
             change(Change.RATING, v.id, if (on) Change.LIKE else Change.NONE)
         }
+        library.songsApart = { music.web != null }
+        library.onLikeSong = { v, on -> music.liked(v, on) }
         library.onSub = { c, on -> YtAccountApi.channelId(c.url)?.let { change(Change.SUB, it, if (on) Change.ON else Change.OFF) } }
         library.onLater = { v, on -> change(Change.LATER, v.id, if (on) Change.ON else Change.OFF) }
         // A connection came back: what was waiting goes now.
-        Network.onBack(app) { flush() }
+        Network.onBack(app) { flush(); music.flush() }
     }
 
     fun requestSignIn() {
@@ -154,7 +165,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
         val kept = vault.save(cookies)
         val first = !prefs.getBoolean("signedIn", false)
         // Someone else's account: nothing that waited for the other one goes into it.
-        if (me != null && (prefs.getString("email", "").orEmpty() to prefs.getString("handle", "").orEmpty()).let { (e, h) -> e.isNotBlank() && me.email.isNotBlank() && e != me.email || h.isNotBlank() && me.handle.isNotBlank() && h != me.handle }) outbox.clear()
+        if (me != null && (prefs.getString("email", "").orEmpty() to prefs.getString("handle", "").orEmpty()).let { (e, h) -> e.isNotBlank() && me.email.isNotBlank() && e != me.email || h.isNotBlank() && me.handle.isNotBlank() && h != me.handle }) { outbox.clear(); music.drop() }
         prefs.edit().putBoolean("signedIn", true).putBoolean("merged", !first && prefs.getBoolean("merged", false)).apply()
         if (me != null) saveMe(me)
         _state.update { it.copy(signedIn = true, signingIn = false, error = null, ended = false, details = "", signIns = it.signIns + 1) }
@@ -181,6 +192,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
         _disliked.value = emptySet()
         asked = null
         outbox.clear()
+        music.drop()
         library.clearYouTube()
         _state.value = AccountState()
     }
@@ -234,7 +246,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
         } finally {
             flushLock.unlock()
         }
-        HistoryJob.plan(app, outbox.waiting)
+        HistoryJob.plan(app, outbox.waiting || music.waiting)
         return !outbox.waiting
     }
 
@@ -408,6 +420,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
             }
             val now = System.currentTimeMillis()
             prefs.edit().putLong("lastSync", now).apply()
+            music.sync()
             _state.update { it.copy(syncing = false, lastSync = now, error = null, ended = false, details = "") }
             flush()
             marker.wake()
@@ -427,6 +440,39 @@ class YtAccount(private val app: Context, private val library: Library, private 
 
     /** Syncs when the last one is a while ago (the car opened the app without its screen). */
     fun syncIfStale() { if (System.currentTimeMillis() - state.value.lastSync > EVERY_MS) syncNow() }
+
+    // ---- A channel for songs ----
+
+    /** The app's own browser may still act as another channel than the main one. */
+    private var away: Boolean
+        get() = prefs.getBoolean("away", false)
+        set(v) { prefs.edit().putBoolean("away", v).apply() }
+
+    /**
+     * The channels of your Google account. While YouTube's own page is open ([browser]) its newer
+     * cookies are used. Nothing here ends the sign-in: this only looks.
+     */
+    suspend fun channels(browser: Boolean = false): List<WebProfile> = withContext(Dispatchers.IO) {
+        val c = CookieManager.getInstance().takeIf { browser }?.getCookie("https://www.youtube.com")?.takeIf { YtAuth.signedIn(it) } ?: vault.load()
+        YtWeb(client, YtSite.YOUTUBE, { c }, gl = country).channels()
+    }
+
+    /** Puts the sign-in into the app's own browser, for YouTube's page that makes a channel. */
+    fun lendToBrowser() { away = true; WatchMarker.restore(vault) }
+
+    /** Takes the sign-in back from it: the old one may have stopped working. */
+    fun takeFromBrowser(back: Boolean) {
+        if (back) away = false
+        CookieManager.getInstance().getCookie("https://www.youtube.com")?.takeIf { YtAuth.signedIn(it) && it != vault.load() }?.let { vault.save(it) }
+    }
+
+    /** Copies your liked songs to the music channel, because you asked for it. */
+    fun copyLikes() {
+        scope.launch {
+            val n = runCatching { music.copyLikes(mainMusic) }.getOrElse { if (it is CancellationException) throw it; toast("Couldn't read your liked songs. Try again."); return@launch }
+            toast(if (n == 0) "Your music channel already has them all" else "Copying $n liked songs to your music channel")
+        }
+    }
 
     // ---- Playlists and comments ----
 
@@ -575,6 +621,8 @@ class YtAccount(private val app: Context, private val library: Library, private 
     companion object {
         /** Sync this often while the app is open. */
         const val EVERY_MS = 3 * 60_000L
+        /** YouTube's page that makes a browser act as the account's main channel, then goes on to the address after it. */
+        const val MAIN_CHANNEL = "https://www.youtube.com/signin?action_handle_signin=true&authuser=0&next="
         private const val ENDED = "Your YouTube sign-in ended. Sign in again to keep syncing."
     }
 }

@@ -39,7 +39,10 @@ data class LibraryData(
     val hidden: HiddenHistory = HiddenHistory(),
     /** Songs played on the Music side, newest first, with their covers. */
     val songs: List<Video> = emptyList(),
+    /** Songs liked on the music channel, when there is one. [liked] is the main channel's. */
+    val likedSongs: List<Video> = emptyList(),
 ) {
+    fun likes(id: String): Boolean = liked.any { it.id == id } || likedSongs.any { it.id == id }
     /** Tells songs from videos in [history], which has both, as YouTube's has. */
     val apart: SongsApart by lazy { SongsApart(history, songs) }
     /** The Video side's history: [history] without the songs. */
@@ -122,17 +125,25 @@ class Library(private val file: File) {
 
     /** Told when you like, subscribe, save for later or watch, so your YouTube account can follow. */
     var onLike: ((Video, Boolean) -> Unit)? = null
+    var onLikeSong: ((Video, Boolean) -> Unit)? = null
+    /** Songs you like have a channel of their own to go to. */
+    var songsApart: () -> Boolean = { false }
     var onSub: ((Channel, Boolean) -> Unit)? = null
     var onLater: ((Video, Boolean) -> Unit)? = null
 
     // Liked and Watch later.
     fun isLiked(id: String) = data.value.liked.any { it.id == id }
-    fun toggleLiked(v: Video): Boolean {
-        val on = !isLiked(v.id)
-        setLiked(v, on)
-        onLike?.invoke(v, on)
+    fun toggleLiked(v: Video, song: Boolean = data.value.apart.inMusic(v)): Boolean {
+        val here = isLiked(v.id); val there = data.value.likedSongs.any { it.id == v.id }
+        val on = !here && !there
+        // Taken back wherever it was liked.
+        if (there || on && song && songsApart()) { setLikedSong(v, on); onLikeSong?.invoke(v, on) }
+        if (here || on && !(song && songsApart())) { setLiked(v, on); onLike?.invoke(v, on) }
         return on
     }
+
+    fun setLikedSong(v: Video, on: Boolean) = change { d -> d.copy(likedSongs = (if (on) listOf(v) else emptyList()) + d.likedSongs.filter { it.id != v.id }) }
+    fun setLikedSongs(l: List<Video>) = change { d -> d.copy(likedSongs = l) }
 
     /** Likes or unlikes here only (no YouTube call). */
     fun setLiked(v: Video, on: Boolean) = change { d ->

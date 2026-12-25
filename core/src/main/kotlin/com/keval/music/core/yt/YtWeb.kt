@@ -50,6 +50,16 @@ object YtAuth {
 /** Who's signed in. */
 data class WebAccount(val name: String, val handle: String = "", val photo: String = "", val channelId: String = "", val email: String = "")
 
+/** A channel of the account that's signed in. [pageId]: how to act as it; blank for the account's own main channel. */
+data class WebProfile(
+    val name: String, val handle: String = "", val photo: String = "", val pageId: String = "",
+    val selected: Boolean = false, val hasChannel: Boolean = true,
+    /** The page that makes a browser act as this channel. */
+    val signIn: String = "",
+) {
+    val main: Boolean get() = pageId.isBlank()
+}
+
 /** A video or song from your account (history, likes, a playlist...). */
 data class WebVideo(
     val id: String,
@@ -143,6 +153,8 @@ class YtWeb(
     private val gl: String = "IN",
     /** Where requests go (YouTube itself; a test server in tests). */
     private val base: String = site.origin,
+    /** The channel of the account to act as; blank for its main one. Everything asked and told is then that channel's. */
+    val page: String = "",
 ) {
     @Volatile var visitorData: String? = null
     /** How far this device's clock is from YouTube's. A wrong clock (common on car screens) spoils the signature. */
@@ -187,7 +199,10 @@ class YtWeb(
                     put("gl", gl)
                     visitorData?.let { put("visitorData", it) }
                 }
-                putJsonObject("user") { put("lockedSafetyMode", false) }
+                putJsonObject("user") {
+                    put("lockedSafetyMode", false)
+                    if (page.isNotBlank()) put("onBehalfOfUser", page)
+                }
             }
             body.forEach { (k, v) -> put(k, v) }
         }
@@ -202,7 +217,10 @@ class YtWeb(
             .header("X-Youtube-Client-Name", (client?.number ?: site.clientNumber).toString())
             .header("X-Youtube-Client-Version", version)
             .header("User-Agent", client?.ua ?: USER_AGENT)
-            .apply { visitorData?.let { header("X-Goog-Visitor-Id", it) } }
+            .apply {
+                visitorData?.let { header("X-Goog-Visitor-Id", it) }
+                if (page.isNotBlank()) header("X-Goog-PageId", page)
+            }
             .build()
         http.newCall(req).execute().use { res ->
             val text = res.body?.string().orEmpty()
@@ -247,6 +265,12 @@ class YtWeb(
         if (YtParse.firstString(r["responseContext"] ?: JsonObject(emptyMap()), "loggedOut") == "false") return WebAccount("")
         throw YtWebException(401, "Sign in to YouTube again.", "account/account_menu: 200, no account in it")
     }
+
+    /** Every channel of the account that's signed in, the main one too. */
+    fun channels(): List<WebProfile> = YtParse.profiles(post("account/accounts_list", buildJsonObject {
+        put("requestType", "ACCOUNTS_LIST_REQUEST_TYPE_CHANNEL_SWITCHER")
+        put("callCircumstance", "SWITCHING_USERS_FULL")
+    }))
 
     // ---- Lists ---------------------------------------------------------------------------------
 
@@ -494,7 +518,13 @@ class YtWeb(
         val c = cookies() ?: throw YtWebException(401, "Sign in to YouTube first.")
         val b = url.toHttpUrl().newBuilder()
         (mapOf("ver" to "2", "cpn" to v.key, "cmt" to sec(at), "el" to "detailpage") + extra).forEach { (k, x) -> b.setQueryParameter(k, x) }
-        http.newCall(Request.Builder().url(b.build()).header("Cookie", c).header("User-Agent", USER_AGENT).header("Referer", site.origin + "/").header("Origin", site.origin).build()).execute().use { r ->
+        val req = Request.Builder().url(b.build()).header("Cookie", c).header("User-Agent", USER_AGENT).header("Referer", site.origin + "/").header("Origin", site.origin)
+        if (page.isNotBlank()) {
+            // Said as clearly as in every other call: this is the other channel's, not the main one's.
+            req.header("X-Goog-PageId", page).header("X-Goog-AuthUser", "0")
+            YtAuth.sapisid(c)?.let { req.header("Authorization", YtAuth.header(it, site.origin, (clock() + clockOff) / 1000)) }
+        }
+        http.newCall(req.build()).execute().use { r ->
             if (!r.isSuccessful) throw YtWebException(r.code, explain(r.code), "watched: ${r.code}")
         }
     }
@@ -579,6 +609,20 @@ object YtParse {
         val channelId = all(r, "browseEndpoint").mapNotNull { (it as? JsonObject)?.str("browseId") }.firstOrNull { it.startsWith("UC") }.orEmpty()
         return WebAccount(name, text(h["channelHandle"]), thumb(h["accountPhoto"]), channelId, text(h["email"]))
     }
+
+    /** The channels in YouTube's own channel switcher. */
+    fun profiles(r: JsonElement): List<WebProfile> = all(r, "accountItem").mapNotNull { it as? JsonObject }.mapNotNull { a ->
+        val name = text(a["accountName"]).ifBlank { return@mapNotNull null }
+        fun flag(key: String) = (a[key] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
+        val end = a["serviceEndpoint"] ?: JsonObject(emptyMap())
+        // Page id, or the same number as the first half of "page||account" ("account||" is the main channel).
+        val page = firstString(end, "pageId") ?: all(end, "datasyncIdToken").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.firstOrNull()
+            ?.split("||")?.takeIf { it.size == 2 && it[1].isNotBlank() }?.first().orEmpty()
+        WebProfile(
+            name, text(a["channelHandle"]), thumb(a["accountPhoto"]), page, flag("isSelected") == true, flag("hasChannel") != false,
+            firstString(end, "signinUrl").orEmpty().let { if (it.startsWith("/")) YtSite.YOUTUBE.origin + it else it },
+        )
+    }.distinctBy { it.pageId }
 
     /** Everything in a list, in page order: videos, Mixes, playlists, channels and rows of Shorts. */
     fun items(root: JsonElement): List<WebItem> {

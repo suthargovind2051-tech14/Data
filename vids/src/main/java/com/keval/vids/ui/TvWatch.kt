@@ -284,7 +284,7 @@ private fun TvControls(
     val lib = app.library
     val data by lib.data.collectAsState()
     val caption by player.caption.collectAsState()
-    val liked = data.liked.any { it.id == v.id }
+    val liked = data.likes(v.id)
     val dislikedSet by app.account.disliked.collectAsState()
     val disliked = v.id in dislikedSet
     val subscribed = data.subs.any { it.url.trimEnd('/') == v.channelUrl.trimEnd('/') }
@@ -612,7 +612,7 @@ fun TvShorts(model: AppModel, nav: Nav) {
                 Text(v.title, color = Color.White, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 val likes = cache[v.id]?.likes ?: -1
                 if (likes >= 0) Text(VidsText.count(likes) + " likes", color = Color(0xFFDADADA), fontSize = 16.sp)
-                val liked = data.liked.any { it.id == v.id }
+                val liked = data.likes(v.id)
                 val subscribed = data.subs.any { it.url.trimEnd('/') == v.channelUrl.trimEnd('/') }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 6.dp)) {
                     TvButton(if (liked) "Liked" else "Like", if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, on = liked) { lib.toggleLiked(v) }

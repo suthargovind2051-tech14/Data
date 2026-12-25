@@ -220,9 +220,10 @@ fun TvMusicLibrary(model: AppModel, nav: Nav) {
     val data by app.library.data.collectAsState()
     val signedIn = app.account.state.collectAsState().value.signedIn
     val pager = model.musicLibrary()
+    val apart = app.account.music.state.collectAsState().value.channel != null
     val mine = listOfNotNull(
         if (data.songs.isNotEmpty()) MusicShelf("Played here", data.songs.take(100).map { MusicItem.Song(it) }) else null,
-        if (signedIn) MusicShelf("Liked", listOf(com.keval.music.core.vids.MusicCatalog.LIKED)) else null,
+        if (signedIn) MusicShelf("Liked", listOfNotNull(com.keval.music.core.vids.MusicCatalog.LIKED, com.keval.music.core.vids.MusicCatalog.LIKED_MAIN.takeIf { apart })) else null,
     )
     if (mine.isEmpty() && pager.loaded && pager.items.isEmpty()) {
         val fr = remember { FocusRequester() }
@@ -365,8 +366,8 @@ fun TvSong(nav: Nav) {
                     TvRound(Icons.Rounded.SkipNext, "Next") { player.next() }
                     TvRound(Icons.Rounded.Shuffle, "Shuffle") { player.shuffle() }
                     TvRound(if (loop) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (loop) "Repeat is on" else "Repeat") { player.setLoop(!loop) }
-                    val liked = data.liked.any { it.id == v.id }
-                    TvRound(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { app.library.toggleLiked(v) }
+                    val liked = data.likes(v.id)
+                    TvRound(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { app.library.toggleLiked(v, song = true) }
                     TvRound(Icons.Outlined.Radio, "Radio") { player.openSong(v) }
                     TvRound(Icons.Outlined.Lyrics, if (words) "Up next" else "Lyrics") { words = !words }
                     TvRound(Icons.Outlined.OndemandVideo, "Video") { player.showPicture(true) }

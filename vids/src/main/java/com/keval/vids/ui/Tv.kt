@@ -264,7 +264,7 @@ private fun TvVideoMenu(m: TvMenuFor, nav: Nav, onClose: () -> Unit) {
         item { TvPanelRow("Play", icon = Icons.Rounded.PlayArrow, fr = first) { onClose(); if (nav.music) nav.openSong(v) else nav.openVideo(v) } }
         val later = data.later.any { it.id == v.id }
         item { TvPanelRow(if (later) "Remove from Watch later" else "Save to Watch later", icon = Icons.Outlined.WatchLater) { lib.toggleLater(v); close() } }
-        val liked = data.liked.any { it.id == v.id }
+        val liked = data.likes(v.id)
         item { TvPanelRow(if (liked) "Remove from Liked videos" else "Like", icon = Icons.Outlined.ThumbUp) { lib.toggleLiked(v); close() } }
         if (v.channelUrl.isNotBlank()) item { TvPanelRow("Go to channel", v.channel, icon = Icons.Outlined.AccountCircle) { onClose(); nav.openChannel(v.channelUrl, v.channel) } }
         if (m.history) item { TvPanelRow("Remove from history", "Only in $APP_NAME", icon = Icons.Outlined.DeleteOutline) { app.account.removeFromHistory(v, onYouTube = false); close() } }

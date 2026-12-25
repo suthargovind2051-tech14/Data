@@ -78,7 +78,7 @@ class PlaybackService : MediaLibraryService() {
         app.car.changed = { id -> scope.launch { s.notifyChildrenChanged(id, Int.MAX_VALUE, null) } }
         // The Like and Watch later buttons follow the video and your account.
         scope.launch {
-            combine(app.player.video, app.library.data) { v, d -> Triple(v?.id, d.liked.any { it.id == v?.id }, d.later.any { it.id == v?.id }) }
+            combine(app.player.video, app.library.data) { v, d -> Triple(v?.id, v != null && d.likes(v.id), d.later.any { it.id == v?.id }) }
                 .distinctUntilChanged()
                 .collect { (id, liked, later) -> s.setCustomLayout(if (id == null) ImmutableList.of() else buttons(liked, later)) }
         }
@@ -219,7 +219,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
             val v = app.player.video.value
             val ok = v != null && when (customCommand.customAction) {
-                LIKE.customAction -> { app.library.toggleLiked(v); true }
+                LIKE.customAction -> { if (app.player.upNext.value.song) app.library.toggleLiked(v, song = true) else app.library.toggleLiked(v); true }
                 LATER.customAction -> { app.library.toggleLater(v); true }
                 else -> false
             }

@@ -32,7 +32,7 @@ class HistoryJob : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         scope.launch {
-            val done = runCatching { VidsApp.app.account.send() }.getOrDefault(false)
+            val done = runCatching { VidsApp.app.account.let { a -> val videos = a.send(); a.music.send() && videos } }.getOrDefault(false)
             jobFinished(params, !done)
         }
         return true

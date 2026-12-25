@@ -86,6 +86,8 @@ class WatchMarker(
     /** The next one waiting, as its key and video id. */
     private val next: () -> Pair<Long, String>?,
     private val done: (Long) -> Unit,
+    /** The watch page of a video. */
+    private val page: (String) -> String,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var web: WebView? = null
@@ -101,7 +103,7 @@ class WatchMarker(
         if (busy()) { later(); return }
         running = true
         val w = runCatching { restore(vault); web ?: create().also { web = it } }.getOrElse { running = false; return }
-        w.loadUrl("https://m.youtube.com/watch?v=$id")
+        w.loadUrl(page(id))
         watch(w, key, 0)
     }
 

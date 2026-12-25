@@ -186,6 +186,32 @@ class FakeYouTube : Interceptor {
     val liked = CopyOnWriteArrayList((1..20).map { "like1$it".padEnd(11, '_') })
     /** Likes, subscriptions and Watch later changes it got. */
     val changes = CopyOnWriteArrayList<String>()
+    /** The account's second channel: what it heard, played and likes. */
+    val songHistory = CopyOnWriteArrayList<String>()
+    val songLikes = CopyOnWriteArrayList<String>()
+    val songPings = CopyOnWriteArrayList<okhttp3.HttpUrl>()
+    /** Liked music on the main channel. */
+    val mainLikedSongs = CopyOnWriteArrayList((1..3).map { "old$it".padEnd(11, '_') })
+    /** YouTube puts what the second channel plays into the main one's history. */
+    @Volatile var mixesUp = false
+    /** YouTube goes on as the main channel whatever it's told. */
+    @Volatile var deaf = false
+    private fun songRow(id: String) = """{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"$id"},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Song $id"}]}}}]}}"""
+    private fun songRows(l: List<String>) = """{"x":[${l.joinToString(",") { songRow(it) }}]}"""
+    private fun profile(name: String, handle: String, page: String) = """{"accountItem":{"accountName":{"simpleText":"$name"},"channelHandle":{"simpleText":"$handle"},"isSelected":${page.isEmpty()},"hasChannel":true,
+        "serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[${if (page.isEmpty()) "" else """{"pageIdToken":{"pageId":"$page"}},"""}{"accountSigninToken":{"signinUrl":"/signin?action_handle_signin=true&authuser=0&next=%2F&pageid=$page"}}]}}}}"""
+    /** Answers to the second channel; null when it's the same as for the main one. */
+    private fun second(path: String, body: String): String? {
+        val vid = Regex(""""videoId":"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
+        return when {
+            path.endsWith("account_menu") && !deaf -> """{"activeAccountHeaderRenderer":{"accountName":{"simpleText":"My Music"},"channelHandle":{"simpleText":"@mymusic"}}}"""
+            "\"FEmusic_history\"" in body -> songRows(songHistory)
+            "\"VLLM\"" in body -> songRows(songLikes)
+            "/like/" in path -> { songLikes.remove(vid); if (path.endsWith("like/like")) songLikes.add(0, vid); "{}" }
+            else -> null
+        }
+    }
+
     /** Lets answers about what's beside a video wait. */
     @Volatile var slow = 0L
 
@@ -214,6 +240,8 @@ class FakeYouTube : Interceptor {
         val vid = Regex(""""(?:videoId|addedVideoId|removedVideoId)":"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
         return when {
             path.endsWith("account_menu") -> """{"activeAccountHeaderRenderer":{"accountName":{"simpleText":"Test Person"},"channelHandle":{"simpleText":"@test"}}}"""
+            path.endsWith("accounts_list") -> """{"contents":[${profile("Test Person", "@test", "")},${profile("My Music", "@mymusic", PAGE)}]}"""
+            id == "VLLM" -> songRows(mainLikedSongs)
             path.endsWith("feedback") -> {
                 val t = Regex(""""feedbackTokens":\["([^"]+)"""").find(body)!!.groupValues[1]
                 if (t == "CLEAR") history.clear() else history.remove(t.removePrefix("RM:"))
@@ -261,6 +289,11 @@ class FakeYouTube : Interceptor {
         if (offline) throw java.net.UnknownHostException("www.youtube.com")
         if ("/api/stats/" in req.url.encodedPath && !offline) {
             if (refuse > 0) return Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(refuse).message("x").body("".toResponseBody(null)).build()
+            if (req.header("X-Goog-PageId") == PAGE) {
+                songPings += req.url
+                if (req.url.encodedPath.endsWith("playback")) req.url.queryParameter("docid")!!.let { id -> (if (mixesUp) history else songHistory).let { it.remove(id); it.add(0, id) } }
+                return Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(204).message("x").body("".toResponseBody(null)).build()
+            }
             pings += req.url
             // What its player tells it goes into the account's history, unless that's paused.
             if (req.url.encodedPath.endsWith("playback") && !paused) req.url.queryParameter("docid")!!.let { id -> history.remove(id); history.add(0, id) }
@@ -268,10 +301,16 @@ class FakeYouTube : Interceptor {
         }
         if (slow > 0 && req.url.encodedPath.endsWith("/next")) Thread.sleep(slow)
         val code = if (ended) 401 else if (broken.any { it in line }) 500 else 200
-        val text = if (req.url.host.endsWith("youtube.com") && "/youtubei/" in req.url.encodedPath) answer(req.url.encodedPath, body) else ""
+        val text = if (req.url.host.endsWith("youtube.com") && "/youtubei/" in req.url.encodedPath) ((if (req.header("X-Goog-PageId") == PAGE) {
+            check("\"onBehalfOfUser\":\"$PAGE\"" in body) { "the header and the request name the same channel" }
+            second(req.url.encodedPath, body)
+        } else null) ?: answer(req.url.encodedPath, body)) else ""
         return Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("x").body(text.toResponseBody("application/json".toMediaType())).build()
     }
 }
+
+/** The second channel. */
+const val PAGE = "117000000000000000001"
 
 /** Android's key store isn't on the test machine; keys are kept in memory instead. */
 object FakeKeys : Provider("AndroidKeyStore", 1.0, "test") {

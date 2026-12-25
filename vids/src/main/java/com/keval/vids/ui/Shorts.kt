@@ -215,7 +215,7 @@ private fun ShortInfo(v: Video, likes: Long, onChannel: () -> Unit, onComments: 
     val lib = VidsApp.app.library
     val data by lib.data.collectAsState()
     val ctx = LocalContext.current
-    val liked = data.liked.any { it.id == v.id }
+    val liked = data.likes(v.id)
     val dislikedSet by VidsApp.app.account.disliked.collectAsState()
     val disliked = v.id in dislikedSet
     val subscribed = data.subs.any { it.url.trimEnd('/') == v.channelUrl.trimEnd('/') }

@@ -337,6 +337,7 @@ fun MusicExplore(model: AppModel, nav: Nav) {
 fun MusicLibrary(model: AppModel, nav: Nav) {
     val app = VidsApp.app
     val pager = model.musicLibrary()
+    val apart = app.account.music.state.collectAsState().value.channel != null
     val data by app.library.data.collectAsState()
     val signedIn = app.account.state.collectAsState().value.signedIn
     LaunchedEffect(pager) { pager.ensure() }
@@ -345,6 +346,7 @@ fun MusicLibrary(model: AppModel, nav: Nav) {
         TopBar("Library", onBack = null) { SearchAction(nav) }
         LazyColumn(Modifier.weight(1f)) {
             if (signedIn) item(key = "liked") { SheetRow(Icons.Outlined.ThumbUp, "Liked songs") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) } }
+            if (signedIn && apart) item(key = "liked2") { SheetRow(Icons.Outlined.ThumbUp, "Liked on your main channel") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED_MAIN)) } }
             if (data.songs.isNotEmpty()) item(key = "played") { Shelf(MusicShelf("Played here", data.songs.take(100).map { MusicItem.Song(it) }, rows = true), nav) { menu = it } }
             shelves(pager.items, nav) { menu = it }
             if (pager.loaded && pager.items.isEmpty() && (!signedIn || data.songs.isEmpty())) item(key = "empty") {
@@ -486,8 +488,8 @@ fun SongMenu(v: Video, nav: Nav, onDismiss: () -> Unit) {
                 SheetRow(Icons.AutoMirrored.Outlined.PlaylistPlay, "Play next") { app.player.playNext(v); onDismiss() }
                 SheetRow(Icons.AutoMirrored.Outlined.QueueMusic, "Add to queue") { app.player.enqueue(listOf(v)); onDismiss() }
             }
-            val liked = data.liked.any { it.id == v.id }
-            SheetRow(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Remove from liked" else "Like") { app.library.toggleLiked(v); onDismiss() }
+            val liked = data.likes(v.id)
+            SheetRow(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Remove from liked" else "Like") { app.library.toggleLiked(v, song = true); onDismiss() }
             SheetRow(Icons.AutoMirrored.Outlined.PlaylistAdd, "Save to playlist") { saving = true }
             SheetRow(Icons.Outlined.Share, "Share") { share(ctx, v.title, "https://music.youtube.com/watch?v=${v.id}"); onDismiss() }
         }

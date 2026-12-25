@@ -82,4 +82,13 @@ class WatchHistoryTest {
         assertEquals(0, feed.items.size)
         assertTrue(!feed.hasMore)
     }
+
+    @Test fun songsAreToldApartFromVideos() {
+        val topic = Video("t", "t", "Someone - Topic")
+        val a = SongsApart(listOf(Watched(v("song"), 0, 1, true), Watched(v("clip"), 0, 1, false), Watched(v("old"), 0, 1)), listOf(v("clip"), v("played")))
+        assertTrue(a.inMusic(v("song"))); assertTrue(a.inMusic(v("played"))); assertTrue(a.inMusic(topic))
+        assertTrue(!a.inMusic(v("clip")), "opened as a video last")
+        assertTrue(!a.inMusic(v("old")))
+        assertTrue(a.offHome(topic))
+    }
 }

@@ -286,9 +286,9 @@ private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false,
         Text(problem, style = Type.body, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 10.dp))
         OutlinePill("Try again") { player.retry() }
     } else Row(Modifier.padding(top = gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val liked = data.liked.any { it.id == v.id }
+        val liked = data.likes(v.id)
         val later = data.later.any { it.id == v.id }
-        Pill(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { app.library.toggleLiked(v) }
+        Pill(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { app.library.toggleLiked(v, song = true) }
         Pill(Icons.AutoMirrored.Outlined.PlaylistAdd, if (later) "Saved" else "Save") { if (signedIn) saving = true else app.library.toggleLater(v) }
         Pill(Icons.Outlined.MusicNote, "Radio") { player.openSong(v) }
     }
