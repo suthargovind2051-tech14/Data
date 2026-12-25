@@ -303,15 +303,15 @@ fun TvNotes(notes: List<String>) {
 // ---- Home ----------------------------------------------------------------------------------------
 
 /** How much of a video was watched, for those you didn't finish. */
-private fun progress(data: LibraryData): Map<String, Float> = data.history.filter { it.video.durationSec > 0 && it.positionMs > 0 }.associate { it.video.id to it.positionMs / (it.video.durationSec * 1000f) }
+private fun progress(data: LibraryData): Map<String, Float> = data.videos.filter { it.video.durationSec > 0 && it.positionMs > 0 }.associate { it.video.id to it.positionMs / (it.video.durationSec * 1000f) }
 
 @Composable
 private fun TvHome(model: AppModel, nav: Nav) {
     val data by VidsApp.app.library.data.collectAsState()
     val first = remember { FocusRequester() }
     val recommended = model.home("All")
-    val keepGoing = remember(data.history) { data.history.filter { w -> !w.video.short && w.video.durationSec > 0 && w.positionMs > 10_000 && w.positionMs < w.video.durationSec * 950 }.take(20) }
-    val progressOf = remember(data.history) { progress(data) }
+    val keepGoing = remember(data.videos) { data.videos.filter { w -> !w.video.short && w.video.durationSec > 0 && w.positionMs > 10_000 && w.positionMs < w.video.durationSec * 950 }.take(20) }
+    val progressOf = remember(data.videos) { progress(data) }
     val any = recommended.items.isNotEmpty() || keepGoing.isNotEmpty()
     LaunchedEffect(Unit) { recommended.ensure(); model.shorts.ensure() }
     TvFocus(first, key = any, enabled = any)
@@ -418,7 +418,7 @@ private fun TvYou(nav: Nav) {
     val data by VidsApp.app.library.data.collectAsState()
     val first = remember { FocusRequester() }
     TvFocus(first)
-    val history = data.history.filter { !it.video.short }.take(30)
+    val history = data.videos.filter { !it.video.short }.take(30)
     val account = VidsApp.app.account
     val st by account.state.collectAsState()
     TvPin(200.dp) {
@@ -444,7 +444,7 @@ private fun TvYou(nav: Nav) {
                         else TvButton(if (st.signingIn) "Signing in..." else "Sign in", spot = "signin") { account.requestSignIn() }
                     }
                     Row(Modifier.padding(start = TV_START), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        TvTile(Icons.Outlined.History, "History", videos(data.history.size), first) { nav.push(Page.Saved("history")) }
+                        TvTile(Icons.Outlined.History, "History", videos(data.videos.size), first) { nav.push(Page.Saved("history")) }
                         TvTile(Icons.Outlined.WatchLater, "Watch later", videos(data.later.size)) { nav.push(Page.Saved("later")) }
                         TvTile(Icons.Outlined.ThumbUp, "Liked videos", videos(data.liked.size)) { nav.push(Page.Saved("liked")) }
                         TvTile(Icons.Outlined.Subscriptions, "Channels", "${data.subs.size} followed") { nav.push(Page.Saved("subs")) }

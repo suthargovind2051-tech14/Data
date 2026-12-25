@@ -345,7 +345,7 @@ fun MusicLibrary(model: AppModel, nav: Nav) {
         TopBar("Library", onBack = null) { SearchAction(nav) }
         LazyColumn(Modifier.weight(1f)) {
             if (signedIn) item(key = "liked") { SheetRow(Icons.Outlined.ThumbUp, "Liked songs") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) } }
-            if (data.songs.isNotEmpty()) item(key = "played") { Shelf(MusicShelf("Played here", data.songs.map { MusicItem.Song(it) }, rows = true), nav) { menu = it } }
+            if (data.songs.isNotEmpty()) item(key = "played") { Shelf(MusicShelf("Played here", data.songs.take(100).map { MusicItem.Song(it) }, rows = true), nav) { menu = it } }
             shelves(pager.items, nav) { menu = it }
             if (pager.loaded && pager.items.isEmpty() && (!signedIn || data.songs.isEmpty())) item(key = "empty") {
                 if (signedIn) EmptyBox("Your music lives here", "Playlists, albums and artists you save on YouTube Music show up here.")

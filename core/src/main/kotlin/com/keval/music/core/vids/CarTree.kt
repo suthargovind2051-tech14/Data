@@ -9,6 +9,8 @@ interface CarSource {
     /** You were signed in, but YouTube ended it. */
     val signInEnded: Boolean
     val history: List<Watched>
+    /** The part of [history] that is videos, for "Continue watching". */
+    val videos: List<Watched> get() = history
     val liked: List<Video>
     val later: List<Video>
     val channels: List<Channel>
@@ -143,7 +145,7 @@ class CarTree(
 
     private fun keepWatching(): List<CarNode> = started().take(5).map { w -> node(w.video, KEEP, "Continue watching", progress(w)) }
 
-    private fun started() = src.history.filter { w -> !w.video.short && progress(w).let { it != null && it in 0.02..0.95 } && w.positionMs > 10_000 }
+    private fun started() = src.videos.filter { w -> !w.video.short && progress(w).let { it != null && it in 0.02..0.95 } && w.positionMs > 10_000 }
     private fun progress(w: Watched): Double? = if (w.video.durationSec > 0 && w.positionMs > 0) (w.positionMs / (w.video.durationSec * 1000.0)).coerceIn(0.0, 1.0) else null
 
     private fun subscriptions(): List<CarNode> {

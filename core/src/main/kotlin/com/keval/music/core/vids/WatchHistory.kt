@@ -4,7 +4,31 @@ import kotlinx.serialization.Serializable
 
 /** A video in your history, where you stopped and when you watched it. */
 @Serializable
-data class Watched(val video: Video, val positionMs: Long = 0, val at: Long = 0)
+data class Watched(
+    val video: Video, val positionMs: Long = 0, val at: Long = 0,
+    /** Played on the Music side (true) or as a video (false); null when only YouTube's list or an older version knows it. */
+    val song: Boolean? = null,
+)
+
+/**
+ * Songs kept apart from videos. YouTube has one history for both, and so does the stored one, as
+ * a sync needs all of it; this tells which of it belongs on the Video side.
+ */
+class SongsApart(history: List<Watched>, played: List<Video>) {
+    private val asVideo = history.filter { it.song == false }.mapTo(HashSet()) { it.video.id }
+    private val songs = played.mapTo(HashSet()) { it.id }.apply { history.forEach { if (it.song == true) add(it.video.id) } }
+
+    /** What YouTube makes itself out of a song: the cover as a still picture, on the artist's "Topic" channel. */
+    fun pictureOnly(v: Video): Boolean = v.channel.trimEnd().endsWith(TOPIC)
+
+    /** Belongs in Music's history: played there last, or a song's still picture you didn't open as a video. */
+    fun inMusic(v: Video): Boolean = v.id !in asVideo && (v.id in songs || pictureOnly(v))
+
+    /** Kept off the Video side's Home. */
+    fun offHome(v: Video): Boolean = pictureOnly(v) || inMusic(v)
+
+    private companion object { const val TOPIC = " - Topic" }
+}
 
 /**
  * What you took out of History in this app while your YouTube account still lists it, so a sync

@@ -59,8 +59,8 @@ fun HomeScreen(model: AppModel, nav: Nav) {
     LaunchedEffect(nav.again) { if (nav.again != again) { if (state.firstVisibleItemIndex > 8) state.scrollToItem(8); state.animateScrollToItem(0) } }
     LoadMore(state, pager)
     val data by VidsApp.app.library.data.collectAsState()
-    val progressOf = remember(data.history) {
-        data.history.associate { it.video.id to (if (it.video.durationSec > 0) it.positionMs / (it.video.durationSec * 1000f) else 0f) }
+    val progressOf = remember(data.videos) {
+        data.videos.associate { it.video.id to (if (it.video.durationSec > 0) it.positionMs / (it.video.durationSec * 1000f) else 0f) }
     }
     var menu by remember { mutableStateOf<Video?>(null) }
     // The first videos are the big cards; everything else keeps YouTube's order below them.
@@ -70,9 +70,9 @@ fun HomeScreen(model: AppModel, nav: Nav) {
         first.map { h -> h.video.let { v -> HeroItem(v.id, v.title, listOf(VidsText.meta(v), if (v.live) "" else VidsText.duration(v.durationSec)).filter { it.isNotBlank() }.joinToString(" · "), v.image, wide = true, live = v.live) { nav.openVideo(v) } } }
     }
     val cards = rememberHero(hero.size)
-    val going = remember(data.history, first) {
+    val going = remember(data.videos, first) {
         val up = first.map { it.video.id }.toHashSet()
-        data.history.filter { !it.video.short && !it.video.live && it.video.id !in up && (progressOf[it.video.id] ?: 0f) in 0.03f..0.94f }.take(8).map { it.video }
+        data.videos.filter { !it.video.short && !it.video.live && it.video.id !in up && (progressOf[it.video.id] ?: 0f) in 0.03f..0.94f }.take(8).map { it.video }
     }
     PicturesAhead(state, remember(rest) { rest.map { (it as? Hit.V)?.video?.image.orEmpty() } })
 

@@ -417,7 +417,7 @@ class VidsPlayer(
                 _watch.value = full
                 _upNext.value = _upNext.value.fill(full.video)
                 if (!account.state.value.signedIn) general(full, "")
-                library.watched(full.video)
+                library.watched(full.video, isSong)
                 if (isSong) library.played(full.video)
                 val durMs = full.video.durationSec * 1000
                 // Where you stopped here, else where YouTube says you stopped on another device.

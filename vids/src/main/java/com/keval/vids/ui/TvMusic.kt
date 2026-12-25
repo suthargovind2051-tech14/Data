@@ -221,7 +221,7 @@ fun TvMusicLibrary(model: AppModel, nav: Nav) {
     val signedIn = app.account.state.collectAsState().value.signedIn
     val pager = model.musicLibrary()
     val mine = listOfNotNull(
-        if (data.songs.isNotEmpty()) MusicShelf("Played here", data.songs.map { MusicItem.Song(it) }) else null,
+        if (data.songs.isNotEmpty()) MusicShelf("Played here", data.songs.take(100).map { MusicItem.Song(it) }) else null,
         if (signedIn) MusicShelf("Liked", listOf(com.keval.music.core.vids.MusicCatalog.LIKED)) else null,
     )
     if (mine.isEmpty() && pager.loaded && pager.items.isEmpty()) {

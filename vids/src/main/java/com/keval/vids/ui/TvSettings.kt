@@ -105,7 +105,7 @@ fun TvSettings(nav: Nav) {
                 item { TvSetting("Spoken replies", "Says what it plays when you ask", on = speak) { s.speak.value = !speak } }
                 item { TvSetting("App update", updateSetting(update, version), dot = update.phase == UpdatePhase.AVAILABLE || update.phase == UpdatePhase.READY) { nav.push(Page.Update) } }
                 item { TvGroup("History") }
-                item { TvSetting("Watch history", "${data.history.size} videos. See or clear them") { nav.push(Page.Saved("history")) } }
+                item { TvSetting("Watch history", "${data.videos.size} videos. See or clear them") { nav.push(Page.Saved("history")) } }
                 item { TvSetting("Clear search history", "${data.searches.size} searches") { app.library.clearSearches() } }
             }
         }

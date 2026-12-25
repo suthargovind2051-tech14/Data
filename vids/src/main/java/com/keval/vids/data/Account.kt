@@ -19,6 +19,7 @@ import com.keval.music.core.vids.YtAccountApi
 import com.keval.music.core.vids.YtSub
 import com.keval.music.core.vids.feedOf
 import com.keval.music.core.vids.historyFeed
+import com.keval.music.core.vids.keep
 import com.keval.music.core.vids.hitsOf
 import com.keval.music.core.vids.toVideo
 import com.keval.music.core.yt.WebAccount
@@ -486,7 +487,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
 
     /** All of your history, Liked videos or Watch later on YouTube, from the top. */
     fun savedFeed(kind: String): Feed<Video> = when (kind) {
-        "history" -> historyFeed(read { historyPage() }, ::page, library.data.value.hidden)
+        "history" -> historyFeed(read { historyPage() }, ::page, library.data.value.hidden).keep { !library.data.value.apart.inMusic(it) }
         "liked" -> feedOf(read { playlistPage("LL") }, ::page)
         else -> feedOf(read { playlistPage("WL") }, ::page)
     }

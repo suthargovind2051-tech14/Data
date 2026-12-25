@@ -4,6 +4,7 @@ import android.content.Context
 import com.keval.music.core.vids.Channel
 import com.keval.music.core.vids.PlaylistItem
 import com.keval.music.core.vids.HiddenHistory
+import com.keval.music.core.vids.SongsApart
 import com.keval.music.core.vids.Video
 import com.keval.music.core.vids.WatchHistory
 import com.keval.music.core.vids.Watched
@@ -38,7 +39,12 @@ data class LibraryData(
     val hidden: HiddenHistory = HiddenHistory(),
     /** Songs played on the Music side, newest first, with their covers. */
     val songs: List<Video> = emptyList(),
-)
+) {
+    /** Tells songs from videos in [history], which has both, as YouTube's has. */
+    val apart: SongsApart by lazy { SongsApart(history, songs) }
+    /** The Video side's history: [history] without the songs. */
+    val videos: List<Watched> by lazy { history.filter { !apart.inMusic(it.video) } }
+}
 
 /** Everything the app keeps about you, on this device only. */
 class Library(private val file: File) {
@@ -80,10 +86,10 @@ class Library(private val file: File) {
     private fun same(a: String, b: String) = a.trimEnd('/').equals(b.trimEnd('/'), ignoreCase = true)
 
     // History and where you stopped.
-    fun watched(v: Video) {
+    fun watched(v: Video, song: Boolean = false) {
         change { d ->
             val old = d.history.firstOrNull { it.video.id == v.id }
-            d.copy(history = (listOf(Watched(v, old?.positionMs ?: 0, now())) + d.history.filter { it.video.id != v.id }).take(MAX_HISTORY),
+            d.copy(history = (listOf(Watched(v, old?.positionMs ?: 0, now(), song)) + d.history.filter { it.video.id != v.id }).take(MAX_HISTORY),
                 hidden = WatchHistory.watchedAgain(v.id, d.hidden))
         }
     }
@@ -221,7 +227,8 @@ class Library(private val file: File) {
     companion object {
         private const val PLACE_MS = 30_000L
         const val MAX_HISTORY = WatchHistory.MAX
-        const val MAX_SONGS = 100
+        /** As many as the history, so no song in it is taken for a video. */
+        const val MAX_SONGS = MAX_HISTORY
     }
 }
 

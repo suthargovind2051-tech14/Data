@@ -722,7 +722,7 @@ fun SavedScreen(kind: String, nav: Nav) {
     val columns = rowColumns
     Column(Modifier.fillMaxSize()) {
         TopBar(title, onBack = { nav.pop() }) {
-            if (kind == "history" && data.history.isNotEmpty()) IconButton(onClick = { clearing = true }) { Icon(Icons.Outlined.Delete, "Clear all watch history", tint = V.ink) }
+            if (kind == "history" && data.videos.isNotEmpty()) IconButton(onClick = { clearing = true }) { Icon(Icons.Outlined.Delete, "Clear all watch history", tint = V.ink) }
             SearchAction(nav)
         }
         LazyColumn(state = list, modifier = Modifier.weight(1f)) {
@@ -738,7 +738,7 @@ fun SavedScreen(kind: String, nav: Nav) {
                     item { DockRoom() }
                 }
                 else -> {
-                    val progress = data.history.associate { w -> w.video.id to (if (w.video.durationSec > 0) w.positionMs / (w.video.durationSec * 1000f) else null) }
+                    val progress = data.videos.associate { w -> w.video.id to (if (w.video.durationSec > 0) w.positionMs / (w.video.durationSec * 1000f) else null) }
                     val videos = savedVideos(data, kind, rest)
                     if (kind != "history" && videos.isNotEmpty()) item {
                         Text("${videos.size}${if (rest != null && rest.hasMore) "+" else ""} videos", style = Type.meta, color = V.ink2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -773,7 +773,7 @@ fun SavedScreen(kind: String, nav: Nav) {
 
 /** A saved list as it shows: what's on the device, then the rest from YouTube. */
 fun savedVideos(data: LibraryData, kind: String, rest: Pager<Video>?): List<Video> {
-    val here = when (kind) { "history" -> data.history.map { it.video }; "later" -> data.later; else -> data.liked }
+    val here = when (kind) { "history" -> data.videos.map { it.video }; "later" -> data.later; else -> data.liked }
     val more = rest?.items.orEmpty()
     if (more.isEmpty()) return here
     val seen = here.mapTo(HashSet()) { it.id }

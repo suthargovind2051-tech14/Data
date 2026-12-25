@@ -54,7 +54,7 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
     fun lastHome(maxAgeMs: Long): List<Hit> {
         val p = last?.load(who, maxAgeMs) ?: return emptyList()
         if (chips.isEmpty() && p.topics.isNotEmpty()) _topics.value = p.topics
-        return p.hits
+        return p.hits.filter(::onVideoSide)
     }
 
     private fun searchVideos(q: String): Feed<Video> =
@@ -88,7 +88,18 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
     }
 
     /** Home for a topic ("All" is your suggestions). */
-    suspend fun home(topic: String): Feed<Hit> {
+    suspend fun home(topic: String): Feed<Hit> = allOf(topic).videosOnly()
+
+    private fun onVideoSide(h: Hit) = h !is Hit.V || !library.data.value.apart.offHome(h.video)
+
+    /** Without songs that are only a cover, and without what you played in Music. A page of nothing else is passed over. */
+    private fun Feed<Hit>.videosOnly(pages: Int = 3): Feed<Hit> {
+        val kept = keep(::onVideoSide)
+        if (kept.items.isNotEmpty() || items.isEmpty() || !hasMore || pages == 0) return kept
+        return runCatching { more().videosOnly(pages - 1).noted(note) }.getOrDefault(kept)
+    }
+
+    private suspend fun allOf(topic: String): Feed<Hit> {
         if (topic == ALL) return suggestions().also { f -> if (f.note.isBlank()) last?.save(who, _topics.value, f.items) }
         var why: Throwable? = null
         // The topics came from last time's list: how to ask for one comes with a new one.
@@ -127,7 +138,7 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
     /** What follows your recent videos, mixed with what's trending. */
     private suspend fun mixed(): Feed<Video> = coroutineScope {
         val lib = library.data.value
-        val recent = lib.history.filter { !it.video.short }.take(3).map { it.video.id }
+        val recent = lib.videos.filter { !it.video.short }.take(3).map { it.video.id }
         val recs = recent.map { id -> async(Dispatchers.IO) { runCatching { catalog.watch(id).related }.getOrDefault(emptyList()) } }
         val trends = TRENDS.map { id -> async(Dispatchers.IO) { runCatching { catalog.kiosk(id) }.getOrNull() } }
         val r = recs.awaitAll()
@@ -158,7 +169,7 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
     private suspend fun channelShorts(): Feed<Video> = coroutineScope {
         val lib = library.data.value
         val trending = TRENDS.map { id -> async(Dispatchers.IO) { runCatching { catalog.kiosk(id).items }.getOrDefault(emptyList()) } }.awaitAll()
-        val mine = (lib.subs.map { it.url to it.name } + lib.history.take(40).map { it.video.channelUrl to it.video.channel }).shuffled()
+        val mine = (lib.subs.map { it.url to it.name } + lib.videos.take(40).map { it.video.channelUrl to it.video.channel }).shuffled()
         val popular = interleave(trending).map { it.channelUrl to it.channel }
         val channels = (mine + popular).filter { it.first.isNotBlank() }.distinctBy { it.first.trimEnd('/') }
         shortsFrom(channels, 0)

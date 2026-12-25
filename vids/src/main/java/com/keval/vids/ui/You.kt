@@ -90,7 +90,7 @@ fun SubsScreen(model: AppModel, nav: Nav) {
     val columns = cardColumns
     val day = 86_400_000L
     val now = System.currentTimeMillis()
-    val started = data.history.filter { it.positionMs > 5_000 }.associate { it.video.id to it }
+    val started = data.videos.filter { it.positionMs > 5_000 }.associate { it.video.id to it }
     val shown = when (filter) {
         "Today" -> pager.items.filter { it.uploadedAt > now - day }
         "Videos" -> pager.items.filter { !it.live && !it.short }
@@ -153,9 +153,9 @@ fun YouScreen(nav: Nav) {
             }
         }
         item { AccountHeader() }
-        item { SectionHeader("History", if (data.history.isNotEmpty()) "View all" else null) { nav.push(Page.Saved("history")) } }
+        item { SectionHeader("History", if (data.videos.isNotEmpty()) "View all" else null) { nav.push(Page.Saved("history")) } }
         item {
-            val recent = data.history.filter { !it.video.short }.take(15)
+            val recent = data.videos.filter { !it.video.short }.take(15)
             if (recent.isEmpty()) {
                 Text("Videos you watch show up here.", style = Type.body, color = V.ink2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             } else {
@@ -382,7 +382,7 @@ fun SettingsScreen(nav: Nav) {
             item { Group("Background play") }
             item { SwitchRow("Background play", "Keep the sound playing with the screen off or in other apps", background) { s.background.value = it } }
             item { Group("Manage all history") }
-            item { ValueRow("Clear watch history", "${data.history.size} videos") { pick = "clearHistory" } }
+            item { ValueRow("Clear watch history", "${data.videos.size} videos") { pick = "clearHistory" } }
             item { ValueRow("Clear search history", "${data.searches.size} searches") { app.library.clearSearches() } }
             item { Group("About") }
             item { ValueRow("App update", updateSetting(update, version)) { nav.push(Page.Update) } }

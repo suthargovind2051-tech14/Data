@@ -27,6 +27,7 @@ class LibrarySource(
     override val signedIn get() = account.state.value.signedIn
     override val signInEnded get() = account.state.value.ended
     override val history get() = data.history
+    override val videos get() = data.videos
     override val liked get() = data.liked
     override val later get() = data.later
     override val channels get() = data.subs
