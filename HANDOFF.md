@@ -31,6 +31,8 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 ## 3. What it does today
 
+**Next name:** the owner chose "Duet" on 25 December 2026. Not built yet: six logos were offered and the choice is open. The app keeps its package and signing key; installed versions look for `Vidzy-`, `Vidzee-` and `Unskip-<version>.json`, so those must go on being uploaded beside the new name's.
+
 **Newest published:** 1.0.116, on 25 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
