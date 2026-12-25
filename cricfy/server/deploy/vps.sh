@@ -40,7 +40,7 @@ if [ "${CRICFY_CERT:-}" != self ]; then
 fi
 
 say "2. Installing what's missing"
-need=(); command -v curl >/dev/null || need+=(curl); command -v xz >/dev/null || need+=(xz-utils); command -v openssl >/dev/null || need+=(openssl); command -v pg_lsclusters >/dev/null && pg_lsclusters -h | grep -q . || need+=(postgresql)
+need=(); command -v curl >/dev/null || need+=(curl); command -v xz >/dev/null || need+=(xz-utils); command -v openssl >/dev/null || need+=(openssl); command -v pg_lsclusters >/dev/null && [ -n "$(pg_lsclusters -h)" ] || need+=(postgresql)
 [ "${CRICFY_CERT:-}" = self ] || command -v certbot >/dev/null || need+=(certbot)
 if [ ${#need[@]} -gt 0 ]; then apt-get update -qq; DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y -qq --no-upgrade "${need[@]}" >/dev/null; fi
 id cricfy >/dev/null 2>&1 || useradd --system --home-dir $APP --shell /usr/sbin/nologin cricfy
@@ -56,7 +56,7 @@ ok "Node.js $($APP/node/bin/node -v), only for CricFy"
 
 say "3. A database of its own"
 # The newest running cluster on this machine, next to any other database. No other database is opened.
-read -r VER CL PORT <<<"$(pg_lsclusters -h | awk '$4 ~ /^online/{print $1,$2,$3}' | sort -V | tail -1)"; [ -n "${PORT:-}" ] || die "PostgreSQL isn't running."
+read -r VER PORT <<<"$(pg_lsclusters -h | awk '$4 ~ /^online/{print $1,$3}' | sort -V | tail -1)"; [ -n "${PORT:-}" ] || die "PostgreSQL isn't running."
 [ "${VER%%.*}" -ge 14 ] || die "PostgreSQL $VER is too old. It needs 14 or newer."
 pg() { (cd /tmp && runuser -u postgres -- psql -p "$PORT" -qAtX -v ON_ERROR_STOP=1 "$@"); }
 if [ ! -f $ENV ]; then
@@ -64,7 +64,7 @@ if [ ! -f $ENV ]; then
   pg <<<"alter role cricfy password '$PW';"
   [ -n "$(pg -c "select 1 from pg_database where datname='cricfy'")" ] || pg -c "create database cricfy owner cricfy encoding 'UTF8' template template0"
   pg -c "revoke connect on database cricfy from public"
-  WEB=8787; while ss -Hltn "sport = :$WEB" | grep -q .; do WEB=$((WEB + 1)); done
+  WEB=8787; while [ -n "$(ss -Hltn "sport = :$WEB")" ]; do WEB=$((WEB + 1)); done
   (umask 077; cat > $ENV <<X
 DATABASE_URL=postgres://cricfy:$PW@127.0.0.1:$PORT/cricfy
 APP_SECRET=$(openssl rand -hex 32)
@@ -79,9 +79,9 @@ fi
 WEB=$(sed -n 's/^PORT=//p' $ENV); ok "PostgreSQL $VER, database \"cricfy\""
 
 say "4. The CricFy server"
-T=$(mktemp -d); if [ -n "${CRICFY_SRC:-}" ]; then cp -r "$CRICFY_SRC" "$T/server"; else curl -fsSL -m 120 "https://codeload.github.com/$REPO/tar.gz/$REF" | tar -xz -C "$T" --strip-components=2 --wildcards '*/cricfy/server'; fi
+T=$(mktemp -d); if [ -n "${CRICFY_SRC:-}" ]; then cp -R "$CRICFY_SRC" "$T/server"; else curl -fsSL -m 120 "https://codeload.github.com/$REPO/tar.gz/$REF" | tar -xz -C "$T" --strip-components=2 --wildcards '*/cricfy/server'; fi
 rm -rf "$T/server/node_modules" $APP/new; mv "$T/server" $APP/new; rm -rf "$T"; chown -R cricfy:cricfy $APP/new
-(cd $APP/new && runuser -u cricfy -- env HOME=$APP/new PATH=$APP/node/bin:/usr/bin:/bin bash -c 'npm ci --no-audit --no-fund --loglevel=error && npm run -s build && npm prune --omit=dev --no-audit --no-fund --loglevel=error && rm -rf .npm') || die "building the server failed."
+(cd $APP/new && runuser -u cricfy -- env HOME=$APP/new npm_config_update_notifier=false PATH=$APP/node/bin:/usr/bin:/bin bash -c 'npm ci --no-audit --no-fund --loglevel=error && npm run -s build && npm prune --omit=dev --no-audit --no-fund --loglevel=error && rm -rf .npm') || die "building the server failed."
 rm -rf $APP/old; [ ! -d $APP/server ] || mv $APP/server $APP/old; mv $APP/new $APP/server; chown -R root:root $APP/server
 cat > /etc/systemd/system/cricfy.service <<X
 [Unit]
@@ -163,7 +163,7 @@ printf '[Unit]\nDescription=CricFy backup every night\n[Timer]\nOnCalendar=*-*-*
 systemctl daemon-reload; systemctl enable -q --now cricfy-backup.timer; systemctl start cricfy-backup; ok "the first one is saved"
 
 K=(); [ "${CRICFY_CERT:-}" = self ] && K=(-k)
-sleep 1; curl -fsS -m 15 "${K[@]}" --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/v1/health" | grep -q '"ok":true' || die "the address doesn't answer yet. Tell Claude."
+sleep 1; [[ $(curl -fsS -m 15 "${K[@]}" --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/v1/health") == *'"ok":true'* ]] || die "the address doesn't answer yet. Tell Claude."
 printf '\n\033[32m\033[1mDone. CricFy is online at https://%s\033[0m\nTell Claude: "it says done".\n' "$DOMAIN"
 }
 # Read the whole file before doing anything, so that a broken download never runs half of it.
