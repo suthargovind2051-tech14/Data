@@ -63,8 +63,9 @@ import java.time.Instant
         Btn(tr(if (d.status == "submitted") R.string.replace_picture else if (d.status == "rejected") R.string.send_again else R.string.ive_paid_add), ::choose, Modifier.fillMaxWidth(), if (d.status == "submitted") Kind.Soft else Kind.Primary, Ic.image, enabled = !offline)
     }) else null) {
         item { Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Avatar(m.host, 52.dp, Modifier.spot("host")); Spacer(Modifier.height(8.dp))
             if (amount != null) Rolling(rupees(amount), Type.amount) else if (d != null) Text(rupees(d.amount), style = Type.amount)
-            Row(verticalAlignment = Alignment.CenterVertically) { Avatar(m.host, 28.dp, Modifier.spot("host")); Spacer(Modifier.width(8.dp)); Text(tr(R.string.pay_to, m.host.name, m.venue.name, fmtDate(m.startAt)), textAlign = TextAlign.Center) }
+            Text(tr(R.string.pay_to, m.host.name, m.venue.name, fmtDate(m.startAt).replace(' ', '\u00A0')), textAlign = TextAlign.Center)
             if (d != null && d.parts.size > 1) Text(shareLine(m), Modifier.padding(top = 4.dp), color = pal.ink2, style = Type.small, textAlign = TextAlign.Center)
         } }
         if (d != null) when {

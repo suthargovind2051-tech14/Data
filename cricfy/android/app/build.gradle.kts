@@ -58,8 +58,12 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all {
-                it.maxHeapSize = "3g"
+                it.maxHeapSize = "2500m"
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                // Where the test server is, and where pictures of the screens go. Without a server only the rules are tested.
+                for (k in listOf("CRICFY_TEST_SERVER", "CRICFY_TEST_DATA", "CRICFY_SHOTS")) System.getenv(k)?.let { v -> it.systemProperty(k, v) }
+                System.getenv("ROBOLECTRIC_REPO")?.let { v -> it.systemProperty("robolectric.dependency.repo.url", v); it.systemProperty("robolectric.dependency.repo.id", "mirror") }
+                it.maxParallelForks = (System.getenv("CRICFY_TEST_FORKS") ?: "1").toInt()
             }
         }
     }

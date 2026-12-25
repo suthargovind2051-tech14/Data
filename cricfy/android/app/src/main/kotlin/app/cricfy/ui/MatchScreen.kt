@@ -119,7 +119,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.rows(list: List<Match
     val b = m.bill
     if (b == null) {
         val e = m.estimate; Text(tr(R.string.cost), style = Type.heading)
-        if (e != null) { Text(tr(R.string.estimate_line, hours(minutesBetween(m.startAt, m.endAt)), rupees(m.estRate!!), rupees(e))); aboutEach(m)?.let { Text(it, color = pal.ink2, style = Type.small) }; Text(tr(R.string.estimate_only), color = pal.ink2, style = Type.small) }
+        if (e != null) { Text(tr(R.string.estimate_line, hours(minutesBetween(m.startAt, m.endAt)), rupees(m.estRate!!), rupees(e))); aboutEach(m)?.let { Text(it, color = pal.ink2, style = Type.small) }; if (m.state != "cancelled") Text(tr(R.string.estimate_only), color = pal.ink2, style = Type.small) }
         else Text(tr(R.string.no_price, dayLong(m.startAt.ist().toLocalDate())), color = pal.ink2)
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) { Text(tr(R.string.total), Modifier.weight(1f), style = Type.heading); Text(rupees(b.total), style = Type.title) }

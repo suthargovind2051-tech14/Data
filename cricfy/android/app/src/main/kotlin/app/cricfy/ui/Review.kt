@@ -107,7 +107,7 @@ fun toCollect(m: Match) = m.dues.sumOf { it.amount }
             Row { ProofPicture(p, Modifier.size(88.dp, 120.dp), onZoom); Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Text(d.name, style = Type.heading); Text(rupees(p.amount), style = Type.title); Text("${fmtDate(p.submittedAt)}, ${fmtTime(p.submittedAt)}", color = pal.ink2, style = Type.small); p.referenceNo?.takeIf { it.isNotEmpty() }?.let { Text(tr(R.string.ref_no, it), color = pal.ink2, style = Type.small) }
                     if (p.amount != d.outstanding) Text(tr(R.string.amount_changed, rupees(p.amount), rupees(d.outstanding)), color = pal.wait, style = Type.small) } }
-            Spacer(Modifier.height(14.dp)); Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Btn(tr(R.string.reject), onReject, Modifier.weight(1f), Kind.OutSoft, enabled = !offline && !busy); Btn(tr(R.string.approve), onApprove, Modifier.weight(1f), Kind.In, busy = busy, enabled = !offline) }
+            Spacer(Modifier.height(14.dp)); Duo(first = { Btn(tr(R.string.reject), onReject, it, Kind.OutSoft, enabled = !offline && !busy) }) { Btn(tr(R.string.approve), onApprove, it, Kind.In, busy = busy, enabled = !offline) }
         }
     }
 }

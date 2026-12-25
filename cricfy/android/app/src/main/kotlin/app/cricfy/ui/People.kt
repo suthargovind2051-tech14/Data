@@ -86,15 +86,14 @@ fun invite(c: Context, repo: Repo) { val u = repo.snap.value.me?.username ?: ret
         if (yes) { snap.me?.let { me -> Box(Modifier.fillMaxWidth(), Alignment.Center) { MeetingAvatars({ Avatar(me, 52.dp) }, { Avatar(p, 52.dp) }, t.value) } }; Text(tr(R.string.you_and_friends, p.name), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, style = Type.heading, textAlign = TextAlign.Center) }
         else Row(verticalAlignment = Alignment.CenterVertically) { Avatar(p, 52.dp); Spacer(Modifier.width(14.dp)); Column { Text(tr(R.string.wants_friend, p.name), style = Type.strong); Text("@${p.username}", color = pal.ink2, style = Type.small) } }
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+        Duo(first = { side ->
             val green = pal.yes; val base = pal.primary
-            Row(Modifier.weight(1f).heightIn(min = 52.dp).pointerInput(Unit) { awaitEachGesture { touch = awaitFirstDown(false).position } }.tap(ButtonShape, !yes) {
+            Row(side.heightIn(min = 52.dp).pointerInput(Unit) { awaitEachGesture { touch = awaitFirstDown(false).position } }.tap(ButtonShape, !yes) {
                 yes = true; onMet(); act.run(done = { _: String -> }) { repo.answer(p.id, true).onFailure { yes = false; onDone() } }
             }.background(base).drawBehind { if (fill.value > 0) drawCircle(green, fill.value * hypot(size.width, size.height), if (touch == Offset.Unspecified) center else touch) }.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.Center, Alignment.CenterVertically) {
                 val fg = if (yes) pal.onYes else pal.onPrimary; if (yes) { Ico(Ic.check, null, size = 20.dp, tint = fg); Spacer(Modifier.width(8.dp)) }; Text(tr(if (yes) R.string.friends else R.string.accept), color = fg, style = Type.button)
             }
-            if (!yes) Btn(tr(R.string.decline), { act.run(done = { _: String -> }) { repo.answer(p.id, false) } }, Modifier.weight(1f), Kind.Soft, busy = act.busy != null)
-        }
+        }) { side -> if (!yes) Btn(tr(R.string.decline), { act.run(done = { _: String -> }) { repo.answer(p.id, false) } }, side, Kind.Soft, busy = act.busy != null) }
     }
 }
 

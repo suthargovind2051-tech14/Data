@@ -76,7 +76,7 @@ fun fieldOrder(m: Match): List<MatchPerson> = m.going.sortedWith(compareBy<Match
                 val d = drop.value; translationY = (1 - d) * -70.dp.toPx(); scaleX = 1 + (1 - d) * .5f; scaleY = scaleX; alpha = (d * 3).coerceIn(0f, 1f) * (1 - gone.value)
                 translationX = gone.value * (if (to.x < .5f) -1 else 1) * (kotlin.math.min(to.x, 1 - to.x) + .1f) * w.toPx()
             }.tap(CircleShape) { named = if (named == x.id) null else x.id }.then(if (x.id == m.myPersonId) Modifier.spot("me:${m.id}") else Modifier), Alignment.Center) {
-                Box(Modifier.clip(CircleShape).background(if (x.guest) p.turfDark else Color.White).padding(if (x.guest) 0.dp else 2.dp)) { Avatar(x, size) }
+                Box(Modifier.clip(CircleShape).background(if (x.guest) p.turfDark else Color.White).padding(if (x.guest) 0.dp else 2.dp)) { Avatar(x, size + if (x.guest) 4.dp else 0.dp, ring = Color.White) }
             }
         }
         shown.forEachIndexed { i, x -> Stand(x, i, false) }

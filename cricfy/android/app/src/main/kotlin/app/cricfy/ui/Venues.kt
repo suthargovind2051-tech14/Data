@@ -57,7 +57,8 @@ private fun today() = java.time.Instant.now().ist().toLocalDate().dayOfWeek.valu
 private fun shortPrice(r: Int) = if (r < 1000) "$r" else (if (r % 1000 == 0) "${r / 1000}" else String.format(java.util.Locale.US, "%.1f", r / 1000.0)) + "k"
 
 /** Seven small bars, with today marked. */
-@Composable private fun PriceBars(rates: List<Int?>) { val max = rates.maxOf { it ?: 0 }.coerceAtLeast(1); val t = today(); val unknown = tr(R.string.price_unknown)
+@Composable private fun PriceBars(rates: List<Int?>) = androidx.compose.ui.platform.LocalDensity.current.let { d -> CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.1f))) { Bars(rates) } }
+@Composable private fun Bars(rates: List<Int?>) { val max = rates.maxOf { it ?: 0 }.coerceAtLeast(1); val t = today(); val unknown = tr(R.string.price_unknown)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.Bottom) { rates.forEachIndexed { i, r -> val on = i == t; val label = "${dayNamesLong()[i]}: ${r?.let(::rupees) ?: unknown}"
         Column(Modifier.weight(1f).semantics(true) { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(r?.let(::shortPrice) ?: "–", color = if (on) pal.primary else pal.ink2, style = Type.small, maxLines = 1, softWrap = false); Spacer(Modifier.height(4.dp))

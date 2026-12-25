@@ -73,13 +73,13 @@ private fun minuteOf(t: Instant) = t.ist().run { hour * 60 + minute }
         if (why != null && (total <= 0 || f.played.isEmpty() || offline)) Text(why, color = pal.ink2, style = Type.small)
         Btn(tr(if (m.bill == null) R.string.post_bill else R.string.update_bill), { sheet = "post" }, Modifier.fillMaxWidth(), busy = act.busy != null, enabled = why == null && !posted)
     }) {
-        item { Panel { Row(verticalAlignment = Alignment.CenterVertically) { Text(tr(R.string.who_played), Modifier.weight(1f), style = Type.heading); if (m.bill == null) Btn(tr(R.string.add_guest), { sheet = "guest" }, kind = Kind.Plain, icon = Ic.plus) }
+        item { Panel { SectionTitle(tr(R.string.who_played), action = if (m.bill == null) ({ Btn(tr(R.string.add_guest), { sheet = "guest" }, kind = Kind.Plain, icon = Ic.plus) }) else null)
             m.people.sortedWith(compareBy({ !it.host }, { it.guest }, { it.vote != "in" }, { it.name })).forEach { p -> val on = p.id in f.played; val sel = tr(R.string.selected)
                 PersonRow(nameOf(p, m), when { p.host -> tr(R.string.you); p.guest -> tr(R.string.guest); p.vote == "out" -> tr(R.string.said_out); p.vote == "pending" -> tr(R.string.not_voted); else -> null }, { Avatar(p) }, Modifier.semantics { stateDescription = if (on) sel else "" }, { f.played = if (on) f.played - p.id else f.played + p.id }) { Tick(on) } } } }
         item { Panel { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(tr(R.string.what_cost), style = Type.heading)
             if (!f.byHand) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { TimeBox(tr(R.string.starts), f.start, Modifier.weight(1f)) { sheet = "start" }; TimeBox(tr(R.string.ends), f.end, Modifier.weight(1f)) { sheet = "end" } }
+                Duo(first = { TimeBox(tr(R.string.starts), f.start, it) { sheet = "start" } }) { TimeBox(tr(R.string.ends), f.end, it) { sheet = "end" } }
                 Input(tr(R.string.price_hour), f.rate, { f.rate = it.filter(Char::isDigit).take(6) }, prefix = "₹", keyboard = KeyboardType.Number)
                 Text(if (rate != null) tr(R.string.estimate_line, hours(mins), rupees(rate), rupees(box)) else tr(R.string.type_price), style = Type.strong)
             } else { Input(tr(R.string.total_box), f.total, { f.total = it.filter(Char::isDigit).take(7) }, prefix = "₹", keyboard = KeyboardType.Number); Text(tr(R.string.by_hand), color = pal.ink2, style = Type.small) }

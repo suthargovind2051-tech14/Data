@@ -82,6 +82,8 @@ class Repo(private val c: Context, val settings: Settings, private val dao: Save
     }
 
     private fun use(base: String) { _server.value = base; net.use(base); api = net.api(base) }
+    /** For tests: another address, to see what happens when the server can't be reached. */
+    @androidx.annotation.VisibleForTesting internal fun testServer(base: String) = use(base)
     private fun api(): Api = api ?: throw ApiError(0, "no_server", c.getString(R.string.error_no_server))
 
     /** Checks that a CricFy server really answers there, then keeps the address. */

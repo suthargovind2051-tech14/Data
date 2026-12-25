@@ -2,6 +2,7 @@ package app.cricfy
 
 import android.app.Application
 import android.content.Context
+import androidx.work.Configuration
 import app.cricfy.data.FirebaseConfig
 import app.cricfy.data.Repo
 import app.cricfy.data.Settings
@@ -26,7 +27,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.encodeToString
 
-class App : Application(), SingletonImageLoader.Factory {
+class App : Application(), SingletonImageLoader.Factory, Configuration.Provider {
+    override val workManagerConfiguration = Configuration.Builder().build()
     lateinit var repo: Repo private set
     lateinit var notifier: Notifier private set
     lateinit var alarms: Alarms private set

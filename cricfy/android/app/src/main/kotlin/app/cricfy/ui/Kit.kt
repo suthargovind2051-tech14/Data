@@ -213,10 +213,14 @@ fun Modifier.panel(shape: Shape = CardShape, color: Color? = null): Modifier = c
     if (trailing != null) trailing() else Ico(Ic.next, null, size = 20.dp, tint = pal.ink2)
 }
 @Composable fun Line() = HorizontalDivider(color = pal.line)
-@Composable fun SectionTitle(text: String, modifier: Modifier = Modifier, count: Int? = null, action: @Composable (() -> Unit)? = null) = Row(modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(text, Modifier.semantics { heading() }, style = Type.heading)
-    if (count != null) { Spacer(Modifier.width(8.dp)); Chip("$count") }
-    if (action != null) { Spacer(Modifier.weight(1f)); action() }
+@Composable fun SectionTitle(text: String, modifier: Modifier = Modifier, count: Int? = null, action: @Composable (() -> Unit)? = null) = FlowRow(modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically) { Text(text, Modifier.semantics { heading() }, style = Type.heading); if (count != null) { Spacer(Modifier.width(8.dp)); Chip("$count") } }
+    action?.invoke()
+}
+/** Two buttons side by side, or one above the other when the text is large. */
+@Composable fun Duo(modifier: Modifier = Modifier, first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
+    if (LocalDensity.current.fontScale > 1.4f) Column(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { first(Modifier.fillMaxWidth()); second(Modifier.fillMaxWidth()) }
+    else Row(modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { first(Modifier.weight(1f)); second(Modifier.weight(1f)) }
 }
 /** A line of help, a warning or an answer from the server. */
 @Composable fun Note(text: String, icon: ImageVector = Ic.warn, fg: Color = pal.wait, bg: Color = pal.waitSoft, modifier: Modifier = Modifier, action: @Composable (() -> Unit)? = null) = Row(
@@ -231,8 +235,7 @@ fun Modifier.panel(shape: Shape = CardShape, color: Color? = null): Modifier = c
 private val AVATARS = listOf(0xFF1D3FD8, 0xFFB03A1A, 0xFF7A2FB8, 0xFF0B6E7A, 0xFFA3246B, 0xFF4B5FA8, 0xFF7B5410, 0xFF2D6A45).map { Color(it) }
 fun avatarColor(key: String) = AVATARS[stableHash(key) % AVATARS.size]
 
-@Composable fun Avatar(name: String, username: String?, url: String?, size: Dp = 44.dp, guest: Boolean = false, modifier: Modifier = Modifier) {
-    val ring = pal.ink2
+@Composable fun Avatar(name: String, username: String?, url: String?, size: Dp = 44.dp, guest: Boolean = false, modifier: Modifier = Modifier, ring: Color = pal.ink2) {
     Box(modifier.size(size).then(if (guest) Modifier.drawBehind {
         drawCircle(ring, this.size.minDimension / 2 - 1.dp.toPx(), style = Stroke(1.8.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
     }.padding(3.dp) else Modifier).clip(CircleShape).background(avatarColor(username ?: name)), Alignment.Center) {
@@ -242,7 +245,7 @@ fun avatarColor(key: String) = AVATARS[stableHash(key) % AVATARS.size]
     }
 }
 @Composable fun Avatar(p: Person, size: Dp = 44.dp, modifier: Modifier = Modifier) = Avatar(p.name, p.username, p.avatar, size, modifier = modifier)
-@Composable fun Avatar(p: MatchPerson, size: Dp = 44.dp, modifier: Modifier = Modifier) = Avatar(p.name, p.username, p.avatar, size, p.guest, modifier)
+@Composable fun Avatar(p: MatchPerson, size: Dp = 44.dp, modifier: Modifier = Modifier, ring: Color = pal.ink2) = Avatar(p.name, p.username, p.avatar, size, p.guest, modifier, ring)
 @Composable fun Avatar(p: Me, size: Dp = 44.dp, modifier: Modifier = Modifier) = Avatar(p.name, p.username, p.avatar, size, modifier = modifier)
 
 @Composable fun PersonRow(name: String, sub: String?, avatar: @Composable () -> Unit, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, trailing: @Composable RowScope.() -> Unit = {}) = Row(
@@ -370,12 +373,12 @@ fun Modifier.rise(index: Int): Modifier = composed {
     graphicsLayer { alpha = a.value; translationY = (1 - a.value) * 12.dp.toPx() }
 }
 
-@Composable fun TopBar(title: String?, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) = Row(
+@Composable fun TopBar(title: String?, onBack: (() -> Unit)?, big: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) = Row(
     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(start = if (onBack != null) 8.dp else 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 52.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     if (onBack != null) IconBtn(Ic.back, tr(R.string.back), onBack)
-    Text(title.orEmpty(), Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, style = Type.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(title.orEmpty(), Modifier.weight(1f).padding(start = if (big) 0.dp else 4.dp).semantics { heading() }, style = if (big) Type.title else Type.heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
     actions()
 }
 
@@ -386,11 +389,13 @@ fun Modifier.rise(index: Int): Modifier = composed {
 ) {
     val fade = stillFade()
     Column(Modifier.fillMaxSize().background(pal.bg).then(fade).then(if (tab) Modifier else Modifier.imePadding())) {
-        TopBar(title, onBack, actions)
+        // A big title that scrolls away, and then a small one in the bar.
+        val scrolled by remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 } }
+        TopBar(if (tab || scrolled) title else null, onBack, tab, actions)
         OfflineBar()
         val list = @Composable {
             LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp + if (tab || bottom != null) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
-                verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally, content = content)
+                verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) { if (!tab && title != null) item("title") { Text(title, Modifier.fillMaxWidth().semantics { heading() }, style = Type.title) }; content() }
         }
         Box(Modifier.weight(1f).widthIn(max = 640.dp).align(Alignment.CenterHorizontally)) { if (refresh != null) Pull(refresh, list) else list() }
         if (bottom != null) Column(Modifier.fillMaxWidth().background(pal.surface).then(if (tab) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = 20.dp, vertical = 12.dp).widthIn(max = 600.dp).align(Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), content = bottom)

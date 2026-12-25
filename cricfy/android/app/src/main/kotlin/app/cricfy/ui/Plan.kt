@@ -49,7 +49,7 @@ private class Plan(venue: String?, day: LocalDate, start: Int, end: Int, note: S
     if (snap.venues.isEmpty() && old == null) { if (snap.ready) VenueEditScreen(null, first = true) else Page(tr(R.string.plan_a_match), nav::back) { item { GhostRows() } }; return }
     val p = rememberSaveable(saver = Plan.saver) {
         if (old != null) Plan(old.venue.id, old.startAt.ist().toLocalDate(), old.startAt.ist().run { hour * 60 + minute }, old.endAt.ist().run { hour * 60 + minute }, old.note.orEmpty())
-        else Plan(venueId ?: snap.matches.filter { it.isHost }.maxByOrNull { it.startAt }?.venue?.id?.takeIf { v -> snap.venues.any { it.id == v } } ?: snap.venues.first().id, if (now.ist().hour * 60 + now.ist().minute + 15 > 19 * 60) today.plusDays(1) else today, 19 * 60, 22 * 60, "")
+        else Plan(venueId ?: snap.matches.filter { it.isHost && !it.wasCancelled && it.state != "cancelled" }.maxByOrNull { it.startAt }?.venue?.id?.takeIf { v -> snap.venues.any { it.id == v } } ?: snap.venues.first().id, if (now.ist().hour * 60 + now.ist().minute + 15 > 19 * 60) today.plusDays(1) else today, 19 * 60, 22 * 60, "")
     }
     // A venue that was just added is picked.
     LaunchedEffect(snap.venues.map { it.id }) { val ids = snap.venues.map { it.id }.toSet(); p.known?.let { k -> (ids - k).firstOrNull()?.let { p.venue = it } }; p.known = ids }
@@ -84,7 +84,7 @@ private class Plan(venue: String?, day: LocalDate, start: Int, end: Int, note: S
         item { val days = remember(today) { (0L..13L).map(today::plusDays) }; val list = if (p.day in days) days else listOf(p.day) + days
             LazyRow(state = rememberLazyListState(maxOf(0, list.indexOf(p.day) - 1)), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(list) { d -> DayPick(d, d == p.day, d == today) { p.day = d } } } }
         item { SectionTitle(tr(R.string.time)) }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { TimeBox(tr(R.string.starts), p.start, Modifier.weight(1f)) { sheet = "start" }; TimeBox(tr(R.string.ends), p.end, Modifier.weight(1f)) { sheet = "end" } } }
+        item { Duo(first = { TimeBox(tr(R.string.starts), p.start, it) { sheet = "start" } }) { TimeBox(tr(R.string.ends), p.end, it) { sheet = "end" } } }
         if (p.end <= p.start && problem == null) item { Text(tr(R.string.ends_day, dayLong(end.ist().toLocalDate()), fmtTime(end)), color = pal.accent, style = Type.strong, modifier = Modifier.fillMaxWidth()) }
         if (problem != null) item { Note(problem, fg = pal.no, bg = pal.noSoft) }
         if (clash != null) item { Note(tr(R.string.clash, clash.venue.name, fmtRange(clash.startAt, clash.endAt))) }
@@ -113,7 +113,7 @@ private class Plan(venue: String?, day: LocalDate, start: Int, end: Int, note: S
 @Composable private fun DayPick(d: LocalDate, on: Boolean, today: Boolean, onClick: () -> Unit) { val fg = if (on) pal.onPrimary else pal.ink; val sel = tr(R.string.selected); val l = fmtDate(d)
     Column(Modifier.widthIn(min = 64.dp).tap(ButtonShape, role = Role.RadioButton, onClick = onClick).background(if (on) pal.primary else pal.raised).padding(horizontal = 10.dp, vertical = 10.dp).semantics(true) { contentDescription = l; if (on) stateDescription = sel }, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(if (today) tr(R.string.today) else dayShort(d), color = fg, style = Type.small); Text("${d.dayOfMonth}", color = fg, style = Type.heading); Text(monthShort(d), color = fg, style = Type.small) } }
-@Composable fun TimeBox(label: String, minute: Int, modifier: Modifier, onClick: () -> Unit) = Column(modifier.tap(ButtonShape, onClick = onClick).background(pal.raised).padding(horizontal = 16.dp, vertical = 12.dp)) { Text(label, color = pal.ink2, style = Type.small); Text(clock(minute), style = Type.heading.copy(fontFamily = ArchivoWide)) }
+@Composable fun TimeBox(label: String, minute: Int, modifier: Modifier, onClick: () -> Unit) = Column(modifier.tap(ButtonShape, onClick = onClick).background(pal.raised).padding(horizontal = 14.dp, vertical = 12.dp)) { Text(label, color = pal.ink2, style = Type.small); Text(clock(minute), style = Type.heading.copy(fontFamily = ArchivoWide), maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp), Type.heading.fontSize)) }
 fun clock(m: Int): String { val h = m / 60 % 24; return "${if (h % 12 == 0) 12 else h % 12}:${(m % 60).toString().padStart(2, '0')} ${if (h < 12) "AM" else "PM"}" }
 
 @Composable fun TimeSheet(title: String, now: Int, onClose: () -> Unit, step: Int = 30, onPick: (Int) -> Unit) = Sheet(onClose, title) {
