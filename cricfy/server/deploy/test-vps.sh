@@ -29,5 +29,5 @@ psql "postgres://odoo:odoo-pass@127.0.0.1/cricfy" -c 'select 1' >/dev/null 2>&1 
 sudo systemctl kill -s KILL cricfy; sleep 9; has '"ok":true' api /v1/health; t "comes back after a crash"
 sudo systemctl show cricfy -p MemoryCurrent; sudo sha256sum /etc/cricfy/env > /tmp/env; sudo CRICFY_CERT=self CRICFY_SRC="$HERE/.." bash "$HERE/vps.sh" $D >/dev/null; sudo sha256sum -c --quiet /tmp/env
 has '"token"' api /v1/auth/login -H 'content-type: application/json' -d '{"username":"test_p","password":"cover-drive-77"}'; t "an update keeps the people and the secrets"
-F=$(sudo ls /var/backups/cricfy/*.dump | tail -1); sudo -u postgres createdb restored; sudo cat "$F" | sudo -u postgres pg_restore -d restored; [ "$(sudo -u postgres psql -At restored -c "select count(*) from users where username='test_p'")" = 1 ]; t "the backup can be restored"
+F=$(sudo find /var/backups/cricfy -name '*.dump' | sort | tail -1); sudo -u postgres createdb restored; sudo cat "$F" | sudo -u postgres pg_restore -d restored; [ "$(sudo -u postgres psql -At restored -c "select count(*) from users where username='test_p'")" = 1 ]; t "the backup can be restored"
 sudo bash "$HERE/vps.sh" --remove >/dev/null; odoo; state > /tmp/after; diff /tmp/before /tmp/after; [ ! -e /opt/cricfy ]; t "can be removed, and Odoo is still the same"
