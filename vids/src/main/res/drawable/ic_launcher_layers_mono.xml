@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed (one-colour) launcher icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.4" android:pathData="M40,33 h13.0 a21.0,21.0 0 0 1 0,42 h-13.0 a6,6 0 0 1 -6,-6 v-30 a6,6 0 0 1 6,-6 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M45,40 h9.0 a14.0,14.0 0 0 1 0,28 h-9.0 a4,4 0 0 1 -4,-4 v-20 a4,4 0 0 1 4,-4 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="1" android:pathData="M50.5,46.5 h5.0 a7.5,7.5 0 0 1 0,15 h-5.0 a2.5,2.5 0 0 1 -2.5,-2.5 v-10.0 a2.5,2.5 0 0 1 2.5,-2.5 z" />
+</vector>

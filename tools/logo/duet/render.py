@@ -50,9 +50,10 @@ cam=bpy.data.cameras.new('c'); cam.lens=85; co=bpy.data.objects.new('c',cam); S.
 def look(loc,to=(0,0,.1),fov=None):
     co.location=loc; co.rotation_euler=(Vector(to)-Vector(loc)).to_track_quat('-Z','Y').to_euler()
 look((0,-2.2,9.6))
-exec(open('scenes.py').read())
+exec(open(__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)),'scenes.py')).read())
 globals()['s_'+which]()
 S.render.engine='CYCLES'; S.cycles.samples=spp; S.cycles.use_denoising=True; S.cycles.max_bounces=14; S.cycles.transmission_bounces=12
 S.render.resolution_x=S.render.resolution_y=px; S.render.threads_mode='FIXED'; S.render.threads=th
 S.view_settings.view_transform='AgX'; S.view_settings.look='AgX - Medium High Contrast'
+S.render.image_settings.color_mode='RGBA' if S.render.film_transparent else 'RGB'
 S.render.filepath=f'{__import__("os").getcwd()}/{which}.png'; bpy.ops.render.render(write_still=True)

@@ -1,5 +1,9 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Check
@@ -388,6 +392,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     val songWords by s.songWords.flow.collectAsState()
     val songWifi by s.musicWifi.flow.collectAsState()
     val songMobile by s.musicMobile.flow.collectAsState()
+    val logo by s.logo.flow.collectAsState()
     val dock by s.musicDock.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
     val voice by s.voiceLang.flow.collectAsState()
@@ -435,6 +440,8 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                 }
             }
             if (st.error != null) item { AccountProblem(st, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) }
+            item { Group("App logo") }
+            item { LogoChoice(logo) { s.logo.value = it } }
             item { Group("General") }
             item { ValueRow("Appearance", listOf("Use device theme", "Light theme", "Dark theme")[theme.coerceIn(0, 2)]) { pick = "theme" } }
             item { ValueRow("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { pick = "layout" } }
@@ -498,6 +505,24 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
         "songs" -> SentSheet(songs = true, onDismiss = { pick = null })
         "music" -> Picker("Music channel", MUSIC_CHOICES, -1, onDismiss = { pick = null }) { musicChoice(it, ctx) }
     }
+}
+
+/** The logos; the one in the app's corner changes at once, the one on the home screen when you leave. */
+@Composable
+private fun LogoChoice(now: Int, onPick: (Int) -> Unit) = Column(Modifier.padding(horizontal = 16.dp)) {
+    val chosen = com.keval.vids.data.Logo.of(now)
+    Row(Modifier.padding(top = 8.dp).widthIn(max = 520.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        com.keval.vids.data.Logo.entries.forEach { l ->
+            val on = l == chosen
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { selected = on }.press { onPick(l.ordinal) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)).background(V.chip).border(if (on) 2.dp else 1.dp, if (on) V.ink else V.line, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(l.mark), null, Modifier.fillMaxSize(0.84f))
+                }
+                Text(l.title, style = Type.meta.copy(fontWeight = Type.button.fontWeight), color = if (on) V.ink else V.ink2, maxLines = 1, modifier = Modifier.padding(top = 7.dp))
+            }
+        }
+    }
+    Text("The icon on your home screen changes after you leave the app. If it goes missing there, add it again from your list of apps.", style = Type.meta, color = V.ink2, modifier = Modifier.padding(top = 10.dp))
 }
 
 /** One line on where songs go. */

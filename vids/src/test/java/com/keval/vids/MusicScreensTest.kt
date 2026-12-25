@@ -26,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.keval.vids.ui.AppModel
 import com.keval.vids.ui.Host
+import com.keval.vids.data.Logo
 import com.keval.vids.ui.DockLook
 import com.keval.vids.ui.MUSIC_TABS
 import androidx.compose.ui.test.onRoot
@@ -301,6 +302,22 @@ class MusicScreensTest {
         assertEquals(DockLook.WAVE.ordinal, app.settings.musicDock.value)
         rule.runOnUiThread { nav.goSide(false); nav.openSettings() }; rule.waitForIdle()
         assertFalse("the Video side has no such choice", seen("Sound wave"))
+    }
+
+    /** The four logos: the corner changes at once, the home screen's entry once you've left. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun choosingTheLogo() {
+        fun shown() = app.packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(app.packageName), 0).map { it.activityInfo.name.substringAfterLast('.') }
+        assertEquals(listOf("MainActivity"), shown())
+        rule.runOnUiThread { nav.openSettings() }
+        start(true)
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("General"))
+        shot("logo-choice")
+        Logo.entries.reversed().forEach { l ->
+            rule.onNodeWithText(l.title).performClick(); rule.waitForIdle()
+            assertEquals(l.ordinal, app.settings.logo.value)
+            Logo.show(app, l); assertEquals("exactly one entry", listOf(l.alias), shown())
+        }
+        back(); Logo.entries.forEach { l -> rule.runOnUiThread { app.settings.logo.value = l.ordinal }; rule.waitForIdle(); shot("logo-head-${l.ordinal}") }
     }
 
     /** Two apps in one: each side has its own You, settings, searches and history. */

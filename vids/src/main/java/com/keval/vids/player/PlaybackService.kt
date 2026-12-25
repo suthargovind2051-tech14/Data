@@ -31,7 +31,7 @@ import com.keval.music.core.vids.CarTree
 import com.keval.music.core.vids.CarVoice
 import com.keval.music.core.vids.Video
 import com.keval.vids.BuildConfig
-import com.keval.vids.MainActivity
+import com.keval.vids.AppActivity
 import com.keval.vids.R
 import com.keval.vids.VidsApp
 import com.keval.vids.car.Callers
@@ -65,7 +65,7 @@ class PlaybackService : MediaLibraryService() {
         )
         val open = PendingIntent.getActivity(
             this, 0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_OPEN_WATCH, true),
+            Intent(this, AppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(AppActivity.EXTRA_OPEN_WATCH, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val s = MediaLibrarySession.Builder(this, app.player.session, Library())
@@ -121,6 +121,7 @@ class PlaybackService : MediaLibraryService() {
         session = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+        com.keval.vids.data.Logo.show(this, com.keval.vids.data.Logo.of(app.settings.logo.value))
         app.endSoon()
     }
 

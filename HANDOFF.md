@@ -1,7 +1,7 @@
 # Duet (was Vidzy, Vidzee, Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 25 December 2026, for version 1.0.117.
+Prepared 25 December 2026, for version 1.0.118.
 
 ## 1. What to attach to the new chat
 
@@ -22,7 +22,7 @@ Duet plays YouTube videos without ads, on phones, tablets, rear seat screens tha
 |---|---|
 | App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.117, versionCode 117 |
+| This version | 1.0.118, versionCode 118 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -31,13 +31,20 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 ## 3. What it does today
 
+**1.0.118: four logos to choose from (25 December 2026).** The owner wanted logos 2 to 5 of the 3D set as options, and no white tile round the mark inside the app.
+- `data/Logo.kt`: Two as one, Layers, Glass twins, Dawn; the setting is `logo`, in both sides' settings and on TV. Each logo is an `activity-alias` in the manifest and exactly one is on. The activity itself is now `AppActivity`; the first alias keeps the old name `.MainActivity`, so icons already on a home screen stay. Never rename it.
+- The home screen's entry changes only once the app is left and nothing plays (or when it's swiped away), because Android may drop the task when its entry is switched off. Some launchers take the icon off the home screen then; the settings say so.
+- `VidsMark` is the logo cut out, with its own shadow. `tools/logo/duet`: `render.py` draws each as `<name>`, `<name>_cut` and `<name>_mask` (two, layers, twins, dawn); `icons.py <folder>` makes every picture from them. The renders themselves aren't kept.
+- Android's own app list and Android Auto always show Two as one: that picture is fixed in the app.
+- Not testable here: how real launchers take the change.
+
 **1.0.117: Duet, and six bars for Music (25 December 2026).** The owner chose the name Duet and the logo "Two as one" (black glass and champagne gold), and liked all six bars offered, so all are in the app.
 - Name: `appName` in `gradle.properties`. Installed versions look for `Vidzy-`, `Vidzee-` and `Unskip-<version>.json`, so `tools/release.py` writes those beside `Duet-`; upload all four. `CarVoice` knows "Duet" and what recognisers make of it ("do it" only after "on" or before "par"), and the old names.
-- Logo: `tools/logo/duet`. `render.py mark 1296 110 4` draws `mark.png` (Blender as a Python module, `pip install bpy`), `icons.py` cuts the launcher icons, `brand_mark.png` and the TV banner. The one-colour and notification icons are vectors. The owner turned down flat drawings; only real 3D counted as premium.
+- Logo: `tools/logo/duet` (see 1.0.118). The one-colour and notification icons are vectors. The owner turned down flat drawings; only real 3D counted as premium.
 - Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
 - Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.117, on 25 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.118, on 25 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 

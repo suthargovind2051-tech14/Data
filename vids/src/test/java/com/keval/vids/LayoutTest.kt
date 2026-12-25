@@ -27,13 +27,13 @@ import org.robolectric.annotation.Config
 class LayoutTest {
     @get:Rule val rule = createEmptyComposeRule()
     private val app get() = ApplicationProvider.getApplicationContext<FakeApp>()
-    private lateinit var on: ActivityScenario<MainActivity>
+    private lateinit var on: ActivityScenario<AppActivity>
     @org.junit.Before fun pictures() = Pictures.install(app)
     @After fun stop() { on.close() }
 
     private fun open(vararg features: Pair<String, Boolean>) {
         features.forEach { shadowOf(app.packageManager).setSystemFeature(it.first, it.second) }
-        on = ActivityScenario.launch(MainActivity::class.java)
+        on = ActivityScenario.launch(AppActivity::class.java)
         settle()
     }
     private fun settle() { repeat(20) { rule.mainClock.advanceTimeBy(100); rule.waitForIdle(); Thread.sleep(20) } }

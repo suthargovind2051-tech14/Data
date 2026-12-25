@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
@@ -123,13 +124,13 @@ object VIcons {
     val shortsOn = lineIcon("shortsOn", emptyList(), listOf(FRAME + PLAY))
 }
 
-/** The app's mark (drawable-nodpi/brand_mark.png). */
+/** The logo you chose, cut out with its own soft shadow. The picture has room for that shadow round it, so it's drawn a little larger. */
 @Composable
 fun VidsMark(size: Dp = 24.dp) {
     androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.res.painterResource(com.keval.vids.R.drawable.brand_mark),
+        painter = androidx.compose.ui.res.painterResource(com.keval.vids.data.Logo.of(com.keval.vids.VidsApp.app.settings.logo.flow.collectAsState().value).mark),
         contentDescription = null,
-        modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.23f)),
+        modifier = Modifier.size(size).graphicsLayer { scaleX = 1.2f; scaleY = 1.2f },
     )
 }
 

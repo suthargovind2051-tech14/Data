@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 class VoiceTest {
     @get:Rule val rule = createEmptyComposeRule()
     private val app get() = ApplicationProvider.getApplicationContext<FakeApp>()
-    private var on: ActivityScenario<MainActivity>? = null
+    private var on: ActivityScenario<AppActivity>? = null
 
     @Before fun ready() {
         Pictures.install(app)
@@ -43,7 +43,7 @@ class VoiceTest {
         val end = System.currentTimeMillis() + 20_000
         while (!ok()) { check(System.currentTimeMillis() < end) { "timed out" }; rule.mainClock.advanceTimeBy(100); rule.waitForIdle(); Thread.sleep(20) }
     }
-    private fun open(i: Intent = Intent(app, MainActivity::class.java)) { on = ActivityScenario.launch(i.setClass(app, MainActivity::class.java)); rule.waitForIdle() }
+    private fun open(i: Intent = Intent(app, AppActivity::class.java)) { on = ActivityScenario.launch(i.setClass(app, AppActivity::class.java)); rule.waitForIdle() }
     private fun hear(words: String) { on!!.onActivity { a -> a.heard(words) { a.look(it) } }; rule.waitForIdle() }
     private fun seen(t: String) = rule.onAllNodesWithText(t).fetchSemanticsNodes().isNotEmpty()
     private val now get() = app.player.video.value?.id.orEmpty()

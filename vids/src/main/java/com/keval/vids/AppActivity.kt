@@ -1,5 +1,6 @@
 package com.keval.vids
 
+import com.keval.vids.data.Logo
 import com.keval.vids.player.asked
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +59,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity(), Host {
+class AppActivity : ComponentActivity(), Host {
     private val nav by lazy { Nav(if (app.settings.music.value) Nav.MUSIC else 0) }
     private lateinit var model: AppModel
     private val inPip = mutableStateOf(false)
@@ -109,7 +110,7 @@ class MainActivity : ComponentActivity(), Host {
         // Sign in on Google's page inside the app when a screen asks; YouTube sync while the app is open.
         lifecycleScope.launch {
             app.account.signInRequests.collect {
-                startActivity(Intent(this@MainActivity, com.keval.vids.ui.SignInActivity::class.java))
+                startActivity(Intent(this@AppActivity, com.keval.vids.ui.SignInActivity::class.java))
             }
         }
         lifecycleScope.launch {
@@ -323,6 +324,11 @@ class MainActivity : ComponentActivity(), Host {
             isTv -> app.player.exo.pause()
             !isInPictureInPictureMode -> app.player.onBackground()
         }
+        // A moment later, as the sign-in page is a screen of the app too.
+        if (!isChangingConfigurations) window.decorView.postDelayed({
+            val me = android.app.ActivityManager.RunningAppProcessInfo().also(android.app.ActivityManager::getMyMemoryState)
+            if (app.screens <= 0 && me.importance > android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE && !app.player.playing.value) Logo.show(app, Logo.of(app.settings.logo.value))
+        }, 1_500)
     }
 
     // ---- Host ----

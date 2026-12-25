@@ -58,6 +58,7 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
     val autoplay by s.autoplay.flow.collectAsState()
     val skip by s.skipSec.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
+    val logo by s.logo.flow.collectAsState()
     val voice by s.voiceLang.flow.collectAsState()
     val speak by s.speak.flow.collectAsState()
     val ytHistory by s.ytHistory.flow.collectAsState()
@@ -122,6 +123,7 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
                 item { TvGroup("App") }
                 item { TvSetting("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { back = it; choice = Choice("Screen layout", "The screen changes right away. You can change it back in Settings.", LAYOUTS, layout) { l -> s.layout.value = l } } }
                 item { TvSetting("Appearance", if (theme == 1) "Light" else "Dark") { back = it; choice = Choice("Appearance", "Videos always play on a dark screen.", listOf(Triple(2, "Dark", ""), Triple(1, "Light", "")), if (theme == 1) 1 else 2) { t -> s.theme.value = t } } }
+                item { TvSetting("App logo", com.keval.vids.data.Logo.of(logo).title) { back = it; choice = Choice("App logo", "The icon on the home screen changes after you leave the app.", com.keval.vids.data.Logo.entries.map { l -> Triple(l.ordinal, l.title, "") }, logo) { l -> s.logo.value = l } } }
                 item { TvSetting("Voice search language", VOICE_LANGUAGES[voice.coerceIn(0, 2)].second) { back = it; choice = Choice("Voice search language", "", VOICE_LANGUAGES, voice) { l -> s.voiceLang.value = l } } }
                 item { TvSetting("Spoken replies", "Says what it plays when you ask", on = speak) { s.speak.value = !speak } }
                 item { TvSetting("App update", updateSetting(update, version), dot = update.phase == UpdatePhase.AVAILABLE || update.phase == UpdatePhase.READY) { nav.push(Page.Update) } }
