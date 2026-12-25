@@ -261,11 +261,11 @@ core/src/main/kotlin/com/keval/music/core/
 
 | Check | Result |
 |---|---|
-| Release APK | Builds, versionCode 112, about 6.8 MB. Built here with a debug key: the release key is not in this repo |
+| Release APK | Builds, versionCode 112, about 6.8 MB. Signed with the owner's key; the key is not in this repo |
 | Engine tests (`core`) | 343 passed, and the live ones are skipped unless asked for. `MusicLiveTest` passed against the real YouTube Music, signed out. `LibraryStoreTest.loadsAndSavesInTheBackground` (Vibe Music's) can fail on a very busy machine; it passes alone |
 | App tests | All 160 passed on the code of 1.0.112, not repeated on the code after R8 (both sign-in ways, sync, the car and every screen), with stand-ins for Android's accounts, Google, YouTube and Google Drive: signing in and every way it can fail, account and history, search, Mixes and what plays next, Android Auto, updates (cut downloads, wrong key, wrong app, damaged or missing parts), every TV screen with the remote, phone, four rear seat sizes, tablets and an unfolded phone both ways, and halves of a split screen. `RoadTest` loads real sound over a line that breaks, refuses links and comes back, and simulates calls and navigation voices |
 | Smoothness of the Aura look | Not measured on any device. Pictures of every touch screen size were looked at, dark and light |
-| Updates folder | On 24 December 2026 the Drive folder was still private, so no phone could read an update. It has to be open to anyone with the link |
+| Updates folder | Open to anyone with the link since 25 December 2026, with 1.0.112 in it |
 | Spoken replies | What is said and when is tested; the voice itself has never been heard on a device |
 | Live Google Drive | Not tested: the build machine can't open Google Drive. The folder page is read the way the owner's MoneyWise app reads it |
 | Google's sign-in page | Opens with an email in its address, checked with a made-up one. No real account was used |
