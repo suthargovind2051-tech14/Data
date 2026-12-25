@@ -76,13 +76,20 @@ fun serverBase(typed: String, allowPlain: Boolean): String? {
 
 class Net(private val token: () -> String?, private val str: (Int) -> String) {
     @Volatile private var home: String? = null
-    /** One key for each change. A retry inside OkHttp or by hand never does it twice. */
+    /** Changes that got no answer. The server may have done them, so the same change sent again keeps its key, and is never done twice. */
+    private val unanswered = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun sameAs(r: okhttp3.Request): String? {
+        val b = r.body ?: return null
+        if (r.method == "GET" || b is MultipartBody || b.contentLength() !in 0..20_000) return null
+        return "${r.method} ${r.url} ${okio.Buffer().also(b::writeTo).readUtf8()}"
+    }
     private val headers = Interceptor { chain ->
-        val r = chain.request().newBuilder()
+        val r = chain.request().newBuilder(); val what = sameAs(chain.request())
+        val key = what?.let(unanswered::remove) ?: UUID.randomUUID().toString()
         // The token goes to our own server and nowhere else.
         if (chain.request().url.host == home) token()?.let { r.header("Authorization", "Bearer $it") }
-        if (chain.request().method != "GET" && chain.request().header("Idempotency-Key") == null) r.header("Idempotency-Key", UUID.randomUUID().toString())
-        chain.proceed(r.build())
+        if (chain.request().method != "GET") r.header("Idempotency-Key", key)
+        try { chain.proceed(r.build()) } catch (e: IOException) { if (what != null) { if (unanswered.size > 50) unanswered.clear(); unanswered[what] = key }; throw e }
     }
     private val errors = Interceptor { chain ->
         val r = try { chain.proceed(chain.request()) } catch (e: IOException) { throw if (e is ApiError) e else Offline().apply { initCause(e) } }

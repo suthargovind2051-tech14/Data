@@ -118,7 +118,7 @@ class Notifier(private val c: Context, private val repo: Repo) {
         if (pay && upi != null && amount != null) {
             val start = d["start_at"]?.let { runCatching { Instant.parse(it) }.getOrNull() }
             val link = upiLink(upi, d["payee"].orEmpty(), amount, start?.let { payNote(d["venue"].orEmpty(), it) } ?: d["venue"])
-            runCatching { b.setStyle(NotificationCompat.BigPictureStyle().bigPicture(payPicture(c, link, amount, d["payee"].orEmpty(), upi, wide = true)).setSummaryText(body).setContentDescription(c.getString(R.string.qr_of, d["payee"].orEmpty()))) }
+            runCatching { b.setStyle(NotificationCompat.BigPictureStyle().bigPicture(payPicture(c, link, amount, d["payee"].orEmpty(), upi, wide = true)).setSummaryText(body).also { if (Build.VERSION.SDK_INT >= 31) it.setContentDescription(c.getString(R.string.qr_of, d["payee"].orEmpty())) }) }
         }
         compat.notify(tag, id, b.build())
         match?.let { group(it, ch) }

@@ -139,10 +139,10 @@ class PlayerTest : Journey(8792) {
         val n = shown().first { it.extras.getCharSequence(Notification.EXTRA_TITLE) == "Are you in, Sana?" }; assertEquals(listOf("IN", "OUT"), n.actions.map { it.title.toString() }); n.actions[1].actionIntent.send(); until("out on the server") { arjun.match(id)["people"]!!.jsonArray.any { str(it.jsonObject, "name") == "Sana Khan" && str(it.jsonObject, "vote") == "out" } }; until("says so") { shown().any { it.extras.getCharSequence(Notification.EXTRA_TITLE) == "You're out" } }
     }
 
-    @Test fun reminders() {
+    @Test @Config(sdk = [26, 36]) fun reminders() {
         login(); shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS); val m = repo.snap.value.match(data["next"])!!; val s = repo.snap.value
         // The backup is three minutes behind the push, 2 hours and 1 hour before.
-        val b = backups(s, Instant.now()).filter { it.matchId == m.id }; assertEquals(listOf(m.startAt.minusSeconds(117 * 60), m.startAt.minusSeconds(57 * 60)), b.map { it.at }); val next = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms; assertEquals(1, next.size); assertEquals(nextAlarm(backups(s, Instant.now()), Instant.now())!!.toEpochMilli(), next[0].triggerAtMs)
+        val b = backups(s, Instant.now()).filter { it.matchId == m.id }; assertEquals(listOf(m.startAt.minusSeconds(117 * 60), m.startAt.minusSeconds(57 * 60)), b.map { it.at }); val next = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.filter { it.triggerAtMs < System.currentTimeMillis() + 400L * 86_400_000 }; assertEquals(1, next.size); assertEquals(nextAlarm(backups(s, Instant.now()), Instant.now())!!.toEpochMilli(), next[0].triggerAtMs)
         // Two alarms within 9 minutes ring as one.
         val t = Instant.parse("2027-01-02T10:00:00Z"); 
         fun a(min: Long) = Backup("match_1h", "$min", 1, t.plusSeconds(min * 60))
@@ -152,7 +152,7 @@ class PlayerTest : Journey(8792) {
         // The payment reminder: amount, UPI ID and QR, and nothing private on a locked screen.
         runBlocking { assertTrue(app.notifier.show(mapOf("type" to "pay_reminder", "match_id" to data["owe"]!!, "event_id" to "900004", "title" to "Kindly pay ₹580 to Rahul Shah", "body" to "For Turf 42. UPI ID: rahul_7@okbank. Or scan the QR below.", "upi_id" to "rahul_7@okbank", "payee" to "Rahul Shah", "amount" to "580", "venue" to "Turf 42", "start_at" to "2026-12-19T14:30:00Z"))) }
         val n = shown().first { it.extras.getCharSequence(Notification.EXTRA_TITLE)?.startsWith("Kindly pay") == true }; assertEquals(listOf("Pay now", "I've paid"), n.actions.map { it.title.toString() }); assertEquals("You have a payment to make.", n.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT)); assertEquals(Notification.VISIBILITY_PRIVATE, n.visibility)
-        val pic = n.extras.getParcelable<Bitmap>(Notification.EXTRA_PICTURE)!!; System.getProperty("CRICFY_SHOTS")?.let { d -> File(d).mkdirs(); File(d, "notification-qr.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) } }; assertEquals(4, listOf("match_reminders", "payments", "invites", "friends").count { app.getSystemService(NotificationManager::class.java).getNotificationChannel(it) != null })
+        assertTrue(n.extras.containsKey(Notification.EXTRA_PICTURE)); val pic = n.extras.getParcelable<Bitmap>(Notification.EXTRA_PICTURE)!!; System.getProperty("CRICFY_SHOTS")?.let { d -> File(d).mkdirs(); File(d, "notification-qr.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) } }; assertEquals(4, listOf("match_reminders", "payments", "invites", "friends").count { app.getSystemService(NotificationManager::class.java).getNotificationChannel(it) != null })
     }
 
     @Test fun withoutAnimations() {

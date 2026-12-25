@@ -67,10 +67,10 @@ jobs:
         with: { name: cricfy-smoke, path: apk }
       - name: A test server with test people
         run: |
-          cd cricfy/server && npm ci --silent && npm run build
+          cd "$GITHUB_WORKSPACE/cricfy/server" && npm ci --silent && npm run build
           DATABASE_URL=postgres://cricfy:cricfy@localhost:5432/cricfy APP_SECRET=ci JOB_SECRET=ci TEST_CLOCK=1 PORT=8787 nohup node dist/node.js > /tmp/server.log 2>&1 &
           for i in $(seq 40); do curl -sf http://localhost:8787/v1/health && break; sleep .5; done
-          node cricfy/android/tools/seed.mjs http://localhost:8787 > /tmp/demo.json
+          node "$GITHUB_WORKSPACE/cricfy/android/tools/seed.mjs" http://localhost:8787 > /tmp/demo.json
       - name: Allow the fast emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

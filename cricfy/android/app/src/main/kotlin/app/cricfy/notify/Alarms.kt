@@ -69,5 +69,5 @@ class AlarmReceiver : BroadcastReceiver() { override fun onReceive(c: Context, i
 
 /** After a restart or an update every alarm is gone, so set them again. */
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) = work(c) { c.app.repo.start(); if (c.app.repo.signedIn) { c.app.alarms.ring(); SyncWorker.start(c) } }
+    override fun onReceive(c: Context, i: Intent) { if (i.action != null) work(c) { c.app.repo.start(); if (c.app.repo.signedIn) { c.app.alarms.ring(); SyncWorker.start(c) } } }
 }

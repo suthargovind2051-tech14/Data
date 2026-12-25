@@ -167,3 +167,10 @@ test('strangers get nothing', async () => {
   assert.equal((await w.call(null, 'POST', '/jobs/tick', {}, { 'x-job-secret': 'job-secret' })).status, 200);
   assert.equal((await w.call(null, 'GET', '/health')).body.ok, true);
 });
+
+test('no table can be read past the server, even where the host gives tables a web address', async () => {
+  const rows = await w.sql`select c.relname, c.relrowsecurity as locked from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r','p')`;
+  assert.ok(rows.length > 12);
+  assert.deepEqual(rows.filter((r: any) => !r.locked).map((r: any) => r.relname), []);
+  assert.equal((await w.sql`select 1 from pg_policies where schemaname = 'public'`).length, 0);
+});

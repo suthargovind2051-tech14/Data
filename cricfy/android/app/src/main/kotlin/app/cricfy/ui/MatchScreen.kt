@@ -35,7 +35,7 @@ import java.time.Instant
     if (m == null) { Page(null, nav::back) { if (failed != null) item { ErrorBox(repo.explain(failed!!), { tries++ }) } else { item { Ghost(Modifier.fillMaxWidth().height(220.dp)) }; item { GhostRows() } } }; return }
 
     val s = m.stateAt(now); val beforeStart = s == "open"; val canGuests = m.isHost && s in listOf("open", "live", "awaiting_bill")
-    var sheet by rememberSaveable { mutableStateOf<String?>(null) }; var person by rememberSaveable { mutableStateOf<String?>(null) }
+    val nudged = tr(R.string.nudged); var sheet by rememberSaveable { mutableStateOf<String?>(null) }; var person by rememberSaveable { mutableStateOf<String?>(null) }
     val dirs = m.venue.mapUrl; val back = owedBack(m)
     Page(null, nav::back, refresh = { repo.openMatch(id); repo.refresh() }, actions = {
         if (dirs != null) IconBtn(Ic.directions, tr(R.string.directions), { openWeb(c, dirs) })
@@ -64,7 +64,7 @@ import java.time.Instant
             people("in", R.string.list_in, inP, m) { person = it }
             if (wait.isNotEmpty()) { item("wt") { SectionTitle(tr(R.string.list_waiting), count = wait.size, action = if (m.isHost && beforeStart) ({
                 val at = m.nudgeAfter; val ready = at == null || at <= now
-                if (ready) Btn(tr(R.string.nudge), { act.run("nudge", done = { _: Match -> repo.say(c.getString(R.string.nudged)) }) { repo.nudge(id) } }, kind = Kind.Soft, icon = Ic.nudge, busy = act.busy == "nudge", height = 48.dp) else Text(tr(R.string.nudged_until, fmtTime(at!!)), color = pal.ink2, style = Type.small)
+                if (ready) Btn(tr(R.string.nudge), { act.run("nudge", done = { _: Match -> repo.say(nudged) }) { repo.nudge(id) } }, kind = Kind.Soft, icon = Ic.nudge, busy = act.busy == "nudge", height = 48.dp) else Text(tr(R.string.nudged_until, fmtTime(at!!)), color = pal.ink2, style = Type.small)
             }) else null) }; rows(wait, m) { person = it } }
             people("out", R.string.list_out, out, m) { person = it }
             if (guests.isNotEmpty() || canGuests) { item("gt") { SectionTitle(tr(R.string.guests), count = guests.size.takeIf { it > 0 }, action = if (canGuests) ({ Btn(tr(R.string.add_guest), { sheet = "guest" }, kind = Kind.Soft, icon = Ic.plus, height = 48.dp) }) else null) }; rows(guests, m) { person = it } }
@@ -159,12 +159,12 @@ fun payers(m: Match): List<Pair<String, String>> = m.people.filter { !it.guest &
 }
 
 @Composable private fun InviteSheet(m: Match, act: Act, onClose: () -> Unit) {
-    val repo = LocalRepo.current; val snap by repo.snap.collectAsState(); val stage = LocalStage.current; val c = LocalContext.current; val here = m.people.mapNotNull { it.userId }.toSet(); val list = snap.friends.friends.filter { it.id !in here }
-    var on by remember { mutableStateOf(setOf<String>()) }
+    val repo = LocalRepo.current; val snap by repo.snap.collectAsState(); val stage = LocalStage.current; val here = m.people.mapNotNull { it.userId }.toSet(); val list = snap.friends.friends.filter { it.id !in here }
+    var on by remember { mutableStateOf(setOf<String>()) }; val invited = tr(R.string.invited)
     Sheet(onClose, tr(R.string.invite_more)) {
         if (list.isEmpty()) Text(tr(R.string.all_invited), color = pal.ink2)
         list.forEach { f -> PersonRow(f.name, f.username?.let { "@$it" }, { Avatar(f) }, onClick = { on = if (f.id in on) on - f.id else on + f.id }) { Tick(f.id in on) } }
-        if (list.isNotEmpty()) Btn(trn(R.plurals.invite_n, on.size, on.size), { act.run(done = { _: Match -> onClose(); stage.invites(null, emptyList()); repo.say(c.getString(R.string.invited)) }) { repo.invite(m.id, on.toList()) } }, Modifier.fillMaxWidth(), busy = act.busy != null, enabled = on.isNotEmpty())
+        if (list.isNotEmpty()) Btn(trn(R.plurals.invite_n, on.size, on.size), { act.run(done = { _: Match -> onClose(); stage.invites(null, emptyList()); repo.say(invited) }) { repo.invite(m.id, on.toList()) } }, Modifier.fillMaxWidth(), busy = act.busy != null, enabled = on.isNotEmpty())
     }
 }
 

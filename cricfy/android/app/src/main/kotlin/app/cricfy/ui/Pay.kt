@@ -96,7 +96,7 @@ import java.time.Instant
     val repo = LocalRepo.current; val stage = LocalStage.current; val c = LocalContext.current; val act = rememberAct(); val say = announce(); val d = m.myDue!!; val offline by repo.offline.collectAsState(); val done = tr(R.string.payment_sent)
     val got by produceState<Result<Pair<android.graphics.Bitmap, ByteArray>>?>(null, uri) { value = null; value = shrink(c, uri)?.let { Result.success(it) } ?: Result.failure(Exception()) }
     var ref by rememberSaveable { mutableStateOf("") }; val pic = got?.getOrNull()
-    BackHandler { onBack() }
+    BackHandler { onBack() }; HideFromRecents(true)
     Page(tr(R.string.send_proof), onBack, gap = 14.dp, bottom = {
         Btn(tr(R.string.send_to_host), { val p = pic!!; val from = stage.spots["shot"]; act.run(done = { _: Match -> stage.plane(p.first.asImageBitmap(), from, null); say(done); repo.say(done); onBack() }) { repo.sendProof(d.id, p.second, ref.trim()) } }, Modifier.fillMaxWidth(), busy = act.busy != null, enabled = pic != null && !offline)
         if (offline) Text(tr(R.string.needs_net), color = pal.ink2, style = Type.small) }) {

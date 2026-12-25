@@ -137,6 +137,7 @@ import kotlinx.serialization.json.put
     }
 }
 @Composable private fun Check(ok: Boolean, good: String, bad: String, button: String?, onFix: () -> Unit) = Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(32.dp).clip(CircleShape).background(if (ok) pal.yesSoft else pal.waitSoft), Alignment.Center) { Ico(if (ok) Ic.check else Ic.warn, null, size = 18.dp, tint = if (ok) pal.yes else pal.wait) }; Spacer(Modifier.width(12.dp)); Text(if (ok) good else bad, Modifier.weight(1f)); if (!ok && button != null) Btn(button, onFix, kind = Kind.Plain) }
+    Box(Modifier.size(32.dp).clip(CircleShape).background(if (ok) pal.yesSoft else pal.waitSoft), Alignment.Center) { Ico(if (ok) Ic.check else Ic.warn, null, size = 18.dp, tint = if (ok) pal.yes else pal.wait) }; Spacer(Modifier.width(12.dp)); val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f; val fix = @Composable { if (!ok && button != null) Btn(button, onFix, kind = Kind.Plain) }
+    Column(Modifier.weight(1f)) { Text(if (ok) good else bad); if (large) fix() }; if (!large) fix() }
 private fun freeOfBattery(c: Context) = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName) && !(Build.VERSION.SDK_INT >= 28 && c.getSystemService(ActivityManager::class.java).isBackgroundRestricted)
 private fun autostart(): Int? = when (Build.MANUFACTURER.lowercase()) { "xiaomi", "redmi", "poco" -> R.string.auto_xiaomi; "oppo", "realme" -> R.string.auto_oppo; "vivo", "iqoo" -> R.string.auto_vivo; "oneplus" -> R.string.auto_oneplus; "samsung" -> R.string.auto_samsung; else -> null }
