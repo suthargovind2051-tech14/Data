@@ -22,15 +22,20 @@ input{width:100%;height:64px;border-radius:14px;border:1px solid var(--line);bac
 #play .big{font:800 clamp(54px,19vw,92px)/.95 var(--head);margin-top:auto;overflow-wrap:anywhere}
 #play .sub{font-size:19px;color:var(--mute);margin:0 auto}
 #play .speed{font:700 26px/1 var(--head);color:var(--volt);min-height:26px}
-.row{display:flex;gap:10px}.pad{margin-top:auto;display:grid;grid-template:repeat(2,minmax(68px,1fr))/1fr 1.25fr 1fr;gap:10px}.pad button{min-height:68px;font-size:15px;color:var(--mute);touch-action:none}.pad b{display:block;font:700 30px/1 Inter,system-ui,sans-serif;color:var(--ink);margin-bottom:3px}.pad button:active{background:#2B353F}.pad .u{grid-area:1/2;background:#233015}.pad .d{grid-area:2/2}.pad .l{grid-area:1/1/3/2}.pad .r{grid-area:1/3/3/4}
+.row{display:flex;gap:10px}.pad{flex:1 1 0;min-height:190px;display:grid;grid-template:1fr 1fr/1fr 1.15fr 1fr;gap:10px}.pad button{min-height:0;height:100%;font-size:18px;color:var(--mute);touch-action:none}.pad b{display:block;font:700 46px/1 Inter,system-ui,sans-serif;color:var(--ink);margin-bottom:6px}.pad button:active{background:#2B353F}.pad .u{grid-area:1/2;background:#233015}.pad .d{grid-area:2/2}.pad .l{grid-area:1/1/3/2}.pad .r{grid-area:1/3/3/4}
 .stance{font-size:15px;color:var(--mute);margin-top:-8px}
 .hold{position:relative;overflow:hidden}.hold span{position:relative}
 .hold::before{content:"";position:absolute;inset:0;background:rgba(92,225,255,.35);transform:scaleX(0);transform-origin:left}
-.hold.on::before{transform:scaleX(1);transition:transform .6s linear}
+.hold.on::before{transform:scaleX(1);transition:transform .9s linear}
 main:fullscreen{padding-bottom:max(22px,env(safe-area-inset-bottom))}
 small{text-wrap:balance;color:var(--mute);font-size:14px;text-align:center}
 svg.point{width:100%;max-height:190px}
 @media (max-height:560px){h1{font-size:34px}svg.point{max-height:110px}}
+/* nothing on this page can be selected, however long it is held */
+main *:not(input){-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.hold,.pad button{touch-action:none}
+#play{gap:12px}#play .big{font-size:clamp(38px,12vw,58px);margin-top:0}#play .sub{font-size:16px}
+#flash{position:fixed;inset:0;background:var(--volt);opacity:0;pointer-events:none}
 </style>
 </head>
 <body>
@@ -63,6 +68,7 @@ svg.point{width:100%;max-height:190px}
   <small>Press and hold these two, so your grip can't set them off</small>
 </section>
 </main>
+<div id="flash"></div>
 <script type="module" src="/js/bat.js"></script>
 </body>
 </html>

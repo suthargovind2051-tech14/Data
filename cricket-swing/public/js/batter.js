@@ -43,7 +43,7 @@ export class Batter {
     this.rig = new H.Rig({ ...A, geo }, { parts: ['skin', 'shirt', 'trousers', 'shoes', 'pads', 'straps', 'gloves', 'helmet', 'grille'], mats, bat: true }); this.root = this.rig.root; this.root.rotation.order = 'YXZ'; scene.add(this.root);
     for (const x of this.rig.bat.children) x.receiveShadow = false; for (const x of Object.values(this.rig.mesh)) { x.receiveShadow = false; x.castShadow = ['shirt', 'trousers', 'pads', 'helmet'].includes(Object.keys(this.rig.mesh).find(k => this.rig.mesh[k] === x)); }
     const s4 = shade(.45, .13); this.sh = new T.Mesh(s4.disc, s4.blob); this.sh.position.y = .016; scene.add(this.sh);
-    this.ang = new BatAngle(); this.lean = [0, 0, 0]; this.x = this.sw = this.kn = this.push = 0; this.foot = { l: new Foot(), r: new Foot() }; this.grip = { l: [3.5, .85], r: [.35, .8] }; this.t = 0; this.trail = []; this.M = new T.Matrix4();
+    this.ang = new BatAngle(); this.lean = [0, 0, 0]; this.x = this.sw = this.push = 0; this.foot = { l: new Foot(), r: new Foot() }; this.grip = { l: [3.5, .85], r: [.35, .8] }; this.t = 0; this.trail = []; this.M = new T.Matrix4();
   }
   set visible(v) { this.root.visible = this.sh.visible = v; }
   get visible() { return this.root.visible; }
@@ -57,22 +57,21 @@ export class Batter {
     // what kind of shot is this turning into? A level bat swung across the line is a pull, cut or sweep; everything else is played straight
     const was = this.pb || b, fast = Math.hypot(b[0] - was[0], b[1] - was[1], b[2] - was[2]) / Math.max(dt, .004); this.pb = b; this.push += ((fast > 5 ? 1 : 0) - this.push) * k(fast > 5 ? 14 : 2.2);
     const name = o.shot || '', level = smooth((.72 - Math.abs(b[1])) / .3), crossing = o.play ? level * this.push * (Math.abs(b[2]) > .45 || this.x > .3 ? 1 : 0) : 0, isX = /pull|hook|cut|slog|sweep/i.test(name) ? 1 : name ? 0 : crossing;
-    this.x += (isX - this.x) * k(isX > this.x ? 13 : 5); const ballY = o.ball ? o.ball[1] : 1, low = /sweep/i.test(name) ? 1 : name ? 0 : crossing * smooth((.55 - g[1] - .8 * b[1]) / .2) * (ballY < .6 ? 1 : 0); this.kn += (low - this.kn) * k(8);
+    this.x += (isX - this.x) * k(isX > this.x ? 13 : 5); 
     const round = Math.atan2(b[0], b[2]), turn = smooth((round + .5) / 2.7), off = /cut|cover|square|late/i.test(name) ? 1 : 0; this.sw += ((level > .3 || this.x > .3 ? turn * (1 - .75 * off) : 0) - this.sw) * k(13);
-    const s = smooth(F.s) * (1 - .5 * this.x), bk = smooth(F.bk), th = smooth(a / 130) * (1 - this.x), back = smooth(-a / 90), X = this.x, sw = this.sw * X, kn = smooth(this.kn), loft = /loft|slog/i.test(name) ? 1 : 0;
+    const s = smooth(F.s) * (1 - .5 * this.x), bk = smooth(F.bk), th = smooth(a / 130) * (1 - this.x), back = smooth(-a / 90), X = this.x, sw = this.sw * X, loft = /loft|slog/i.test(name) ? 1 : 0;
     // body: guard -> stride or back-foot press -> level-bat turn -> sweep, then lean towards wherever the hands really are
     let pel = mix([-.02 - .04 * back, .885, -.05], [.27, .80, .0], s), pr = mix([.10 - .05 * back, .30, 0], [.28 + .30 * th, .31, 0], s), ch = mix([.18 - .12 * back + .35 * th, .52 - .06 * back, 0], [.34 + .46 * th - .2 * back, .58 - .24 * th, -.06], s);
     pel = mix(pel, [-.17 + .12 * th, .90, -.05], bk); ch = mix(ch, [.12 + .45 * th - .1 * back, .40 - .1 * th, .05], bk * .8); pr = mix(pr, [.12 + .3 * th, .22, 0], bk * .7);
     pr = mix(pr, [-.12 + 1.25 * sw, .20, 0], X); ch = mix(ch, [-.30 + 1.9 * sw, .34 - .12 * sw, .10 * (1 - sw)], X); pel = mix(pel, [mix([.02], [-.12], bk)[0] + .05 * sw, .86, -.08], X);
-    pel = mix(pel, [.12, .47, -.02], kn); ch = mix(ch, [ch[0], .52, ch[2]], kn);
     ch[2] += .14 * loft * th; ch[1] -= .12 * loft * th; pel[1] += .03 * loft * th;
-    const L = this.lean; pel[0] += .5 * d[0] + L[0]; pel[2] += .42 * d[2] + L[2]; pel[1] += clamp(.32 * d[1] + L[1], -.2, .05); ch[1] += clamp(.55 * d[2] - .5 * d[1], -.4, .5); ch[0] += clamp(.35 * d[0], -.2, .25);
+    const L = this.lean; pel[0] += clamp(L[0], -.09, .09); pel[2] += clamp(L[2], -.09, .09); pel[1] += clamp(.2 * d[1] + L[1], -.13, .04); ch[1] += clamp(.7 * d[2] + 1.2 * L[2] - .5 * d[1], -.4, .6); ch[0] += clamp(.35 * d[0], -.2, .25); // the feet and hips stay put; the arms and shoulders do the reaching
     pel[1] += Math.sin(this.t * 2.2) * .003 * (1 - s) + (o.play && !this.push ? .008 * Math.abs(Math.sin(this.t * 5)) * (1 - s) : 0);
     // feet, planted on the ground
-    const line = clamp(d[2], -.3, .4), want = { l: mix(mix(mix([.21, .02, .18], [.63, .08 + line * .6, .72], s), [-.02, .05, .30], bk), [.20 + .3 * kn, -.16 * (1 - kn) + .10 * kn, .55 + .7 * sw * (1 - kn)], X * (1 - .4 * bk)), r: mix(mix(mix([-.21, 0, -.05], [-.18, 0, .12], s), [-.47, .10, .12], bk), [-.24 - .2 * kn, .02, .1 + .9 * sw * (1 - kn)], X * (1 - .6 * bk)) };
+    const line = clamp(d[2], -.3, .4), want = { l: mix(mix(mix([.21, .02, .18], [.63, .08 + line * .6, .72], s), [-.02, .05, .30], bk), [.21, .02, .55 + .7 * sw], X * (1 - .4 * bk)), r: mix(mix(mix([-.21, 0, -.05], [-.18, 0, .12], s), [-.47, .10, .12], bk), [-.21, 0, .1 + .9 * sw], X * (1 - .6 * bk)) };
     const world = p => [rx + p[1] * h, rz - p[0]], quick = !!o.play, Q = this.foot, first = F.bk > .4 ? ['r', 'l'] : ['l', 'r']; for (const q of first) Q[q].update(dt, world(want[q]), want[q][2], { cut: o.cut, busy: Q[q === 'l' ? 'r' : 'l'].t < .72, quick, vel });
     const foot = (q, heel) => { const p = Q[q].p; return [-(p[1] - rz), (p[0] - rx) * h, Q[q].yaw, Math.max(heel, Q[q].t < 1 ? .35 * Math.sin(PI * Q[q].t) : 0), Q[q].lift]; };
-    const pose = { pel, pr, ch, fl: foot('l', .35 * bk * th + .25 * sw * bk), fr: foot('r', Math.max(s * (.42 + .35 * th), .75 * sw * (1 - bk) * X, 1.15 * kn)),
+    const pose = { pel, pr, ch, fl: foot('l', .35 * bk * th + .25 * sw * bk), fr: foot('r', Math.max(s * (.42 + .35 * th), .75 * sw * (1 - bk) * X)),
       el: mix([.75, -.1 + .1 * back, .4], [.8, .35 - .4 * th, .15], Math.max(s, th, X)), er: mix([-.8, -.5, .1], [-.3 + .4 * th, -.8, .1 + .4 * th], Math.max(s, th, X * .8)) };
     if (o.ball) pose.look = r.worldToLocal(V(...o.ball));
     const y = V(-b[0], -b[1], -b[2]).normalize(), z = V(...f); z.addScaledVector(y, -z.dot(y)).normalize(); pose.bq = new T.Quaternion().setFromRotationMatrix(this.M.makeBasis(y.clone().cross(z), y, z)); pose.g = g;

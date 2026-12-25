@@ -157,6 +157,9 @@ export class SwingTracker {
   }
 }
 
+// How fast the sweet spot is moving right now. The gyroscope catches the top of a fast swing that the slower orientation readings smooth away.
+export function swingSpeed(frames) { const l = frames[frames.length - 1], spin = Math.max(0, ...frames.filter(x => l.t - x.t < 40).map(x => x.gyro || 0)) * D * REACH, s = Math.max(...frames.filter(x => l.t - x.t < 20).map(x => x.speed)); return Math.max(s, Math.min(spin, s * 1.5)); }
+
 // Laptop and phone clocks differ; the fastest of the recent pings gives the best estimate.
 export class ClockSync {
   constructor() { this.s = []; }

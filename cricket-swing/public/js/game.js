@@ -1,8 +1,8 @@
 import { Laptop } from './link.js';
-import { SwingTracker, ahead, headingFrom, squareUp, turnAbout, restHands, BatAngle, local } from './motion.js';
+import { SwingTracker, ahead, headingFrom, squareUp, turnAbout, restHands, BatAngle, local, swingSpeed } from './motion.js';
 import { Feet, toWorld } from './feet.js';
 import { Mates } from './mates.js';
-import { makeDelivery, strike, block, onPads, fly, HELP, lineName, lengthName, timingWord, fullSwing, flight, BALLS, SPEEDS, DT, BOUNDARY, PITCH_MID, WINDOW } from './play.js';
+import { makeDelivery, strike, foresee, block, onPads, fly, HELP, lineName, lengthName, timingWord, fullSwing, flight, BALLS, SPEEDS, DT, BOUNDARY, PITCH_MID, WINDOW } from './play.js';
 import { lineUp, fieldBall, preset, nameOf, PRESETS } from './field.js';
 import { newMatch, addBall, batting, bowling, oversText, chase, result, target } from './match.js';
 import { FieldMap, cleanSpots } from './fieldmap.js';
@@ -65,7 +65,7 @@ function move(dir, depth) { // dir 0 = back to the centre. No sidestepping in th
   if (depth) feet.depth(depth, liveBall()); else if (dir) feet.side(dir); else { feet.base = { x: 0, z: 0 }; feet.own = { x: 0, z: 0 }; }
   $('stance').textContent = where(); link?.tell({ type: 'stance', label: where() }); if (st.s === 'show') lineUpHint();
 }
-const plane = () => -1.45 - feet.z, gapNow = (d, x) => (d.pos(d.when(plane()))[0] - x) * opt.hand - .1; // where the ball will be when it reaches the batter
+const plane = () => -1.1 - feet.z, gapNow = (d, x) => (d.pos(d.when(plane()))[0] - x) * opt.hand - .1; // where the ball will be when it reaches the batter
 function lineUpHint() { const d = st.d, g = gapNow(d, feet.base.x), side = g * opt.hand > 0 ? 'right' : 'left', len = d.zB > -5.7 ? 'Full: go forward to it.' : d.zB < -8.4 ? 'Short: go back in your crease.' : ''; call('Next ball: ' + d.name, Math.abs(g) > HELP[opt.help].side + .1 ? `It's wide of you. Move ${side}.` : `${d.kmh} km/h. ${len || d.note + '.'}`); }
 
 /* ---------- motion ---------- */
@@ -78,23 +78,34 @@ function onMotion(s) {
   f.face = turnAbout(f.face, f.blade, roll); f.see = steady(prevFrame?.see, f); const g = feet.carry(f.g); hist.push({ t: f.t, v: kmh, blade: f.blade, face: f.face, g, h: onGround(toWorld(g, feet, opt.hand), f.blade), see: f.see, feet: { x: feet.x, z: feet.z, s: feet.s, bk: feet.bk } }); force.push({ t: f.t, v: s.g });
   while (hist[0]?.t < f.t - 22000) hist.shift(); while (force[0]?.t < f.t - 9000) force.shift();
   if (raw.length < 200000) raw.push([f.t - t0, ...s.q, s.gyro, s.acc, s.g, ...f.blade, kmh, f.lift, ...f.g]);
-  if (r.swing) onSwing(r.swing); else if (st.s === 'live' && !st.done) dead(f);
+  if (st.s === 'live' && !st.done) watch(f); if (r.swing) onSwing(r.swing); else if (st.s === 'live' && !st.done) dead(f);
 }
 // the bat on screen: calm when the hands are calm, exact when they move fast
 function steady(a, f) { if (!a) return { t: f.t, blade: f.blade, face: f.face, g: f.g }; const k = Math.min(1, .3 + f.speed / 3), m = (p, q) => { const v = p.map((x, i) => x + (q[i] - x) * k), l = Math.hypot(...v) || 1; return v.map(x => x / l); }; return { t: f.t, blade: m(a.blade, f.blade), face: m(a.face, f.face), g: a.g.map((x, i) => x + (f.g[i] - x) * Math.min(1, k + .15)) }; }
 const onGround = (h, blade) => { const toe = h[1] + blade[1] * .755; if (toe < .012) h[1] += .012 - toe; return h; };
 const sector = b => { const h = Math.hypot(b[0], b[2]); if (h < .35) return b[1] < 0 ? 'Down' : 'Up'; const o = b[0] * opt.hand, a = Math.atan2(o, -b[2]) * 180 / Math.PI; return Math.abs(a) < 30 ? 'Bowler' : Math.abs(a) > 150 ? 'Keeper' : a > 0 ? 'Off side' : 'Leg side'; };
 
+// The bat is on its way down: see it meet the ball before it does, so the hit, the sound and the phone's buzz all come at the very moment they touch
+const fullNow = () => fullSwing(swings.map(x => x.speed / KMH));
+function watch(f) {
+  if (!tracker.cand || f.fwd < 1.8 || (f.t + opt.adj - st.rel) / 1000 < st.d.when(-9)) { st.plan = null; return; }
+  const p = foresee({ bat: hist.slice(-18), speed: swingSpeed(tracker.h.slice(-8)), lift: f.lift, d: st.d, rel: st.rel, adj: opt.adj, hand: opt.hand, full: fullNow(), help: HELP[opt.help] }); st.plan = p && p.hit.power >= .28 && !(st.pad && p.hit.uc > st.pad.u) && !st.taken ? p : null;
+  if (st.plan?.now) contact(p.hit, Math.round(swingSpeed(tracker.h.slice(-8)) * KMH), { backlift: Math.round(Math.max(...tracker.h.filter(x => f.t - x.t < 900).map(x => x.lift))) }, st.rel + (p.hit.uc + p.lag) * 1000);
+}
+
 function onSwing(s) {
   const speed = Math.round(s.speed * KMH); best = Math.max(best, speed);
   const rec = { n: swings.length + 1, t: s.t, speed, gyro: Math.round(s.gyro), backlift: Math.round(s.backlift), lift: Math.round(s.lift), dir: sector(s.v.map(x => x / Math.max(.01, s.speed))), use: 'Practice' };
   swings.push(rec); dirty = true; marks.push({ t: s.t, label: speed + '' });
+  if (st.s === 'field' && !st.timed && st.hit.name !== 'Block' && Math.abs(s.t - st.hit.tb) < 200) { // the swing is complete, so now it can be judged: early or late?
+    const { hit } = st, e = strike({ bat: hist.filter(h => h.t > s.t - 260), swing: s, d: st.d, rel: st.rel, adj: opt.adj, hand: opt.hand, full: fullNow(), help: HELP[opt.help] }).err; st.timed = true; rec.use = 'Ball ' + (balls.length + 1); if (Math.abs(e) < 330) { hit.err = e; st.when = timingWord(e); } meter(hit.err, hit.grade); st.speed = Math.max(st.speed, speed); return;
+  }
   if (st.s === 'live' && !st.done) {
     const full = fullSwing(swings.slice(0, -1).map(x => x.speed / KMH)), hit = strike({ bat: hist.filter(h => h.t > s.t - 260), swing: s, d: st.d, rel: st.rel, adj: opt.adj, hand: opt.hand, full, help: HELP[opt.help] });
     if (hit.err < -330) { rec.use = 'Before the ball'; return; }
     if (hit.power < .28 && Math.abs(hit.err) > WINDOW.middle) { rec.use = 'Bat waggle'; return; } // a small nudge at the wrong time isn't a shot
     rec.use = 'Ball ' + (balls.length + 1);
-    if (hit.contact) contact(hit, speed, rec); else if (!st.miss || Math.abs(hit.err) < Math.abs(st.miss.err)) st.miss = { ...hit, speed, power: Math.min(1, hit.power), backlift: rec.backlift };
+    if (hit.contact && !st.taken && !(st.pad && hit.uc > st.pad.u)) contact(hit, speed, rec, st.rel + hit.uc * 1000 + (st.lag || 0) * 1000); else if (!st.miss || Math.abs(hit.err) < Math.abs(st.miss.err)) st.miss = { ...hit, speed, power: Math.min(1, hit.power), backlift: rec.backlift };
   } else if (!on) { call(speed + ' km/h', 'Practice swing', 1400); link.tell({ type: 'swing', speed }); }
 }
 
@@ -119,14 +130,16 @@ function deliver(d) {
   layout(d); st = { s: 'show', t: now(), d };
   if (opt.path === 'on' && !match) { ground?.showPath(d); lineUpHint(); link.tell({ type: 'next', name: d.name }); } else { st.s = 'guard'; call('Get ready', faceSet ? 'Hold the bat still, up or down, and the bowler comes in.' : 'Hold the bat still, blade down, and the bowler comes in.'); link.tell({ type: 'next', name: 'Get ready' }); }
 }
-function contact(hit, speed, rec) {
+// at: when they touch, on this computer's clock
+function contact(hit, speed, rec, at = st.rel + (hit.uc + (st.lag || 0)) * 1000) {
+  link.tell({ type: 'contact', grade: hit.grade, block: hit.name === 'Block', power: Math.round(Math.min(1, hit.power) * 100) }); // first of all, so it is felt straight away
   const d = st.d, uc = hit.uc; let shot = flight(hit), res; // uc: when the ball meets the bat, seconds after release
   const i = shot.path.findIndex((p, k) => k && p[2] >= 0 && shot.path[k - 1][2] < 0), on = i > 0 && Math.abs(shot.path[i][0]) < .15 && shot.path[i][1] < .75; // off the bat and on to the stumps
   res = on ? { path: shot.path.slice(0, i + 1), events: [], out: true, on: true, runs: 0, rope: false, end: i * DT + 1.6, by: null, mode: null } : fieldBall(shot, men);
   if (/Defence|Block/.test(hit.name) && !res.out) { res.runs = 0; res.end = Math.min(res.end, 2.4); }
-  snd.hit(hit.good, hit.power, hit.grade === 'Edged'); link.tell({ type: 'contact', grade: hit.grade, power: Math.round(Math.min(1, hit.power) * 100) });
+  snd.hit(hit.good, hit.power, hit.grade === 'Edged');
   const when = hit.name === 'Block' ? '' : timingWord(hit.err), last = res.events.at(-1);
-  st = { s: 'field', done: true, t: now(), rel: st.rel, t0: st.rel + uc * 1000, uc, d, hit, res, speed, rec, when, seen: 0, shift: here(), told: res.on ? i * DT + .15 : res.out ? last.t + .12 : res.rope ? (res.path.length - 1) * DT : res.end - .5, reach: res.path.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[2])), 0), top: res.path.reduce((m, p) => Math.max(m, p[1]), 0) };
+  st = { s: 'field', done: true, t: now(), rel: st.rel, t0: at, uc, d, hit, res, speed, rec, when, seen: 0, shift: here(), told: res.on ? i * DT + .15 : res.out ? last.t + .12 : res.rope ? (res.path.length - 1) * DT : res.end - .5, reach: res.path.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[2])), 0), top: res.path.reduce((m, p) => Math.max(m, p[1]), 0) };
   if (ground) { ground.setBall(hit.p); ground.fx.chips(hit.p); ground.kick(hit.power * hit.good); ground.shot(/Defence|Block/.test(hit.name) || res.on ? 'behind' : 'follow', { behind: res.path[Math.min(res.path.length - 1, 40)][2] > 1.5, late: .32 }); }
   if (hit.power > .5 && hit.good > .5) snd.roar(.35 + hit.good * .4, res.rope ? 2.6 : 1.4);
   call(hit.name, `${hit.grade === 'Edged' ? 'Edged' : hit.grade}, to ${place(res.path.at(-1))}`, 1500); if (when) meter(hit.err, hit.grade);
@@ -216,7 +229,7 @@ $('endMatch').onclick = () => { if (match?.done || confirm('End this match?')) {
 function stage() { $('stage').classList.toggle('match', !!match); $('setup').hidden = !!match; $('endMatch').hidden = !match; $('matchBtn').textContent = match ? 'Match' : '2 players'; dirty = true; }
 for (const b of document.querySelectorAll('[data-step]')) b.onclick = () => { const i = $(b.dataset.for); i.value = Math.max(+i.min, Math.min(+i.max, (Math.round(+i.value) || +i.min) + Number(b.dataset.step))); };
 
-function step(t) {
+function step(t, dt) {
   const d = st.d, hold = team?.handPos(); cx = { mode: 'stand', d };
   if (st.s === 'ready') { // time to walk back from the laptop and take guard
     const left = Math.ceil(st.secs - (t - st.t) / 1000); if (left !== st.n && left > 0) { st.n = left; call(String(left), 'Take guard: hold the phone like the bat\'s handle, blade pointing at the floor'); snd.step(.2); link.tell({ type: 'count', n: left }); } if (left <= 0) next();
@@ -231,7 +244,8 @@ function step(t) {
     if (u >= st.dur) { ground?.showPath(null); const rel = st.t + st.dur; st = { s: 'live', t, rel, d }; marks.push({ t: rel + d.arrive * 1000 - opt.adj, label: 'Ball' }); snd.release(); $('gunKmh').textContent = `${d.kmh} km/h`; $('gunName').textContent = match || opt.path === 'off' ? '' : d.name; link.tell({ type: 'ball' }); st.foot = null; }
   }
   if (st.s === 'live' || (st.s === 'over' && st.live)) {
-    const u = (t - st.rel) / 1000; st.now = u; if (st.s === 'live' && !st.pad && batter?.legs && u > .1) { const p = onPads(d, batter.legs, st.padded || 0, u); st.padded = u; if (p) { st.pad = { ...p, path: fly(p.p, [(p.p[0] > here() ? 1 : -1) * 1.3, .9, -1.9]).path }; snd.pad(); } }
+    const p = st.s === 'live' && st.plan, real = (t - st.rel) / 1000; st.lag = (st.lag || 0) + ((p ? p.lag : 0) - (st.lag || 0)) * (p ? Math.min(1, dt / Math.max(.012, p.hit.uc + p.lag - real)) : 1 - Math.exp(-dt * 6)); // ease the ball so that it is at the bat when the bat gets there
+    const u = real - st.lag; st.now = u; if (st.s === 'live' && !st.pad && batter?.legs && u > .1) { const p = onPads(d, batter.legs, st.padded || 0, u); st.padded = u; if (p) { st.pad = { ...p, path: fly(p.p, [(p.p[0] > here() ? 1 : -1) * 1.3, .9, -1.9]).path }; snd.pad(); } }
     if (u > d.bounce && !st.puff) { st.puff = true; ground?.fx.dust(d.pos(d.bounce), d.spin ? .8 : 1.1); }
     cx = { mode: 'live', d, since: u, ball: missBall(st, u), cheer: st.out, pad: !!st.pad }; ground?.setBall(!d.hitsStumps && !st.pad && u > d.tKeeper && hold ? hold : cx.ball);
     if (u > d.end + .04 && !st.taken && !st.pad) { st.taken = true; if (d.hitsStumps) { snd.stumps(); snd.cheer(); ground?.bowled(true); } else snd.thud(); }
@@ -239,7 +253,7 @@ function step(t) {
   } else if (st.s === 'field') {
     const r = st.res, u = (t - st.t0) / 1000, ball = fieldAt(r, u, hold), e = r.events[st.seen];
     if (e && u > e.t) { st.seen++; if (e.kind === 'drop') { snd.gasp(); call('Dropped!', by(e.name).replace(/^./, c => c.toUpperCase()), 1300); } else if (e.kind === 'misfield') call('Misfield', '', 900); else if (e.kind === 'stop') snd.thud(); }
-    cx = { mode: 'field', u, d, res: r, ball, cheer: r.out && u > (r.events.at(-1)?.t ?? r.end - 1.6) + .5, runs: running(r, u) }; ground?.setBall(ball);
+    cx = { mode: 'field', u, d, res: r, ball, cheer: r.out && u > (r.events.at(-1)?.t ?? r.end - 1.6) + .5, runs: running(r, u) }; ground?.setBall(ball); ground?.flash(u >= 0 && u < .05 && st.hit.power > .2 ? st.hit.p : null, u);
     if (!st.said && u > st.told) tellResult(); if (st.said && u > r.end && u > st.told + 1.1) opt.replay === 'on' ? startReplay(t) : afterBall();
   } else if (st.s === 'replay') {
     const dt = Math.min(.1, (t - st.last) / 1000), near = st.u - st.stop; st.last = t; st.u += dt * (near < -.2 ? .5 : near < -.05 ? .16 : near < .05 ? .055 : near < .16 ? .2 : .55); // nearly stopped as bat meets ball
@@ -263,7 +277,7 @@ function fieldAt(r, u, hold) { // where the ball is u seconds after it was hit, 
 // feet first, then the bat the player is holding; in a replay, both as they were recorded
 function footwork(t, dt) {
   const phase = st.s === 'live' ? 'live' : st.s === 'run' ? 'run' : ['field', 'over', 'replay'].includes(st.s) ? 'after' : st.s === 'free' ? 'free' : 'guard';
-  feet.update(dt, { phase, d: st.d, u: st.now || 0, hand: opt.hand, hands: frame ? tracker.hands : null, calm: !frame || (!tracker.cand && frame.speed < 5), sweep: batter?.kn > .4 }); if (ground) { ground.shift = feet.x; ground.adv = feet.z; }
+  feet.update(dt, { phase, d: st.d, u: st.now || 0, hand: opt.hand, hands: frame ? tracker.hands : null, calm: !frame || (!tracker.cand && frame.speed < 5) }); if (ground) { ground.shift = feet.x; ground.adv = feet.z; }
 }
 const unitMix = (a, b, k) => { const v = a.map((x, i) => x + (b[i] - x) * k), l = Math.hypot(...v) || 1; return v.map(x => x / l); }, mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k), smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 function drawBat(t, dt) {
@@ -276,7 +290,8 @@ function drawBat(t, dt) {
   } else if (frame) {
     see = prevFrame?.see && t - lastMotion < 120 ? ahead(prevFrame.see, frame.see, t - frame.t) : frame.see; g = feet.carry(see.g);
     if (st.s === 'live') { // the hands drift to the ball's line as it arrives, within what the help setting allows
-      const w = toWorld(g, feet, h), z = w[2] + see.blade[2] * .53, when = st.d.when(Math.min(-.3, z)), u = (t - st.rel) / 1000, H = HELP[opt.help]; if (u > when - .5 && u < when + .05) { const p = st.d.pos(when), dx = p[0] - w[0] - see.blade[0] * .53, dy = p[1] - w[1] - see.blade[1] * .53, flat = 1 - Math.abs(see.blade[1]); if (Math.abs(dx) < H.side * 1.4) help = [Math.max(-H.side, Math.min(H.side, dx)), Math.max(-H.up, Math.min(H.up, dy)) * smooth(flat * 2), 0]; k = 1 - Math.exp(-dt * 11); } else k = 1 - Math.exp(-dt * 7); }
+      const w = toWorld(g, feet, h), z = w[2] + see.blade[2] * .53, when = st.d.when(Math.min(-.3, z)), u = (t - st.rel) / 1000, H = HELP[opt.help]; if (u > when - .5 && u < when + .05) { const p = st.d.pos(when), dx = p[0] - w[0] - see.blade[0] * .53, dy = p[1] - w[1] - see.blade[1] * .53, flat = 1 - Math.abs(see.blade[1]); if (Math.abs(dx) < H.side * 1.4) help = [Math.max(-H.side, Math.min(H.side, dx)) * .45, Math.max(-H.up, Math.min(H.up, dy)) * smooth(flat * 2) * .45, 0]; k = 1 - Math.exp(-dt * 11); } else k = 1 - Math.exp(-dt * 7); }
+    if (st.s === 'live' && st.plan) { help = st.plan.hit.fix; k = Math.min(1, dt / Math.max(.012, st.plan.hit.uc + st.plan.lag - (t - st.rel) / 1000)); }
     else if (st.s === 'field' && t - st.t < 110) { help = st.hit.fix; k = 1 - Math.exp(-dt * 40); }
   }
   if (!see) return; assist = mix(assist, help, k); const a = local(assist, h); g = g.map((x, i) => x + a[i]); const w = onGround(toWorld(g, F, h), see.blade); g[1] = w[1]; const rest = F.s === undefined ? g : feet.carry.call(F, restHands(angle.push(local(see.blade, h)), see.blade[0] * h));
@@ -291,7 +306,7 @@ function bigScreen() { // the stadium screens show the score, and the big moment
 const set = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 let last = now(), slow = 0;
 function loop() {
-  requestAnimationFrame(loop); const t = now(), dt = Math.min(.1, (t - last) / 1000); last = t; step(t); footwork(t, dt); if (mates) { mates.hand = opt.hand; mates.update(dt, cx, st.s === 'replay'); } if (team) { team.slow = ground.low >= 3; team.update(dt, cx, ground.camPos); }
+  requestAnimationFrame(loop); const t = now(), dt = Math.min(.1, (t - last) / 1000); last = t; step(t, dt); footwork(t, dt); if (mates) { mates.hand = opt.hand; mates.update(dt, cx, st.s === 'replay'); } if (team) { team.slow = ground.low >= 3; team.update(dt, cx, ground.camPos); }
   drawBat(t, dt);
   ground?.render(dt);
   if (t - slow > (st.s === 'live' || st.s === 'run' ? 125 : 80)) { slow = t; bigScreen(); mini(); tiles(t); while (marks[0]?.t < t - 9000) marks.shift(); if (!$('tracker').hidden) { speedT.draw(hist, t, marks); forceT.draw(force, t, []); } $('stage').classList.toggle('busy', ['run', 'live', 'field', 'over'].includes(st.s)); $('stage').classList.toggle('free', st.s === 'free' && tracker.heading !== null && $('call').textContent === '' && !document.querySelector('.pop:not([hidden])')); if (dirty) { dirty = false; summary(); } }

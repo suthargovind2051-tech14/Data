@@ -1,7 +1,7 @@
 // Cricket rules: ball types and their path, timing judgement, shot naming, and the ball's flight off the bat.
 const G = 9.81, D = Math.PI / 180, R = 0.036;
 export const RELEASE = [0.465, 2.161, -19.103]; // where the bowler's hand lets go, measured from the bowling action
-export const CONTACT_Z = -1.4, BOUNDARY = 60, PITCH_MID = -10.06;
+export const CONTACT_Z = -1.1, BOUNDARY = 60, PITCH_MID = -10.06;
 export const SPEEDS = { easy: 0.55, medium: 0.7, fast: 0.85, real: 1 };   // share of true match speed
 export const WINDOW = { middle: 50, good: 100, edge: 170 };                // ms either side of perfect
 
@@ -132,6 +132,18 @@ export function strike({ bat, swing, d, rel, adj = 0, hand = 1, full = 11, help 
   const f = batAt(frames, c.t), i = clamp(Math.round((c.t - adj - from) / 4), 1, frames.length - 2), sw = dirOf(i), wide = cross(f.blade, f.face), uc = clamp((c.t - (err - left) - rel) / 1000, 0.02, end), p = d.pos(uc), vb = d.vel(uc);
   return finish({ power, err, uc, p, vb, blade: f.blade, face: f.face, wide, move: sw, s: c.s, x: c.x, far: c.far, off: Math.max(Math.abs(left), Math.abs(err) * 0.3), hand, help, swing, speed: BAT_MAX * power * clamp(c.s / SWEET, 0.65, 1.12), h: f.h, tb: c.t - adj });
 }
+// Called with every reading while the bat is coming down: will it meet the ball, where and when? The answer firms up as the bat
+// arrives, and `now` turns true as they touch, so the hit happens then and with the speed the bat has then, not once the swing is over.
+export function foresee({ bat, speed, lift = 0, d, rel, adj = 0, hand = 1, full = 11, help = HELP.normal }) {
+  const n = bat.length, last = bat[n - 1]; if (n < 4) return null; const from = Math.max(bat[0].t, last.t - 60), frames = []; for (let t = from; t <= last.t + 96; t += 4) { const f = batAt(bat, t); frames.push({ t: t + adj, h: f.h, blade: f.blade, face: f.face.slice(), wide: cross(f.blade, f.face) }); }
+  const at = clamp(Math.round((last.t - from) / 4), 1, frames.length - 2), dirOf = i => unit(frames[Math.min(frames.length - 1, i + 1)].blade.map((x, k) => x - frames[Math.max(0, i - 1)].blade[k])), going = dirOf(at);
+  if (dot(frames[at].face, going) < 0) for (const f of frames) { f.face = f.face.map(x => -x); f.wide = f.wide.map(x => -x); }
+  const end = d.tStumps + 0.03, ballAt = t => { const u = (t - rel) / 1000; return u < 0 || u > end ? null : d.pos(u); };
+  let best = null; for (let k = -5; k <= 5; k++) { const e = k / 5 * help.time, c = sweep(frames, ballAt, e, help); if (c) { const q = c.q * 0.6 + (k / 5) ** 2; if (!best || q < best.q) best = { ...c, q, e }; } } // the real meeting of bat and ball if there is one, else the nearest one the help setting allows
+  if (!best) return null; const f = batAt(frames, best.t), uc = clamp((best.t - best.e - rel) / 1000, 0.02, end), i = clamp(Math.round((best.t - adj - from) / 4), 1, frames.length - 2), power = clamp(speed / full, 0, 1.1), tb = best.t - adj;
+  const hit = finish({ power, err: best.e, uc, p: d.pos(uc), vb: d.vel(uc), blade: f.blade, face: f.face, wide: cross(f.blade, f.face), move: dirOf(i), s: best.s, x: best.x, far: best.far, off: Math.abs(best.e) * 0.5, hand, help, swing: { lift }, speed: BAT_MAX * power * clamp(best.s / SWEET, 0.65, 1.12), h: f.h, tb });
+  return { hit, now: tb <= last.t + 12, lag: (tb - rel) / 1000 - uc }; // lag: how far the ball on screen has to be held back (or hurried, if negative) to be at the bat when the bat is there
+}
 // Nobody swung, but the bat was in the way: a dead-bat block.
 export function block({ bat, d, rel, t, since, adj = 0, hand = 1, help = HELP.normal }) { // since: how far (seconds after release) this was already checked
   const f = batAt(bat, t), end = Math.min((t + adj - rel) / 1000, d.tStumps); if (f.blade[1] > -0.72 || dot(f.face, [0, 0, -1]) < 0.35) return null;
@@ -142,16 +154,16 @@ export function block({ bat, d, rel, t, since, adj = 0, hand = 1, help = HELP.no
 function finish(c) {
   const { hand, help, s, x, vb, power, err } = c, soft = power < 0.28, D3 = v => Math.hypot(...v), X = c.wide;
   // where it struck: the middle is lively, the toe and the shoulder are dead, and past the flat of the face it is an edge
-  const long = (s - SWEET) / 0.2, edge = clamp((Math.abs(x) - 0.036) / (HALF + R * 0.85 - 0.036), 0, 1), late = clamp(c.off / 55, 0, 1), good = clamp(1 - 0.75 * long * long - 1.6 * (x / 0.05) ** 2 * 0.5 - 0.6 * late - 0.16 * c.far ** 2, 0, 1), q = -0.18 + 0.4 * good;
+  const long = (s - SWEET) / 0.2, edge = clamp((Math.abs(x) - 0.036) / (HALF + R * 0.85 - 0.036), 0, 1), late = clamp(c.off / 55, 0, 1), slant = c.block || (Math.abs(c.blade[1]) < 0.62 && Math.abs(c.blade[0]) > 0.45) ? 0 : clamp((Math.abs(Math.asin(clamp(c.face[1] * help.face + c.move[1] * (1 - help.face), -1, 1))) / D - 16) / 46, 0, 1), good = clamp(1 - 0.75 * long * long - 1.6 * (x / 0.05) ** 2 * 0.5 - 0.6 * late - 0.16 * c.far ** 2 - 0.55 * slant, 0, 1), q = -0.18 + 0.4 * good;
   let n = unit(c.face.map((f, i) => f * help.face + c.move[i] * (1 - help.face)));                                                     // face angle and swing path together set the direction
   if (edge) { const a = (12 + 72 * edge) * D, side = Math.sign(x); n = unit(n.map((k, i) => k * Math.cos(a) + X[i] * side * Math.sin(a))); }
-  const vc = c.move.map(k => k * c.speed * (0.78 + 0.22 * good)), vn = dot(vb, n), cn = Math.max(0, dot(vc, n)), into = cn - vn, tang = vb.map((k, i) => k - vn * n[i]);
+  const vc = c.move.map(k => k * c.speed * (0.78 + 0.22 * good) * (1 - 0.38 * slant)), vn = dot(vb, n), cn = Math.max(0, dot(vc, n)), into = cn - vn, tang = vb.map((k, i) => k - vn * n[i]);
   let out = into <= 0 ? vb.slice() : n.map((k, i) => k * (cn * (1 + q) - q * vn) + tang[i] * (edge > 0.3 ? 0.9 : 0.35));
   if (c.block || soft) { const cap = c.block ? 2.6 + 2.2 * Math.abs(x) / HALF : 3 + 14 * power, l = D3(out); if (edge < 0.3 && l > cap) out = out.map(k => k * cap / l); if (edge < 0.3) out[1] = Math.min(out[1], 0.4); }
   const flat = Math.hypot(out[0], out[2]); let el = Math.atan2(out[1], flat) / D, az = Math.atan2(out[0] * hand, -out[2]) / D, exit = D3(out);
   if (!edge && !soft) { el = 6 + 40 * Math.tanh((el - 6) / 46) * (el > 6 ? 0.8 : 1); el += 27 * good * clamp((power - 0.76) / 0.2, 0, 1) * clamp((el + 18) / 18, 0, 1); az += err * 0.12; }                                                   // hands roll and wrists give a little, which softens extremes; a full, clean swing lifts the ball
   exit = clamp(exit, 0.6, 46); const h = exit * Math.cos(el * D), a = az * D * hand, v = [h * Math.sin(a), exit * Math.sin(el * D), -h * Math.cos(a)]; if (az > 180) az -= 360; if (az < -180) az += 360;
-  const cross_ = Math.abs(c.blade[1]) < 0.62, y = c.p[1], offEdge = X[0] * Math.sign(x) * hand, grade = edge > 0.12 ? 'Edged' : good > 0.72 ? 'Middled' : good > 0.3 ? 'Good contact' : 'Mistimed';
+  const cross_ = Math.abs(c.blade[1]) < 0.62 && Math.abs(c.blade[0]) > 0.45, y = c.p[1], offEdge = X[0] * Math.sign(x) * hand, grade = edge > 0.12 ? 'Edged' : good > 0.72 ? 'Middled' : good > 0.3 ? 'Good contact' : 'Mistimed';
   const where = edge > 0.12 ? (cross_ ? (X[1] * x > 0 ? 'Top edge' : 'Bottom edge') : offEdge > 0 ? 'Outside edge' : 'Inside edge') : s > 0.66 ? 'Toe of the bat' : s < 0.36 ? 'High on the bat' : good > 0.72 ? 'Sweet spot' : 'Middle of the blade';
   let name;
   if (edge > 0.12) name = where; else if (c.block) name = 'Block'; else if (soft) name = 'Defence';

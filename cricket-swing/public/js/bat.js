@@ -72,19 +72,31 @@ function aim() {
 // full screen while batting, so a stray thumb can't reach the browser bar or a link (iPhones may not allow it)
 async function immerse() { try { await document.querySelector('main').requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('portrait'); } catch { /* plays fine without */ } }
 $('ready').onclick = () => { if (aim()) { immerse(); aimed = true; show('play'); say('Take guard', '', 'Hold the bottom of the phone like a bat handle. The blade comes out of the top edge, so point it at the floor.'); buzz(60); } };
+// Press and hold: the buzz starts light and slow and builds until the button goes off with one heavy thump.
+// Phones only know buzz on or off, so stronger means longer buzzes with shorter gaps.
+const HOLD = 900, BUILD = []; for (let t = 0; t < HOLD - 40;) { const k = t / HOLD, on = Math.round(8 + 62 * k * k), off = Math.round(90 - 78 * k); BUILD.push(on, off); t += on + off; }
 function hold(btn, f) {
-  let t; const off = () => { clearTimeout(t); btn.classList.remove('on'); };
-  btn.addEventListener('pointerdown', () => { btn.classList.add('on'); t = setTimeout(() => { off(); f(); }, 600); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => btn.addEventListener(n, off));
+  let t; const off = () => { if (!t) return; clearTimeout(t); t = 0; btn.classList.remove('on'); }, stop = () => { if (t) buzz(0); off(); };
+  btn.addEventListener('pointerdown', () => { stop(); btn.classList.add('on'); buzz(BUILD); t = setTimeout(() => { off(); f(); buzz(180); }, HOLD); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => btn.addEventListener(n, stop));
   btn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) f(); });
 }
-hold($('recentre'), () => { aimed = false; show('aim'); link?.tell({ type: 'bowl', on: false }); buzz(30); });
-hold($('bowl'), () => { link?.tell({ type: 'bowl', on: !running }); buzz(30); });
+hold($('recentre'), () => { aimed = false; show('aim'); link?.tell({ type: 'bowl', on: false }); });
+hold($('bowl'), () => { link?.tell({ type: 'bowl', on: !running }); });
 document.querySelectorAll('.pad button').forEach(b => { // acts on touch; keep holding to keep moving
   let t; const go = () => link?.tell(b.dataset.depth ? { type: 'depth', dir: Number(b.dataset.depth) } : { type: 'move', dir: Number(b.dataset.move) }), off = () => clearInterval(t);
-  b.addEventListener('pointerdown', () => { off(); go(); buzz(12); t = setInterval(go, 260); }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => b.addEventListener(n, off)); b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') go(); });
+  b.addEventListener('pointerdown', () => { off(); go(); buzz(35); t = setInterval(go, 260); }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => b.addEventListener(n, off)); b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') go(); });
 });
-addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('selectstart', e => { if (e.target.id !== 'code') e.preventDefault(); });
+document.querySelectorAll('.hold, .pad button').forEach(b => b.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false })); // stops the browser's own long press, which selects text
+
+// Bat meets ball: felt through the hand. iPhones don't let web pages buzz, so there it is a low knock from the speaker instead.
+let audio; addEventListener('pointerdown', () => { if (navigator.vibrate) return; try { audio ||= new AudioContext(); audio.resume(); } catch { /* silent then */ } });
+const HIT = { Middled: k => 90 + Math.round(90 * k), 'Good contact': k => 70 + Math.round(70 * k), Mistimed: () => [70, 35, 70, 35, 50], Edged: () => [30, 25, 30, 25, 30, 25, 30] };
+function feel(m) {
+  const k = Math.min(1, (m.power || 50) / 100); buzz(m.block ? 60 : (HIT[m.grade] || HIT['Good contact'])(k)); $('flash').animate([{ opacity: .55 }, { opacity: 0 }], 220);
+  if (audio && !navigator.vibrate) { const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain(); o.frequency.setValueAtTime(m.grade === 'Edged' ? 900 : 210, t); o.frequency.exponentialRampToValueAtTime(m.grade === 'Edged' ? 500 : 60, t + .16); g.gain.setValueAtTime(.4 + .6 * k, t); g.gain.exponentialRampToValueAtTime(.001, t + .18); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .2); }
+}
 
 const say = (big, spd, sub) => { $('big').textContent = big; $('spd').textContent = spd; $('sub').textContent = sub; };
 function onMsg(m) {
@@ -97,7 +109,7 @@ function onMsg(m) {
   if (m.type === 'next') say(String(m.name), '', 'Hold the bat still and the bowler comes in.');
   if (m.type === 'run') say('Bowler running in', '', '');
   if (m.type === 'ball') say('Watch the ball', '', '');
-  if (m.type === 'contact') buzz(m.grade === 'Middled' ? 25 + Math.round((m.power || 50) * .4) : m.grade === 'Edged' ? [15, 25, 15, 25, 15] : m.grade === 'Mistimed' ? [60, 30, 60] : 80);
+  if (m.type === 'contact') feel(m);
   if (m.type === 'result') { say(String(m.big), m.speed ? m.speed + ' km/h bat speed' : '', String(m.sub)); if (m.out) buzz([200, 80, 200]); }
   if (m.type === 'swing') say('Swing', m.speed + ' km/h bat speed', 'Free movement. Hold Start bowling when you\'re ready.');
 }

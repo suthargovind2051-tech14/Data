@@ -8,7 +8,7 @@ Bat with your phone, play on your laptop, and see every movement of the bat. A w
 - `public/js/match.js`: overs, wickets, wides, chase and result
 - `public/js/batter.js`: the 3D batter, whose hands hold the bat where the phone points
 - `public/js/motion.js`: phone orientation and movement to bat pose and hand position, swing detection, clock sync
-- `public/js/feet.js`: footwork: across, forward and deep in the crease, and the stride to the ball
+- `public/js/feet.js`: footwork: across, forward and deep in the crease. Only the buttons move the batter; the phone moves the bat and hands
 - `public/js/mates.js`: the batting partner and the umpire
 - `public/js/play.js`: ball types and their path (drag, swing, spin, bounce), bat-on-ball contact, blocks, pads, ball flight
 - `public/js/field.js`: field settings and fielding: running, catches, jumps, dives, slides, drops, throws and runs
