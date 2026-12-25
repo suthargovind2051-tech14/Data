@@ -11,7 +11,7 @@ class CarSongsTest {
     private fun many(p: String, n: Int) = (0 until n).map { s("$p$it") }
 
     private inner class Src : SongSource {
-        override val appName = "Vidzy"
+        override val appName = "Duet"
         override var signedIn = true
         override var signInEnded = false
         override var apart = false

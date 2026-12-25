@@ -38,8 +38,8 @@ data class FolderFile(val id: String, val name: String)
  * lists the pieces of the APK, which lie next to it. No Google account, key or Play services.
  */
 object Updates {
-    /** The app's names up to 1.0.107, and in 1.0.108 and 1.0.109. */
-    private const val BEFORE = "Unskip|Vidzee"
+    /** The app's names up to 1.0.107, in 1.0.108 and 1.0.109, and from 1.0.110 to 1.0.116. */
+    private const val BEFORE = "Unskip|Vidzee|Vidzy"
     /** The biggest APK the app will download. */
     const val MAX_SIZE = 300L * 1024 * 1024
     private val json = Json { ignoreUnknownKeys = true }

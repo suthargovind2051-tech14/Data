@@ -60,11 +60,14 @@ object CarVoice {
 
     private const val VIDZY = "(?:(?:vid|wid|veed|weed|vit|wit|video)[\\s-]*(?:zee+|z[iy]e?|ze|z|jee|ji|gee|gy|see|sy)|vidz|vi[sz]z?(?:ee|y|ie?)|with[\\s-]*z(?:ee)?|व[िी]ड़?्?[\\s-]*(?:\u095B|ज\u093C?)[ीि])"
     private const val UNSKIP = "(?:(?:un|an)[\\s-]*s[kc]ipp?(?:ed|s)?|अन[\\s-]*स्क[िी]प)"
-    /** The app's name however a recogniser spells it: "vid zee", "Vidzee", "विडज़ी". The names it had before still count. */
+    private const val DUET = "(?:du+ets?|du[\\s-]+et|dew[\\s-]*et|duett?e?|ड[्]?[यु]*[ुू]?ए[टत])"
+    /** The app's name however a recogniser spells it. The names it had before still count: "vid zee", "Vidzee", "विडज़ी". */
     private fun name(app: String): String {
         val plain = app.trim().split(Regex("\\s+")).joinToString("\\s*") { Regex.escape(it) }
-        return (if (app.equals("Vidzy", true)) "(?:the\\s+)?(?:$plain|$VIDZY|$UNSKIP)" else "(?:the\\s+)?$plain") + "(?:\\s+$THE_APP)?"
+        return (if (app.equals("Duet", true)) "(?:the\\s+)?(?:$DUET|$VIDZY|$UNSKIP)" else "(?:the\\s+)?$plain") + "(?:\\s+$THE_APP)?"
     }
+    /** "Duet" often comes out as "do it". That only counts after "on" or before "par", as "Do It" is a song as well. */
+    private const val DO_IT = "(?:do|due|dew|two|too)[\\s-]*(?:it|et|at)"
     private const val THE_APP = "(?:app|application|ऐप|एप)(?=\\s|$|,)"
     /** "I want to listen to ...". */
     private val WISH = rx("^i(?:'d| would)? (?:want|like|wanna)(?: to)? (?:(?:listen to|hear|play|watch|see)\\s+)")
@@ -99,7 +102,7 @@ object CarVoice {
         // "Ask Vidzy to play ...", "open Vidzy and play ...", "Vidzy, play ...".
         q = rx("^(?:(?:ask|tell|use|open|launch|start)\\s+)?$n(?:,|\\s+(?:to|and|for))?\\s+(?=(?:play|start|put on|listen to|watch|search|find|show|open)\\s)").replace(q, "")
         q = WISH.replace(q, "play ")
-        for (it in listOf(n, YOUTUBE)) {
+        for (it in listOfNotNull(n, YOUTUBE, DO_IT.takeIf { app.equals("Duet", true) })) {
             q = rx("\\s+$ON\\s+$it$").replace(q, "")
             q = rx("^$ON\\s+$it,?\\s+").replace(q, "")
             q = rx("$START$it\\s+$PAR\\s+(?=\\S)").replace(q, "")

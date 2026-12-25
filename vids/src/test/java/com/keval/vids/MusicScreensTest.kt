@@ -26,6 +26,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.keval.vids.ui.AppModel
 import com.keval.vids.ui.Host
+import com.keval.vids.ui.DockLook
+import com.keval.vids.ui.MUSIC_TABS
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.swipeDown
 import com.keval.vids.ui.Nav
 import com.keval.vids.ui.Page
 import com.keval.vids.ui.Root
@@ -96,7 +100,7 @@ class MusicScreensTest {
         assertTrue(nav.music && app.settings.music.value)
         waitFor("Music") { seen("Listen again") && seen("Quick picks") }
         rule.onNodeWithText("Romance").assertIsDisplayed()
-        rule.onNodeWithText("Explore").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Explore").assertIsDisplayed()
         shot("$name-1-home")
         // On a small phone the lower songs start out under the dock.
         if (name == "small") { rule.onAllNodesWithText("Quick picks").onFirst().performTouchInput { swipeUp(startY = 0f, endY = -500f) }; rule.waitForIdle() }
@@ -127,14 +131,14 @@ class MusicScreensTest {
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun phoneLight() {
         tour("phone-light", false)
         back(); waitFor("small") { !nav.watchOpen }
-        rule.onNodeWithText("Explore").performClick(); waitFor("explore") { seen("Bollywood") }; rule.onNodeWithText("Moods and genres").assertIsDisplayed(); shot("phone-light-3-explore")
+        rule.onNodeWithContentDescription("Explore").performClick(); waitFor("explore") { seen("Bollywood") }; rule.onNodeWithText("Moods and genres").assertIsDisplayed(); shot("phone-light-3-explore")
         rule.onNodeWithText("Bollywood").performClick(); waitFor("a mood") { seen("Bollywood playlists") }
         rule.onNodeWithText("Long drive").performClick(); waitFor("a playlist") { seen("Shuffle") }; shot("phone-light-4-playlist")
         rule.onNodeWithText("Play").performClick()
         waitFor("the list") { player.upNext.value.title == "Long drive" }
         assertTrue(player.upNext.value.queue.size >= 12)
         back(); back(); back()
-        rule.onNodeWithText("Library").performClick(); waitFor("library") { seen("Played here") }; shot("phone-light-5-library")
+        rule.onNodeWithContentDescription("Library").performClick(); waitFor("library") { seen("Played here") }; shot("phone-light-5-library")
     }
 
     @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi") fun smallPhone() { tour("small", true) }
@@ -223,6 +227,82 @@ class MusicScreensTest {
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun circleInTheLight() = circle("circle-light", false)
     @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi") fun circleOnATablet() = circle("circle-tablet", true)
 
+    private fun pick(look: DockLook) { rule.runOnUiThread { app.settings.musicDock.value = look.ordinal }; rule.waitForIdle() }
+
+    /** Every bar shows the song, pauses it, goes on to the next one, opens the player and changes the tab. */
+    private fun bars(name: String, dark: Boolean) {
+        rule.runOnUiThread { (0 until 6).forEach { app.library.played(app.music.song(it, "old")) }; nav.tab = Nav.MUSIC }
+        start(dark)
+        waitFor("Music") { seen("Quick picks") }
+        val wide = name != "bars-phone" && name != "bars-light" && name != "bars-small"
+        DockLook.entries.forEach { look ->
+            pick(look)
+            if (!wide) { shot("$name-${look.ordinal}-quiet"); MUSIC_TABS.forEach { rule.onNodeWithContentDescription(it.label).assertIsDisplayed() } }
+            rule.runOnUiThread { nav.openSong(app.music.song(2)) }
+            waitFor("the song") { player.watch.value != null && player.upNext.value.queue.size > 5 }
+            back(); waitFor("the bar") { !nav.watchOpen }; rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+            shot("$name-${look.ordinal}")
+            assertTrue("$look has the cover", com.keval.vids.ui.MiniAt.now != null)
+            val title = player.video.value!!.title
+            // The last match is the bar's: it lies over the page.
+            rule.onAllNodesWithText(title).onLast().assertIsDisplayed()
+            rule.runOnUiThread { player.exo.pause() }; rule.waitForIdle()
+            rule.onAllNodesWithContentDescription("Play").onLast().performClick(); rule.waitForIdle()
+            assertTrue("$look plays", player.exo.playWhenReady)
+            val place = player.upNext.value.place
+            if (look == DockLook.MIDDLE && !wide) rule.onAllNodesWithContentDescription("Pause").let { p -> (if (p.fetchSemanticsNodes().isEmpty()) rule.onAllNodesWithContentDescription("Play") else p).onLast().performTouchInput { swipeLeft(startX = centerX, endX = centerX - 260f) } }
+            else rule.onNodeWithContentDescription("Next").performClick()
+            waitFor("$look: the next song") { player.upNext.value.place == place + 1 }
+            if (!wide) {
+                rule.onNodeWithContentDescription("Library").performClick(); rule.waitForIdle(); assertEquals("$look", 12, nav.tab)
+                rule.onNodeWithContentDescription("Home").performClick(); rule.waitForIdle(); assertEquals("$look", 10, nav.tab)
+            }
+            rule.onAllNodesWithText(player.video.value!!.title).onLast().performClick(); rule.waitForIdle()
+            assertTrue("$look opens the player", nav.watchOpen)
+            back(); waitFor("the bar") { !nav.watchOpen }
+            rule.runOnUiThread { player.close() }; rule.waitForIdle()
+        }
+    }
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun barsOnAPhone() = bars("bars-phone", true)
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun barsInTheLight() = bars("bars-light", false)
+    @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi") fun barsOnASmallPhone() = bars("bars-small", true)
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi") fun barsOnATablet() = bars("bars-tablet", true)
+    /** Android 12 and up blur the page under the glass. */
+    @Test @Config(sdk = [34], qualifiers = "w412dp-h892dp-port-xxhdpi") fun theBlurredGlass() {
+        rule.runOnUiThread { (0 until 6).forEach { app.library.played(app.music.song(it, "old")) }; nav.tab = Nav.MUSIC }
+        start(true); waitFor("Music") { seen("Quick picks") }; pick(DockLook.GLASS)
+        rule.runOnUiThread { nav.openSong(app.music.song(2)) }; waitFor("the song") { player.watch.value != null }
+        back(); waitFor("the bar") { !nav.watchOpen }; rule.mainClock.advanceTimeBy(900); shot("bars-glass-blur")
+        rule.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.55f) }; rule.waitForIdle(); shot("bars-glass-blur-2")
+    }
+
+    /** "One line" folds its tabs away down a list and brings them back up it. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun oneLineFolds() {
+        rule.runOnUiThread { (0 until 6).forEach { app.library.played(app.music.song(it, "old")) }; nav.tab = Nav.MUSIC }
+        start(true); waitFor("Music") { seen("Quick picks") }; pick(DockLook.LINE)
+        rule.runOnUiThread { nav.openSong(app.music.song(2)) }; waitFor("the song") { player.watch.value != null }
+        back(); waitFor("the bar") { !nav.watchOpen }
+        rule.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.4f) }; rule.waitForIdle()
+        assertFalse(nav.folding.open); assertTrue(rule.onAllNodesWithContentDescription("Library").fetchSemanticsNodes().isEmpty()); shot("bars-folded")
+        rule.onNodeWithContentDescription("Show tabs").performClick(); rule.waitForIdle(); rule.onNodeWithContentDescription("Library").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Hide tabs").performClick(); rule.waitForIdle(); assertFalse(nav.folding.open)
+        rule.onRoot().performTouchInput { swipeDown(startY = height * 0.4f, endY = height * 0.6f) }; rule.waitForIdle()
+        assertTrue(nav.folding.open)
+    }
+
+    /** The six bars are drawn in Music settings, and a tap changes the real one. */
+    @Test @Config(qualifiers = "w412dp-h1500dp-port-xhdpi") fun choosingTheBar() {
+        rule.runOnUiThread { nav.tab = 13; nav.openSettings() }
+        start(true)
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("Voice"))
+        DockLook.entries.forEach { rule.onNodeWithText(it.title).assertIsDisplayed() }
+        shot("bars-choice")
+        rule.onNodeWithText("Sound wave").performClick(); rule.waitForIdle()
+        assertEquals(DockLook.WAVE.ordinal, app.settings.musicDock.value)
+        rule.runOnUiThread { nav.goSide(false); nav.openSettings() }; rule.waitForIdle()
+        assertFalse("the Video side has no such choice", seen("Sound wave"))
+    }
+
     /** Two apps in one: each side has its own You, settings, searches and history. */
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun eachSideHasItsOwn() {
         rule.runOnUiThread { app.signIn(); (0 until 6).forEach { app.library.played(app.music.song(it, "old")) }; app.library.addSearch("a film"); app.library.addSearch("a song", song = true); nav.tab = 13 }
@@ -248,7 +328,7 @@ class MusicScreensTest {
         rule.runOnUiThread { nav.push(Page.Played) }; rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
         shot("own-4-history")
         rule.onNodeWithContentDescription("Clear played songs").performClick(); rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
-        rule.onNodeWithText("Clear in Vidzy").performClick()
+        rule.onNodeWithText("Clear in Duet").performClick()
         waitFor("cleared") { app.library.data.value.songs.isEmpty() }
     }
 

@@ -21,7 +21,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "PlayPro"
 
-// Vidzy (was Vidzee, Unskip and Play Pro before that): the phone, rear seat screen, Android Auto and Android TV app (package com.keval.vids).
+// Duet (was Vidzy, Vidzee, Unskip and Play Pro before that): the phone, rear seat screen, Android Auto and Android TV app (package com.keval.vids).
 include(":vids")
 // Pure-Kotlin YouTube engine, shared with Vibe Music. Builds and tests without the Android SDK:
 //   gradle -p core test

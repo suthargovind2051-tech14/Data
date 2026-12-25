@@ -1,7 +1,7 @@
-# Vidzy (was Vidzee, Unskip, and Play Pro before): handoff
+# Duet (was Vidzy, Vidzee, Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 25 December 2026, for version 1.0.116.
+Prepared 25 December 2026, for version 1.0.117.
 
 ## 1. What to attach to the new chat
 
@@ -10,19 +10,19 @@ Prepared 25 December 2026, for version 1.0.116.
 
 First message you can paste:
 
-> This is my Android app Vidzy. Unzip the source, read HANDOFF.md first, set up the Android SDK, and confirm you can build it before changing anything. Then wait for my instructions.
+> This is my Android app Duet. Unzip the source, read HANDOFF.md first, set up the Android SDK, and confirm you can build it before changing anything. Then wait for my instructions.
 
 **Keep the zip private.** It holds the app's signing key and its password (section 5).
 
 ## 2. What the app is
 
-Vidzy plays YouTube videos without ads, on phones, tablets, rear seat screens that run Android, and Android TV / Google TV. In Android Auto it plays sound, with search and voice; no video on the car's own screen (see section 7). One APK covers all of them; it picks the layout by itself.
+Duet plays YouTube videos without ads, on phones, tablets, rear seat screens that run Android, and Android TV / Google TV. In Android Auto it plays sound, with search and voice; no video on the car's own screen (see section 7). One APK covers all of them; it picks the layout by itself.
 
 | | |
 |---|---|
-| App name | Vidzy, set once in `gradle.properties` (`appName`). It was Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
+| App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.116, versionCode 116 |
+| This version | 1.0.117, versionCode 117 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -31,9 +31,13 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 ## 3. What it does today
 
-**Next name:** the owner chose "Duet" on 25 December 2026. Not built yet. Logo shortlist: "Two as one" (black glass and champagne gold, `tools/logo/duet/shortlist-two-as-one.png`); the final choice is open. Flat drawings were turned down as not premium; the owner likes real 3D. Draw them again in `tools/logo/duet` with Blender as a Python module (`pip install bpy`): `python render.py 2pair 1024 128 4`. Before it goes into the app: centre it and make it bolder for small sizes. The app keeps its package and signing key; installed versions look for `Vidzy-`, `Vidzee-` and `Unskip-<version>.json`, so those must go on being uploaded beside the new name's.
+**1.0.117: Duet, and six bars for Music (25 December 2026).** The owner chose the name Duet and the logo "Two as one" (black glass and champagne gold), and liked all six bars offered, so all are in the app.
+- Name: `appName` in `gradle.properties`. Installed versions look for `Vidzy-`, `Vidzee-` and `Unskip-<version>.json`, so `tools/release.py` writes those beside `Duet-`; upload all four. `CarVoice` knows "Duet" and what recognisers make of it ("do it" only after "on" or before "par"), and the old names.
+- Logo: `tools/logo/duet`. `render.py mark 1296 110 4` draws `mark.png` (Blender as a Python module, `pip install bpy`), `icons.py` cuts the launcher icons, `brand_mark.png` and the TV banner. The one-colour and notification icons are vectors. The owner turned down flat drawings; only real 3D counted as premium.
+- Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
+- Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.116, on 25 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.117, on 25 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 
@@ -97,7 +101,7 @@ The owner: "leave video playing in android auto remove from the settings of app 
 5. **New transitions on touch screens:** a tapped picture grows into the player, the player follows the finger down, pages slide, buttons give under the finger (`ui/Fly.kt`, `ui/Motion.kt`), and the screen's fastest refresh rate is asked for.
 6. **A Music side** (the owner agreed to the drawings on 24 December 2026). "Video | Music" at the top of Home turns the whole app into a YouTube Music: Home with moods, Explore, Library, search, albums, artists, playlists, and a song player with Up next, Lyrics and Related. A song can switch to its video and back. On TV the switch is at the top right of Home, and music plays on while you browse. Engine: `core/vids/Music.kt`; app: `data/Songs.kt`, `ui/Music.kt`, `ui/Song.kt`, `ui/TvMusic.kt`. A song is a `Video`; it is a song while the queue's mix starts with `RDAMVM` (its radio).
 7. **Lyrics** are looked up at lrclib.net by title and singer (for timed lines), then on YouTube Music.
-8. **Name and logo (24 December 2026):** the owner chose the name Vidzy and logo 6, a play button made of four sound bars. `node tools/logo/draw.js` draws the launcher icons, `brand_mark.png` and the TV banner; the one-colour icon and the notification icon are vectors in `res/drawable`. Voice still answers to Vidzee and Unskip (`CarVoice.VIDZY`). Older parts of this file say Vidzee.
+8. **Name and logo (24 December 2026):** the owner chose the name Vidzy and logo 6, a play button made of four sound bars. (Replaced by Duet in 1.0.117.) `node tools/logo/draw.js` drew the launcher icons, `brand_mark.png` and the TV banner; the one-colour icon and the notification icon are vectors in `res/drawable`. Voice still answers to Vidzee and Unskip (`CarVoice.VIDZY`). Older parts of this file say Vidzee.
 9. **Updates under the new name:** 1.0.108 and 1.0.109 look only for `Vidzee-<version>.json` and `Unskip-<version>.json`, so `tools/release.py` now writes the description three times. Upload all three.
 
 **New in 1.0.108: the name Vidzee and a red icon**
@@ -235,8 +239,8 @@ The app reads the public Drive folder set as `updatesFolder` in `gradle.properti
    python3 tools/release.py vids/build/outputs/apk/release/vids-release.apk out \
      --code 103 --date 2026-12-31 --note "First thing that is new" --note "Second thing"
    ```
-   It writes `Vidzy-1.0.103.apk.part1`, `.part2` and so on (5 MB at most each), `Vidzy-1.0.103.json`, and the same json as `Unskip-1.0.103.json` and `Vidzee-1.0.103.json` for the versions with those names.
-3. Upload all the parts to the folder first, and the two json files last. Keep the file names exactly as they are.
+   It writes `Duet-1.0.103.apk.part1`, `.part2` and so on (5 MB at most each), `Duet-1.0.103.json`, and the same json as `Unskip-`, `Vidzee-` and `Vidzy-1.0.103.json` for the versions with those names.
+3. Upload all the parts to the folder first, and the four json files last. Keep the file names exactly as they are.
 
 **Drive ids are not needed.** The json lists the parts by file name, and the app finds their ids in the folder's own list. (A part may also carry an `id`, which then wins.) A version whose parts are not all there yet is skipped, so a half finished upload does no harm. Old versions can stay or go.
 

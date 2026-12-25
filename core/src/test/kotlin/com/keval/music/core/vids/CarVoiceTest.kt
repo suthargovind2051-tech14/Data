@@ -6,8 +6,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CarVoiceTest {
-    private fun ask(s: String) = CarVoice.ask(s, "Vidzy")
-    private fun act(s: String, playing: Boolean = true) = CarVoice.act(s, "Vidzy", playing)
+    private fun ask(s: String) = CarVoice.ask(s, "Duet")
+    private fun act(s: String, playing: Boolean = true) = CarVoice.act(s, "Duet", playing)
     private fun search(vararg said: String, find: String) = said.forEach { assertEquals(CarAsk.Search(find), ask(it), it) }
 
     @Test fun english() {
@@ -81,20 +81,23 @@ class CarVoiceTest {
     /** The owner's own words, and the ways a recogniser writes the app's name. */
     @Test fun kalHoNaHo() {
         val song = "kal ho na ho"
-        listOf("Vidzy", "Vidzee", "vidzee", "Unskip", "vid zee", "vidzi", "vid zy", "vid gee", "vidzy", "vid z", "vidz", "video z", "widzee", "vizzy", "vizee", "vizi", "vitzi", "vidsy", "vidsee", "with z", "weed z", "the Vidzy app", "Vidzy app", "vidzy application", "विडज़ी", "विडज़ी ऐप").forEach { name ->
+        listOf("Duet", "duet", "Duets", "du et", "the Duet app", "ड्यूएट", "डुएट", "Vidzy", "Vidzee", "vidzee", "Unskip", "vid zee", "vidzi", "vid zy", "vid gee", "vidzy", "vid z", "vidz", "video z", "widzee", "vizzy", "vizee", "vizi", "vitzi", "vidsy", "vidsee", "with z", "weed z", "the Vidzy app", "Vidzy app", "vidzy application", "विडज़ी", "विडज़ी ऐप").forEach { name ->
             search("play $song in $name", "play $song on $name", "Okay Google, play $song on $name", "$song chalao $name par", "$name par $song chalao", find = song)
         }
         search("play Kal Ho Naa Ho", "Vidzy, play Kal Ho Naa Ho", "Vidzy play Kal Ho Naa Ho", "ask Vidzy to play Kal Ho Naa Ho", "tell Vidzy to play Kal Ho Naa Ho", "open Vidzy and play Kal Ho Naa Ho", "can you please play Kal Ho Naa Ho on Vidzy", "I want to listen to Kal Ho Naa Ho on Vidzy", find = "Kal Ho Naa Ho")
         search("कल हो ना हो चलाओ", "विडज़ी पर कल हो ना हो चलाओ", "कल हो ना हो प्ले करो", find = "कल हो ना हो")
+        // "Do it" is what a recogniser often makes of the name; as a song it stays one.
+        search("play $song on do it", "$song chalao do it par", "do it par $song chalao", "Duet, play $song", "open Duet and play $song", "ask Duet to play $song", find = song)
+        search("play Do It", find = "Do It"); search("play Just Do It", find = "Just Do It"); search("play Kishore Lata duet songs", find = "Kishore Lata duet songs")
         search("play Lip Kissing Busy", find = "Lip Kissing Busy"); search("play dance with me", find = "dance with me"); search("play Weeds on the app", find = "Weeds on the app")
     }
 
     @Test fun whatItSaysBack() {
-        fun back(s: String) = CarVoice.reply(ask(s), "Vidzy")
-        assertEquals("Okay, playing kal ho na ho on Vidzy", back("play kal ho na ho in vidzy"))
-        assertEquals("Okay, playing your liked videos on Vidzy", back("play my liked videos"))
-        assertEquals("Okay, playing your road trip playlist on Vidzy", back("play my road trip playlist"))
-        assertEquals("Okay, playing the latest from coke studio on Vidzy", back("play the latest video from Coke Studio"))
-        assertEquals("Okay, playing on Vidzy", back("play some music"))
+        fun back(s: String) = CarVoice.reply(ask(s), "Duet")
+        assertEquals("Okay, playing kal ho na ho on Duet", back("play kal ho na ho in vidzy"))
+        assertEquals("Okay, playing your liked videos on Duet", back("play my liked videos"))
+        assertEquals("Okay, playing your road trip playlist on Duet", back("play my road trip playlist"))
+        assertEquals("Okay, playing the latest from coke studio on Duet", back("play the latest video from Coke Studio"))
+        assertEquals("Okay, playing on Duet", back("play some music"))
     }
 }

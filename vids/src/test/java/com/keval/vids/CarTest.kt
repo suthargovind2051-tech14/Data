@@ -68,7 +68,7 @@ class CarTest {
 
     @Test fun browsing() {
         val root = get(car.getLibraryRoot(null)).value!!
-        assertEquals("Vidzy", root.mediaMetadata.title.toString())
+        assertEquals("Duet", root.mediaMetadata.title.toString())
         assertEquals(listOf("Home", "Recent", "Library", "Explore"), titles(root.mediaId))
         val home = rows("song:home")
         assertEquals("Old Hindi favourites", home[0].mediaMetadata.title.toString())
@@ -131,11 +131,11 @@ class CarTest {
     }
 
     @Test fun searchAndVoice() {
-        get(car.search("lofi beats on Vidzy", null))
-        val found = get(car.getSearchResult("lofi beats on Vidzy", 0, 50, null)).value!!
+        get(car.search("lofi beats on Duet", null))
+        val found = get(car.getSearchResult("lofi beats on Duet", 0, 50, null)).value!!
         assertEquals("a song first", true, found[0].mediaMetadata.isPlayable)
         assertEquals("Songs", found[0].mediaMetadata.extras!!.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE))
-        say("play kesariya on vidzy")
+        say("play kesariya on duet")
         until("a search") { app.music.asked.contains("kesariya") && now.startsWith("found0") }
         assertTrue("on YouTube Music, not among videos", app.youTube.searched.isEmpty())
         until("then its radio") { app.player.upNext.value.next()?.id?.startsWith("r") == true }
@@ -152,14 +152,14 @@ class CarTest {
 
     /** Nothing open, the owner's own sentence, and what the car then shows. */
     @Test fun kalHoNaHoInTheCar() {
-        say("play kal ho na ho in vidzy")
+        say("play kal ho na ho in duet")
         until("found and shown") { app.music.asked.lastOrNull() == "kal ho na ho" && now.startsWith("found0") && title() != null }
         assertTrue(car.playWhenReady)
         assertNull("the assistant does the talking", app.speaker.last)
     }
 
     @Test fun hindiAndMixedRequests() {
-        say("Vidzy par kesariya chalao")
+        say("Duet par kesariya chalao")
         until("a request in Hindi") { app.music.asked.contains("kesariya") && now.startsWith("found0") }
         say("मेरे liked songs चलाओ")
         until("your likes") { now.startsWith("inVLLM0") }
@@ -210,7 +210,7 @@ class CarTest {
         until("the car says so") { title() == "Looking for kesariya" && car.playbackState == Player.STATE_BUFFERING }
         app.player.look(null)
         until("and stops saying it") { car.mediaItemCount == 0 }
-        say("play kesariya on vidzy")
+        say("play kesariya on duet")
         until("found") { now.startsWith("found0") && title() != null }
         val now = app.player.video.value!!.id
         say("nothing at all")

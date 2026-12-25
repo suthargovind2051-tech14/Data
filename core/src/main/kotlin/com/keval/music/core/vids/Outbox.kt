@@ -213,7 +213,7 @@ class Outbox(private val file: File, private val clock: () -> Long = System::cur
             val missed = last.count { it.state == Reached.MISSED }
             fun n(k: Int) = if (k == 1) "1 song" else "$k songs"
             return when {
-                last.isEmpty() -> "Play a song, and Vidzy checks that it arrives"
+                last.isEmpty() -> "Play a song, and the app checks that it arrives"
                 missed == last.size -> "YouTube Music doesn't show the songs sent to it yet"
                 waiting > 0 -> if (listed > 0) "${n(listed)} arrived, ${n(waiting)} waiting" else "${n(waiting)} waiting to be sent"
                 listed == 0 -> "Sent. Checking your music channel"

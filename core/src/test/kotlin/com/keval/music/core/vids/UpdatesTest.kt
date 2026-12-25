@@ -30,8 +30,9 @@ class UpdatesTest {
         // After the new name: every name it had counts. Old versions find theirs because tools/release.py writes one for each.
         val both = listOf("Unskip-1.0.107.json", "Vidzee-1.0.108.json", "Unskip-1.0.108.json", "Vidzee-1.0.109.json").map { FolderFile("i", it) }
         assertEquals("Vidzee-1.0.109.json", Updates.releases("Vidzee", both).first().name)
-        assertEquals("Vidzee-1.0.109.json", Updates.releases("Vidzy", both).first().name)
-        assertEquals("Vidzy-1.0.110.json", Updates.releases("Vidzy", both + FolderFile("i", "Vidzy-1.0.110.json")).first().name)
+        assertEquals("Vidzee-1.0.109.json", Updates.releases("Duet", both).first().name)
+        assertEquals("Duet-1.0.117.json", Updates.releases("Duet", both + FolderFile("i", "Vidzy-1.0.116.json") + FolderFile("j", "Duet-1.0.117.json")).first().name)
+        assertEquals("Vidzy-1.0.110.json", Updates.releases("Duet", both + FolderFile("i", "Vidzy-1.0.110.json")).first().name)
         assertEquals(listOf("Unskip-1.1.json", "Unskip-1.0.102.json", "Unskip-1.0.99.json"), Updates.releases("Unskip", names.map { FolderFile("i", it) }).map { it.name })
     }
 

@@ -59,7 +59,7 @@ class Songs(val catalog: MusicCatalog, private val library: Library, private val
     fun explore(): Feed<MusicShelf> = catalog.explore().feed()
     fun open(g: MusicItem.Group): MusicPage {
         if (g.id != MusicCatalog.LIKED.id || account.music.web != null) return catalog.open(g)
-        // Without a channel for songs, what you like in Vidzy is only here; the account's own come after.
+        // Without a channel for songs, what you like in Duet is only here; the account's own come after.
         val here = library.data.value.likedSongs
         val page = if (account.state.value.signedIn) runCatching { catalog.open(g) }.getOrElse { if (here.isEmpty()) throw it else MusicPage(emptyList()) } else MusicPage(emptyList())
         if (here.isEmpty()) return page

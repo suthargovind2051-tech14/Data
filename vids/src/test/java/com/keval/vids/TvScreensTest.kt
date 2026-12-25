@@ -355,7 +355,7 @@ class TvScreensTest {
         shot("13-clear-history")
         press(Key.DirectionRight)
         settle()
-        assertEquals("Clear only in Vidzy", focusedText())
+        assertEquals("Clear only in Duet", focusedText())
         press(Key.DirectionCenter)
         waitFor("cleared") { app.library.data.value.history.isEmpty() }
         assertTrue("YouTube's own stays", app.youTube.history.isNotEmpty())

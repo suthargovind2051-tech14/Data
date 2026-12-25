@@ -388,6 +388,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     val songWords by s.songWords.flow.collectAsState()
     val songWifi by s.musicWifi.flow.collectAsState()
     val songMobile by s.musicMobile.flow.collectAsState()
+    val dock by s.musicDock.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
     val voice by s.voiceLang.flow.collectAsState()
     val speak by s.speak.flow.collectAsState()
@@ -437,6 +438,11 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
             item { Group("General") }
             item { ValueRow("Appearance", listOf("Use device theme", "Light theme", "Dark theme")[theme.coerceIn(0, 2)]) { pick = "theme" } }
             item { ValueRow("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { pick = "layout" } }
+            if (music) {
+                item { Group("Bar at the bottom") }
+                item { Column { Spacer(Modifier.height(6.dp)); DockChoice(dock) { s.musicDock.value = it } } }
+                item { Group("Voice") }
+            }
             if (!music) item { ValueRow("Double-tap to seek", "$skip seconds") { pick = "skip" } }
             item { ValueRow("Voice search language", VOICE_LANGUAGES[voice.coerceIn(0, 2)].second) { pick = "voice" } }
             item { SwitchRow("Spoken replies", "$APP_NAME says what it plays when you ask with its microphone", speak) { s.speak.value = it } }

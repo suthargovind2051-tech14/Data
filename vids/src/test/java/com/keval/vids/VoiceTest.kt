@@ -70,7 +70,7 @@ class VoiceTest {
     }
 
     @Test fun theAssistantCanPlayAndSearchAndIsHeardOnce() {
-        open(Intent("com.google.android.gms.actions.SEARCH_ACTION").putExtra(SearchManager.QUERY, "chai on Vidzy"))
+        open(Intent("com.google.android.gms.actions.SEARCH_ACTION").putExtra(SearchManager.QUERY, "chai on Duet"))
         settle { app.youTube.searched.contains("chai") && seen("Yours 1") }
         on!!.close()
         open(Intent("android.media.action.MEDIA_PLAY_FROM_SEARCH").putExtra(SearchManager.QUERY, "play my watch later"))
@@ -82,22 +82,22 @@ class VoiceTest {
 
     @Test fun itSaysWhatItPlays() {
         open()
-        hear("play kal ho na ho in vidzy")
-        settle { now.startsWith("found11") && app.speaker.last == "Okay, playing kal ho na ho on Vidzy" }
+        hear("play kal ho na ho in duet")
+        settle { now.startsWith("found11") && app.speaker.last == "Okay, playing kal ho na ho on Duet" }
         assertEquals("kal ho na ho", app.youTube.searched.last())
         hear("next")
-        assertEquals("a command isn't answered", "Okay, playing kal ho na ho on Vidzy", app.speaker.last)
+        assertEquals("a command isn't answered", "Okay, playing kal ho na ho on Duet", app.speaker.last)
         hear("play my liked videos")
-        settle { now.startsWith("like11") && app.speaker.last == "Okay, playing your liked videos on Vidzy" }
+        settle { now.startsWith("like11") && app.speaker.last == "Okay, playing your liked videos on Duet" }
         app.settings.speak.value = false
         hear("play my watch later")
         settle { now.startsWith("later11") }
-        assertEquals("switched off", "Okay, playing your liked videos on Vidzy", app.speaker.last)
+        assertEquals("switched off", "Okay, playing your liked videos on Duet", app.speaker.last)
         app.settings.speak.value = true
     }
 
     @Test fun theAssistantSpeaksForItself() {
-        open(Intent("android.media.action.MEDIA_PLAY_FROM_SEARCH").putExtra(SearchManager.QUERY, "play kal ho na ho on Vidzy"))
+        open(Intent("android.media.action.MEDIA_PLAY_FROM_SEARCH").putExtra(SearchManager.QUERY, "play kal ho na ho on Duet"))
         settle { now.startsWith("found11") }
         assertEquals("kal ho na ho", app.youTube.searched.last())
         assertNull(app.speaker.last)
@@ -106,7 +106,7 @@ class VoiceTest {
     @Test fun aRemotesMicrophoneButton() {
         open()
         on!!.onActivity { it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SEARCH)) }
-        settle { seen("Search Vidzy") }
+        settle { seen("Search Duet") }
         assertNull("no recogniser here: the search page", shadowOf(app).nextStartedActivity)
         val ear = ComponentName("some.ear", "Ear")
         shadowOf(app.packageManager).addActivityIfNotPresent(ear)
