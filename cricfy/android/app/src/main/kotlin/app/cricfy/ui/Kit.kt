@@ -224,7 +224,7 @@ fun Modifier.panel(shape: Shape = CardShape, color: Color? = null): Modifier = c
 }
 /** A line of help, a warning or an answer from the server. */
 @Composable fun Note(text: String, icon: ImageVector = Ic.warn, fg: Color = pal.wait, bg: Color = pal.waitSoft, modifier: Modifier = Modifier, action: @Composable (() -> Unit)? = null) = Row(
-    modifier.fillMaxWidth().clip(ButtonShape).background(bg).padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+    modifier.fillMaxWidth().clip(ButtonShape).background(bg).padding(horizontal = 14.dp, vertical = if (action != null) 4.dp else 14.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Ico(icon, null, size = 20.dp, tint = fg); Spacer(Modifier.width(10.dp))
     Text(text, Modifier.weight(1f), color = pal.ink, style = Type.small.copy(fontSize = 14.sp, lineHeight = 20.sp)); action?.invoke()

@@ -92,7 +92,8 @@ abstract class Harness(private val port: Int = 8787) {
         val dir = File(System.getProperty("CRICFY_SHOTS") ?: return).apply { mkdirs() }; settle(250)
         val roots = ui.onAllNodes(isRoot()); val n = roots.fetchSemanticsNodes().size; val first = roots[0].captureToImage().asAndroidBitmap()
         val all = Bitmap.createBitmap(first.width, first.height, Bitmap.Config.ARGB_8888); val c = Canvas(all); c.drawBitmap(first.copy(Bitmap.Config.ARGB_8888, false), 0f, 0f, null)
-        for (i in 1 until n) runCatching { val b = roots[i].captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false); c.drawColor(0x66050918); c.drawBitmap(b, 0f, (first.height - b.height).toFloat(), null) }
+        // Sheets and dialogs are windows of their own, so they draw themselves on top.
+        if (n > 1) org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.let { v -> c.drawColor(0x66050918); v.draw(c) }
         File(dir, "$name.png").outputStream().use { all.compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
     fun phone(q: String, font: Float = 1f) { RuntimeEnvironment.setQualifiers(q); RuntimeEnvironment.setFontScale(font) }

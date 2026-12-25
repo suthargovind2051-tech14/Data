@@ -60,6 +60,8 @@ import java.time.Instant
 @Composable fun VoteButtons(m: Match, modifier: Modifier = Modifier) {
     val repo = LocalRepo.current; val stage = LocalStage.current; val say = announce(); val now = rememberNow()
     var ask by remember { mutableStateOf(false) }
+    // Online, a vote takes a moment to arrive. Only an offline one is worth a word.
+    val offline by repo.offline.collectAsState(); val stuck = m.voteWaiting && offline
     val inText = tr(R.string.say_in); val outText = tr(R.string.say_out); val sel = tr(R.string.selected)
     val act = rememberAct()
     fun cast(v: String) {
@@ -77,11 +79,11 @@ import java.time.Instant
                 val bg = if (on) (if (yes) p.yes else p.no) else (if (yes) p.yesSoft else p.noSoft); val fg = if (on) (if (yes) p.onYes else p.onNo) else (if (yes) p.yes else p.no)
                 Row(Modifier.weight(1f).spot("$v:${m.id}").heightIn(min = 64.dp).tap(ButtonShape, left > Duration.ZERO) { if (on) Unit else if (!yes && m.myVote == "in" && left < Duration.ofHours(Decisions.LATE_OUT_HOURS)) ask = true else cast(v) }
                     .background(bg).then(if (on) Modifier else Modifier.border(1.5.dp, fg.copy(alpha = .35f), ButtonShape)).semantics { if (on) stateDescription = sel }.padding(horizontal = 12.dp), Arrangement.Center, Alignment.CenterVertically) {
-                    Ico(if (on && m.voteWaiting) Ic.clock else if (yes) Ic.check else Ic.close, null, tint = fg); Spacer(Modifier.width(8.dp)); Text(tr(if (yes) R.string.vote_in else R.string.vote_out), color = fg, style = Type.heading)
+                    Ico(if (on && stuck) Ic.clock else if (yes) Ic.check else Ic.close, null, tint = fg); Spacer(Modifier.width(8.dp)); Text(tr(if (yes) R.string.vote_in else R.string.vote_out), color = fg, style = Type.heading)
                 }
             }
         }
-        if (m.voteWaiting) Text(tr(R.string.vote_waiting), Modifier.padding(top = 8.dp), color = p.ink2, style = Type.small)
+        if (stuck) Text(tr(R.string.vote_waiting), Modifier.padding(top = 8.dp), color = p.ink2, style = Type.small)
     }
     if (ask) Confirm(tr(R.string.late_title), tr(R.string.late_text, duration(left)), tr(R.string.late_yes), tr(R.string.late_no), { ask = false }) { ask = false; cast("out") }
 }
