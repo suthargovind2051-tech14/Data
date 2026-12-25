@@ -11,6 +11,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaConstants
 import com.keval.music.core.vids.CarIcon
 import com.keval.music.core.vids.CarNode
+import com.keval.music.core.vids.CarSongs
 import com.keval.music.core.vids.CarTree
 import com.keval.music.core.vids.Video
 import com.keval.vids.BuildConfig
@@ -27,7 +28,7 @@ object CarItems {
         val extras = Bundle()
         if (n.group.isNotBlank()) extras.putString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, n.group)
         // Pages you look through show large pictures. Lists you read, like History or a playlist, stay lists.
-        if (n.id == CarTree.HOME || n.id == CarTree.SUBS || n.id == CarTree.CHANNELS || n.id.startsWith(CarTree.TOPIC) || n.id.startsWith(CarTree.CHANNEL)) {
+        if (n.id == CarSongs.HOME || n.id == CarSongs.EXPLORE || n.id == CarSongs.LIBRARY || n.id == CarTree.HOME || n.id == CarTree.SUBS || n.id == CarTree.CHANNELS || n.id.startsWith(CarTree.TOPIC) || n.id.startsWith(CarTree.CHANNEL)) {
             extras.putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM)
             if (n.id != CarTree.SUBS) extras.putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM)
         }
@@ -62,7 +63,7 @@ object CarItems {
             .setArtworkUri(art(v.image))
             .setIsBrowsable(false)
             .setIsPlayable(true)
-            .setMediaType(MediaMetadata.MEDIA_TYPE_VIDEO)
+            .setMediaType(if (id.startsWith("v|" + CarSongs.SONG)) MediaMetadata.MEDIA_TYPE_MUSIC else MediaMetadata.MEDIA_TYPE_VIDEO)
             .setExtras(extras)
         if (v.durationSec > 0) meta.setDurationMs(v.durationSec * 1000)
         return MediaItem.Builder().setMediaId(id).setMediaMetadata(meta.build()).build()

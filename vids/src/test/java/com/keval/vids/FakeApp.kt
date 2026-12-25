@@ -52,6 +52,10 @@ class FakeApp : VidsApp() {
     val videos = FakeCatalog()
     val drive = FakeDrive()
 
+    /** Times the app would have been ended for good. */
+    @Volatile var ends = 0
+    override fun end() { ends++ }
+
     override fun onCreate() {
         FakeKeys.install()
         super.onCreate()
@@ -132,11 +136,19 @@ class FakeMusic : com.keval.music.core.vids.MusicCatalog(OkHttpClient()) {
         if (g.kind == MusicItem.Kind.PAGE) return MusicPage(listOf(cards("${g.title} playlists", "VLcat")), title = g.title)
         return MusicPage(listOf(songs("", "in${g.id}".filter(Char::isLetterOrDigit).take(8)), cards("You might also like", "MPREalso", "Album")), title = g.title, sub = "Mira and the Hills", about = "12 songs • 1 hour", art = g.art)
     }
-    override fun search(query: String, filter: com.keval.music.core.vids.MusicFilter): MusicPage { net(); return MusicPage(listOf(MusicShelf("", listOf(MusicItem.Song(song(0, "found").copy(title = "$query song")), MusicItem.Group("MPREf", "$query album", "Album", "x"), MusicItem.Group("UCf", "$query singer", "Artist", "x"), MusicItem.Group("VLf", "$query list", "Playlist", "x")), rows = true))) }
+    val asked = CopyOnWriteArrayList<String>()
+    override fun search(query: String, filter: com.keval.music.core.vids.MusicFilter): MusicPage { net(); asked += query; if (query == "nothing at all") return MusicPage(emptyList()); return MusicPage(listOf(MusicShelf("", listOf(MusicItem.Song(song(0, "found").copy(title = "$query song")), MusicItem.Group("MPREf", "$query album", "Album", "x"), MusicItem.Group("UCf", "$query singer", "Artist", "x"), MusicItem.Group("VLf", "$query list", "Playlist", "x")), rows = true))) }
     override fun radio(videoId: String): List<Video> { radios += videoId; return (0 until 10).map { song(it, "r${radios.size}x") } }
     override fun related(videoId: String) = listOf(songs("You might also like", "rel", 5), cards("Similar artists", "UCsim", "Artist"))
     override fun words(videoId: String) = "Har ghadi badal rahi hai\nRoop zindagi"
-    override fun library(): List<MusicShelf> = listOf(cards("Playlists", "VLmine"))
+    override fun library(): List<MusicShelf> = listOf(cards("Playlists", "VLmine").copy(more = MusicItem.Group("FEmusic_liked_playlists", "Playlists")))
+    /** Music videos, by the song they belong to. */
+    val clips = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** Every song has one. */
+    @Volatile var filmed = false
+    override fun clip(videoId: String): String = clips[videoId] ?: if (filmed) "c" + videoId.dropLast(1) else ""
+    val looked = CopyOnWriteArrayList<String>()
+    override fun suggestions(text: String): List<String> { net(); looked += text; return listOf("$text song", "$text live") }
 }
 
 /** Made-up titles, so pictures of the screens look like the real thing. */

@@ -30,6 +30,8 @@ data class UpNext(
      */
     private val after: List<Video> by lazy {
         val seen = (queue.map { it.id } + listOfNotNull(current?.id)).toHashSet()
+        // A song is never followed by what YouTube suggests among videos: its radio goes on, or the list ends.
+        if (song) return@lazy emptyList()
         val pick = autoplay?.takeIf { it.id !in seen }
         val rest = related.filter { it.id !in seen && (pick != null || !it.live && !it.short) }
         (listOfNotNull(pick) + rest).distinctBy { it.id }.take(SUGGESTED)
@@ -71,7 +73,10 @@ data class UpNext(
     }
 
     /** A song from the Music side: when its list ends, the radio that follows it goes on. */
-    val song: Boolean get() = mix.startsWith(MusicCatalog.RADIO)
+    val song: Boolean get() = mix.startsWith(RADIO)
+
+    /** The song [id] gives its place to [v], its music video (or the other way round). */
+    fun swap(id: String, v: Video): UpNext = copy(current = if (current?.id == id) v else current, queue = queue.map { if (it.id == id) v else it }.distinctBy { it.id })
 
     /** [v] plays right after this one. */
     fun after(v: Video): UpNext {
@@ -103,6 +108,7 @@ data class UpNext(
     }
 
     private companion object {
+        const val RADIO = MusicCatalog.RADIO
         const val BEFORE = 20
         const val AFTER = 60
         const val SUGGESTED = 20

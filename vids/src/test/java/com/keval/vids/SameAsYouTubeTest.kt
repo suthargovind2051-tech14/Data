@@ -45,11 +45,11 @@ class SameAsYouTubeTest {
         assertEquals(listOf("V", "V", "P", "V"), home.items.take(4).map { it::class.simpleName })
         val mix = (home.items[2] as Hit.P).playlist
         assertTrue(mix.mix); assertEquals("mixhome____", mix.first); assertEquals("Coke Studio and more", mix.by)
-        val car = app.car.children("home").filter { it.group == "Suggested for you" }
+        val car = app.videoMenus.children("home").filter { it.group == "Suggested for you" }
         assertEquals("the car too", "Mix - Evening drive", car[2].title)
-        val songs = app.car.children(car[2].id)
+        val songs = app.videoMenus.children(car[2].id)
         assertEquals("mixhome____", songs[0].video?.id)
-        until("a Mix has no end") { app.car.children(car[2].id).size >= 50 }
+        until("a Mix has no end") { app.videoMenus.children(car[2].id).size >= 50 }
     }
 
     @Test fun aListThatIsntYouTubesSaysSoAndOneThatIsDoesNot() {
@@ -59,7 +59,7 @@ class SameAsYouTubeTest {
         assertEquals("YouTube didn't answer for your account, so these are general picks.", io { app.feeds.home(Feeds.ALL) }.note)
         yt.broken += "FEsub"
         assertEquals("YouTube didn't answer for your account, so this list is put together from your channels.", io { app.feeds.subscriptions() }.note)
-        assertEquals("General picks, not from your account", app.car.children("home").last { it.playable }.group)
+        assertEquals("General picks, not from your account", app.videoMenus.children("home").last { it.playable }.group)
         yt.broken.clear()
         assertEquals("", io { app.feeds.home(Feeds.ALL) }.note)
         yt.ended = true
@@ -75,7 +75,7 @@ class SameAsYouTubeTest {
         assertEquals("Yours 21", io { f.more() }.items[0].v.title)
         io { app.feeds.search("chai", SearchFilter.PLAYLISTS) }
         assertEquals("chai EgIQAw%3D%3D", yt.searched.last())
-        assertTrue(app.car.search("dal").any { it.title == "Yours 1" })
+        assertTrue(app.videoMenus.search("dal").any { it.title == "Yours 1" })
         yt.broken += "/search"
         val general = io { app.feeds.search("chai") }
         assertEquals("chai result 1", general.items[0].v.title)

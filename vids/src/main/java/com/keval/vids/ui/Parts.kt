@@ -249,7 +249,7 @@ fun Thumb(video: Video, modifier: Modifier = Modifier, radius: Dp = 0.dp, progre
         }
         if (done != null && done > 0.01f) {
             val red = V.red
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(if (radius >= ROUND) 12.dp else 8.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x8CFFFFFF)).drawBehind { drawRect(red, size = size.copy(width = size.width * done.coerceIn(0f, 1f))) })
+            Box((if (V.clean) Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp) else Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(if (radius >= ROUND) 12.dp else 8.dp).height(4.dp).clip(RoundedCornerShape(2.dp))).background(Color(0x8CFFFFFF)).drawBehind { drawRect(red, size = size.copy(width = size.width * done.coerceIn(0f, 1f))) })
         }
     }
 }
@@ -262,6 +262,12 @@ fun Verified(size: Dp = 13.dp) {
 /** The corner of the big cards. */
 val ROUND = 22.dp
 
+/** The corner of a video in a list: none where it goes from edge to edge, as on YouTube. */
+val cardCorner: Dp @Composable get() = if (!V.clean) ROUND else if (wideScreen) 12.dp else 0.dp
+
+/** The corner of pictures you could hold: Shorts, a row of small cards. */
+val pieceCorner: Dp @Composable get() = if (V.clean) 12.dp else ROUND
+
 /** The feed card: full-width thumbnail, then channel picture, title and details. */
 @Composable
 fun VideoCard(
@@ -272,9 +278,11 @@ fun VideoCard(
     progress: Float? = null,
 ) {
     val wide = wideScreen
-    Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 0.dp else 14.dp).press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(ROUND))) {
-        Thumb(video, Modifier.fillMaxWidth(), radius = ROUND, progress = progress)
-        Row(Modifier.padding(start = 4.dp, top = 12.dp, bottom = 24.dp)) {
+    val flat = V.clean
+    val r = cardCorner
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (wide || flat) 0.dp else 14.dp).press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(r))) {
+        Thumb(video, Modifier.fillMaxWidth(), radius = r, progress = progress)
+        Row(Modifier.padding(start = if (flat && !wide) 12.dp else 4.dp, end = if (flat && !wide) 4.dp else 0.dp, top = 12.dp, bottom = if (flat) 20.dp else 24.dp)) {
             Avatar(video.channelAvatar, video.channel, 36.dp, Modifier.clickable(enabled = onChannel != null) { onChannel?.invoke() })
             Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(video.title, style = Type.cardTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -297,7 +305,7 @@ fun MoreButton(onMore: (() -> Unit)?, tint: Color = V.ink) {
 @Composable
 fun VideoRow(video: Video, onClick: () -> Unit, onMore: (() -> Unit)? = null, progress: Float? = null, showChannel: Boolean = true, thumb: Dp = 168.dp) {
     Row(Modifier.fillMaxWidth().press(to = 0.98f, onClick = onClick).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
-        Thumb(video, Modifier.width(thumb), radius = 14.dp, progress = progress)
+        Thumb(video, Modifier.width(thumb), radius = if (V.clean) 10.dp else 14.dp, progress = progress)
         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(video.title, style = Type.rowTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (showChannel && video.channel.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,15 +372,16 @@ private fun ListBadge(p: PlaylistItem, modifier: Modifier) {
 /** A Mix or playlist among the videos of a feed: a full-width picture on a small stack. */
 @Composable
 fun ListCard(p: PlaylistItem, onClick: () -> Unit) {
-    val r = ROUND
-    Column(Modifier.fillMaxWidth().padding(horizontal = if (wideScreen) 0.dp else 14.dp).press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(r)), horizontalAlignment = Alignment.CenterHorizontally) {
+    val r = cardCorner
+    val edge = V.clean && !wideScreen
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (wideScreen || edge) 0.dp else 14.dp).press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(r)), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth(0.84f).height(5.dp).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(V.ink2.copy(alpha = 0.45f)))
         Spacer(Modifier.height(2.dp))
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(r)).background(V.chip)) {
             AsyncImage(model = p.thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             ListBadge(p, Modifier.align(Alignment.BottomEnd).padding(8.dp))
         }
-        Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = if (edge) 12.dp else 4.dp, end = 12.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(p.name, style = Type.cardTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(p.by.ifBlank { if (p.mix) "Mix" else "Playlist" }, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -396,13 +405,14 @@ fun PlaylistRow(p: PlaylistItem, thumb: Dp = 168.dp, onClick: () -> Unit) {
 /** The filter chips under the top bar. */
 @Composable
 fun ChipRow(items: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
-    LazyRow(modifier, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val flat = V.clean
+    LazyRow(modifier, contentPadding = PaddingValues(horizontal = if (flat) 12.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(items) { _, item ->
             val on = item == selected
             val bg by animateColorAsState(if (on) V.on else V.chip, tween(160), label = "chip")
             val ink by animateColorAsState(if (on) V.onInk else V.ink, tween(160), label = "chip ink")
             Box(
-                Modifier.press(to = 0.93f) { onSelect(item) }.height(38.dp).clip(RoundedCornerShape(19.dp)).background(bg).padding(horizontal = 16.dp),
+                Modifier.press(to = 0.93f) { onSelect(item) }.height(if (flat) 34.dp else 38.dp).clip(RoundedCornerShape(if (flat) 9.dp else 19.dp)).background(bg).padding(horizontal = if (flat) 12.dp else 16.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(item, style = Type.chip, color = ink) }
         }
@@ -437,8 +447,8 @@ fun SkeletonCards(count: Int = 3, rows: Boolean = false) {
             } else {
                 Row(if (columns > 1) Modifier.padding(horizontal = 8.dp) else Modifier) {
                     repeat(columns) {
-                        Column(Modifier.weight(1f).padding(horizontal = if (columns > 1) 6.dp else 14.dp)) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(ROUND)).then(light))
+                        Column(Modifier.weight(1f).padding(horizontal = if (columns > 1) 6.dp else if (V.clean) 0.dp else 14.dp)) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(cardCorner)).then(light))
                             Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 22.dp)) {
                                 Box(Modifier.size(36.dp).clip(CircleShape).then(light))
                                 Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

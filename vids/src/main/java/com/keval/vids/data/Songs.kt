@@ -57,7 +57,16 @@ class Songs(val catalog: MusicCatalog, private val library: Library, private val
     }
 
     fun explore(): Feed<MusicShelf> = catalog.explore().feed()
-    fun open(g: MusicItem.Group): MusicPage = catalog.open(g)
+    fun open(g: MusicItem.Group): MusicPage {
+        if (g.id != MusicCatalog.LIKED.id || account.music.web != null) return catalog.open(g)
+        // Without a channel for songs, what you like in Vidzy is only here; the account's own come after.
+        val here = library.data.value.likedSongs
+        val page = if (account.state.value.signedIn) runCatching { catalog.open(g) }.getOrElse { if (here.isEmpty()) throw it else MusicPage(emptyList()) } else MusicPage(emptyList())
+        if (here.isEmpty()) return page
+        val mine = MusicShelf("", here.map { MusicItem.Song(it) }, rows = true)
+        val theirs = page.shelves.map { s -> s.copy(items = s.items.filter { i -> i !is MusicItem.Song || here.none { it.id == i.video.id } }) }
+        return page.copy(shelves = listOf(mine.copy(items = mine.items + theirs.firstOrNull { it.rows }?.items.orEmpty())) + theirs.filter { it !== theirs.firstOrNull { t -> t.rows } }, title = page.title.ifBlank { g.title })
+    }
     fun rest(token: String): Feed<MusicShelf> = catalog.more(token).feed()
     fun library(): Feed<MusicShelf> = Feed(catalog.library())
     fun related(id: String): Feed<MusicShelf> = Feed(catalog.related(id))

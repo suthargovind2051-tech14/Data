@@ -1,7 +1,7 @@
 # Vidzy (was Vidzee, Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 25 December 2026, for version 1.0.114 (a test version, see section 3).
+Prepared 25 December 2026, for version 1.0.115.
 
 ## 1. What to attach to the new chat
 
@@ -22,7 +22,7 @@ Vidzy plays YouTube videos without ads, on phones, tablets, rear seat screens th
 |---|---|
 | App name | Vidzy, set once in `gradle.properties` (`appName`). It was Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.114, versionCode 114 |
+| This version | 1.0.115, versionCode 115 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -33,7 +33,22 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 **Published on 25 December 2026:** 1.0.112, signed with the owner's key, is in "Unskip updates". The owner agreed to open that folder to anyone with the link. The public list and the download were checked from outside: the parts put together have the SHA-256 in the json. Open: the owner's phone said "App not installed" for the APK opened by hand; the file's package, version, certificate and alignment are right, cause not known yet.
 
-**New in 1.0.113 (test version): songs on a channel of their own**
+**New in 1.0.115: two apps in one**
+The owner (25 December 2026): Aura doesn't look good on the Video side; the switch must feel premium; "basically two different apps inside one both can have different UI as well"; removing the app from recents should end it; "android auto should use music version and also music should show all the musics of youtube music". They also asked for **no more test APKs, only proper versions.** 1.0.114's music channel works on their phone.
+1. **Two looks.** Video is "Clean" (flat, black or white, pictures edge to edge, a plain tab bar), Music stays Aura with the floating glass dock. `SideTheme(music) { }` in `ui/Theme.kt` picks it, `V.clean` tells a part which one it is in; on TV `TvColors.clean`. Everything a page draws must sit in its side's theme.
+2. **The switch** (`ui/Sides.kt`): glass with a lit thumb, and the other side opens in a circle out of it (`BothSides`, `ofSide`, `SIDE_MS`). Only drawing moves; pages aren't measured again.
+3. **Song / Video.** The song's own music video takes its place at the same second and on YouTube's watch page, then back (`VidsPlayer.showPicture`, `Video.clip`, `MusicCatalog.clip`). It still counts as music, never as a video. A song without a music video says so.
+4. **Each side has its own** You page, settings (`Page.Settings`, `Page.MusicSettings`), searches, history, autoplay and background play. Music also has sound quality for Wi-Fi and mobile, "Don't play music videos" and lyrics in the player. Clearing one side's history leaves the other's.
+5. **Android Auto is the Music side** (`core/vids/CarSongs.kt`, `car/SongsSource.kt`): Home, Recent, Library, Explore, search and voice all on YouTube Music, "Start radio" next to Like. A song goes on into its radio, albums and playlists play through. `VidsApp.car` is this one. The old video menus (`CarTree`, `VidsApp.videoMenus`) only serve the phone's own microphone on the Video side.
+6. **All of YouTube Music:** "More" beside a row opens the whole list (`MusicShelf.more`), Library has songs, albums, artists and playlists, and search suggests what YouTube Music suggests.
+7. **A song's like never goes to the main channel**, also without a music channel: it stays in the app (`LibraryData.likedSongs`, shown first in Liked songs) and goes along when a channel is chosen (`MusicSide.choose`).
+8. **Swiped away from recents**, the app stops playing and its process ends (`PlaybackService.onTaskRemoved`, `VidsApp.endSoon`). While a car is connected it plays on, or clearing the phone's recents would cut the sound while driving.
+
+9. **Signing in again** while an old request is still failing no longer marks the new sign-in as ended (`YtAccount.failed`).
+
+Checked: core tests and 180 app tests pass, and pictures of phone, tablet, rear screen and TV were looked at. Not tried on a real account, phone, TV or car.
+
+**New in 1.0.113: songs on a channel of their own**
 YouTube and YouTube Music share one history per channel, so songs filled the owner's video suggestions with still pictures. They want YouTube's and YouTube Music's real suggestions, not something learned on the device, and agreed to a second channel in the same Google account (25 December 2026).
 1. **How:** `YtWeb(page = ...)` acts as another channel (`X-Goog-PageId` and `onBehalfOfUser`, as yt-dlp, ytmusicapi and youtubei.js do). `data/MusicSide.kt` holds that channel, its own outbox (`music.json`), its likes and its checks. `YtAccount.musicWeb` is that channel, so YouTube Music's Home, radio and autoplay are too; `mainMusic` is the main one, for its playlists and "Liked on your main channel".
 2. **A song is never told to the main channel.** Without a music channel it is told to nobody. YouTube's hidden watch page (`WatchMarker`) is never used for songs. `MusicSide.choose` asks YouTube who it is acting as before it accepts a channel. The first song is a trial: the video history is read before and after, and if the song turns up there, sending stops (`MusicState.stopped`).
@@ -43,7 +58,7 @@ YouTube and YouTube Music share one history per channel, so songs filled the own
 
 **1.0.114:** on the owner's phone YouTube made the channel, but the app didn't find it: its list came back without it. `YtWeb.channels` now reads both forms (`accountItem`, `accountItemRenderer`), asks YouTube's other lists too, and the screen has "I made it", "Check again" and "Copy details" (field names only).
 
-**Not known until it is tried on a real account:** whether YouTube counts plays for the second channel this way, and how its channel page behaves in the app's browser. If it refuses, the agreed way back is learning on the device.
+**Not known yet:** whether YouTube counts plays for the second channel this way, and how its channel page behaves in the app's browser. If it refuses, the agreed way back is learning on the device.
 
 **New in 1.0.112: Aura on the TV, and larger pictures in Android Auto**
 The owner saw drawings of the TV and said "Yes do aura for mobile tv and tablet and a android auto and build the app" (25 December 2026).

@@ -50,7 +50,7 @@ private val MODES = listOf(
 )
 
 @Composable
-fun TvSettings(nav: Nav) {
+fun TvSettings(nav: Nav, music: Boolean = false) {
     val app = VidsApp.app
     val s = app.settings
     val wifi by s.wifiMode.flow.collectAsState()
@@ -77,7 +77,12 @@ fun TvSettings(nav: Nav) {
     var back by remember { mutableStateOf<FocusRequester?>(null) }
     TvFocus(first)
     // Closing a list of choices goes back to the row it came from.
-    val music by app.account.music.state.collectAsState()
+    val channel by app.account.music.state.collectAsState()
+    val songHistory by s.musicHistory.flow.collectAsState()
+    val songAutoplay by s.musicAutoplay.flow.collectAsState()
+    val songsOnly by s.songsOnly.flow.collectAsState()
+    val songWords by s.songWords.flow.collectAsState()
+    val sound by s.musicWifi.flow.collectAsState()
     val songsSent by app.account.music.sent.collectAsState()
     val ctx = LocalContext.current
     fun closed() { choice = null; signOut = false; details = false; reached = false; val b = back; scope { delay(60); runCatching { b?.requestFocus() } } }
@@ -85,7 +90,7 @@ fun TvSettings(nav: Nav) {
     Row(Modifier.fillMaxSize()) {
         TvPin(200.dp) {
             LazyColumn(Modifier.width(500.dp).fillMaxHeight(), contentPadding = PaddingValues(start = TV_START, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                item { TvTitle("Settings") }
+                item { TvTitle(if (music) "Music settings" else "Settings") }
                 item { TvGroup("Account") }
                 item {
                     if (st.signedIn) TvSetting("Signed in as ${st.name.ifBlank { "your channel" }}", "Sign out of YouTube here", fr = first) { back = it; signOut = true }
@@ -94,15 +99,26 @@ fun TvSettings(nav: Nav) {
                 st.error?.let { e -> item { Text(e, color = V.red, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 18.dp)) } }
                 if (st.ended) item { TvSetting("Sign in again", "YouTube ended this sign-in") { app.account.requestSignIn() } }
                 if (st.error != null && st.details.isNotBlank()) item { TvSetting("What went wrong", "Details you can take a picture of") { back = it; details = true } }
-                if (st.signedIn) item { TvSetting("Add to YouTube history", "What you watch and search for here goes into your YouTube history", on = ytHistory) { s.ytHistory.value = !ytHistory } }
-                if (st.signedIn) item { TvSetting("Your videos on YouTube", Outbox.line(sent)) { back = it; reached = true } }
-                if (st.signedIn) item { TvSetting("Music channel", musicLine(music)) { back = it; if (music.channel == null) setUpMusic(ctx) else choice = Choice("Music channel", musicLine(music), MUSIC_CHOICES, -1) { n -> musicChoice(n, ctx) } } }
-                if (st.signedIn && music.channel != null && !music.stopped) item { TvSetting("Your songs on YouTube Music", Outbox.songs(songsSent)) { app.account.music.checkNow() } }
+                if (music && st.signedIn) {
+                    item { TvSetting("Music channel", musicLine(channel)) { back = it; if (channel.channel == null) setUpMusic(ctx) else choice = Choice("Music channel", musicLine(channel), MUSIC_CHOICES, -1) { n -> musicChoice(n, ctx) } } }
+                    if (channel.channel != null) item { TvSetting("Add to YouTube Music history", "Songs you play here teach YouTube Music your taste", on = songHistory) { s.musicHistory.value = !songHistory } }
+                    if (channel.channel != null && !channel.stopped) item { TvSetting("Your songs on YouTube Music", Outbox.songs(songsSent)) { app.account.music.checkNow() } }
+                } else if (st.signedIn) {
+                    item { TvSetting("Add to YouTube history", "What you watch and search for here goes into your YouTube history", on = ytHistory) { s.ytHistory.value = !ytHistory } }
+                    item { TvSetting("Your videos on YouTube", Outbox.line(sent)) { back = it; reached = true } }
+                }
                 item { TvGroup("Playing") }
-                item { TvSetting("Autoplay next video", "When a video ends, play the next one", on = autoplay) { s.autoplay.value = !autoplay } }
-                item { TvSetting("Video quality", MODES[wifi.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality", "", MODES, wifi) { m -> s.wifiMode.value = m } } }
-                item { TvSetting("Video quality on mobile networks", MODES[mobile.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality on mobile networks", "", MODES, mobile) { m -> s.mobileMode.value = m } } }
-                item { TvSetting("Skip with left and right", "$skip seconds") { back = it; choice = Choice("Skip with left and right", "", listOf(5, 10, 15, 20, 30, 60).map { n -> Triple(n, "$n seconds", "") }, skip) { n -> s.skipSec.value = n } } }
+                if (music) {
+                    item { TvSetting("Autoplay similar songs", "When your list ends, songs like it go on", on = songAutoplay) { s.musicAutoplay.value = !songAutoplay } }
+                    item { TvSetting("Sound quality", SOUND_MODES[sound.coerceIn(0, 2)].second) { back = it; choice = Choice("Sound quality", "", SOUND_MODES, sound) { m -> s.musicWifi.value = m; app.player.soundChanged() } } }
+                    item { TvSetting("Don't play music videos", "They open with their cover and play only their sound", on = songsOnly) { s.songsOnly.value = !songsOnly } }
+                    item { TvSetting("Lyrics in the player", "The line being sung shows beside the cover", on = songWords) { s.songWords.value = !songWords } }
+                } else {
+                    item { TvSetting("Autoplay next video", "When a video ends, play the next one", on = autoplay) { s.autoplay.value = !autoplay } }
+                    item { TvSetting("Video quality", MODES[wifi.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality", "", MODES, wifi) { m -> s.wifiMode.value = m } } }
+                    item { TvSetting("Video quality on mobile networks", MODES[mobile.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality on mobile networks", "", MODES, mobile) { m -> s.mobileMode.value = m } } }
+                    item { TvSetting("Skip with left and right", "$skip seconds") { back = it; choice = Choice("Skip with left and right", "", listOf(5, 10, 15, 20, 30, 60).map { n -> Triple(n, "$n seconds", "") }, skip) { n -> s.skipSec.value = n } } }
+                }
                 item { TvGroup("App") }
                 item { TvSetting("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { back = it; choice = Choice("Screen layout", "The screen changes right away. You can change it back in Settings.", LAYOUTS, layout) { l -> s.layout.value = l } } }
                 item { TvSetting("Appearance", if (theme == 1) "Light" else "Dark") { back = it; choice = Choice("Appearance", "Videos always play on a dark screen.", listOf(Triple(2, "Dark", ""), Triple(1, "Light", "")), if (theme == 1) 1 else 2) { t -> s.theme.value = t } } }
@@ -110,8 +126,12 @@ fun TvSettings(nav: Nav) {
                 item { TvSetting("Spoken replies", "Says what it plays when you ask", on = speak) { s.speak.value = !speak } }
                 item { TvSetting("App update", updateSetting(update, version), dot = update.phase == UpdatePhase.AVAILABLE || update.phase == UpdatePhase.READY) { nav.push(Page.Update) } }
                 item { TvGroup("History") }
-                item { TvSetting("Watch history", "${data.videos.size} videos. See or clear them") { nav.push(Page.Saved("history")) } }
-                item { TvSetting("Clear search history", "${data.searches.size} searches") { app.library.clearSearches() } }
+                if (music) {
+                    item { TvSetting("Clear played songs", data.songs.size.let { n -> if (n == 1) "1 song" else "$n songs" }) { back = it; choice = Choice("Clear played songs?", "Your history on YouTube Music stays.", listOf(Triple(0, "Cancel", ""), Triple(1, "Clear in $APP_NAME", "")), 0) { n -> if (n == 1) app.library.clearSongs() } } }
+                    item { TvSetting("Clear music searches", data.songSearches.size.let { n -> if (n == 1) "1 search" else "$n searches" }) { app.library.clearSearches(song = true) } }
+                }
+                if (!music) item { TvSetting("Watch history", "${data.videos.size} videos. See or clear them") { nav.push(Page.Saved("history")) } }
+                if (!music) item { TvSetting("Clear search history", data.searches.size.let { n -> if (n == 1) "1 search" else "$n searches" }) { app.library.clearSearches() } }
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 40.dp, end = TV_END), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {

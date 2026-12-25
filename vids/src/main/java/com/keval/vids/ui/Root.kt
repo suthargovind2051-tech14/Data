@@ -137,7 +137,11 @@ sealed interface Page {
     data class PlaylistOf(val item: PlaylistItem) : Page
     /** "history", "later", "liked" or "subs". */
     data class Saved(val kind: String) : Page
+    /** The Video side's settings; Music has its own, as the YouTube Music app does. */
     data object Settings : Page
+    data object MusicSettings : Page
+    /** The songs you played here. */
+    data object Played : Page
     data object Notifications : Page
     data object Update : Page
     /** An album, playlist, artist or mood on the Music side. */
@@ -152,6 +156,12 @@ class Nav(start: Int = 0) {
     val home: Int get() = if (music) MUSIC else 0
     /** The switch between the sides, on its way from 0 (Video) to 1 (Music); every page draws the same one. */
     val side = Animatable(if (start >= MUSIC) 1f else 0f)
+
+    /** Where the switch's Music half is in the window: the circle opens from there. */
+    var sideAt: androidx.compose.ui.geometry.Offset? = null
+
+    /** The settings of the side you're on. */
+    fun openSettings() = push(if (music) Page.MusicSettings else Page.Settings)
 
     fun goSide(music: Boolean) { if (music != this.music) goTab(if (music) MUSIC else 0) }
 
@@ -183,10 +193,10 @@ class Nav(start: Int = 0) {
     }
 
     /** A song from the Music side. [queue] is the album or playlist it's in; the radio follows. */
-    fun openSong(v: Video, queue: List<Video>? = null, title: String = "") {
+    fun openSong(v: Video, queue: List<Video>? = null, title: String = "", radio: Boolean = false) {
         flight = if (watchOpen) null else Flights.of(v.id)
         if (!watchOpen) flew = flight != null
-        VidsApp.app.player.openSong(v, queue, title)
+        VidsApp.app.player.openSong(v, queue, title, radio)
         watchOpen = true
     }
 
@@ -402,7 +412,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
 
     BackHandler(enabled = !nav.watchOpen && nav.stack.isNotEmpty()) { nav.pop() }
     BackHandler(enabled = !nav.watchOpen && nav.stack.isEmpty() && nav.tab != nav.home) { nav.tab = nav.home }
-    LaunchedEffect(nav.music) { nav.side.animateTo(if (nav.music) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f)) }
+    LaunchedEffect(nav.music) { nav.side.animateTo(if (nav.music) 1f else 0f, tween(SIDE_MS, easing = Motion.ACROSS)) }
 
     val wide = sideTabs
     val onShorts = nav.tab == 1 && nav.stack.isEmpty()
@@ -420,11 +430,13 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
     }
     val atHome = nav.stack.isEmpty() && nav.tab == nav.home
     val light = if (atHome) nav.seen ?: video?.image else video?.image ?: nav.seen
-    // The dock floats over the pages; their lists end with this much room.
+    // Music's dock floats over the pages, Video's bar lies along the bottom; lists end with this much room.
     val docked = video != null && !onShorts
     val low = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val dock = low + 8.dp + (if (docked) MINI else 0.dp) + (if (!wide) TABS else 0.dp) + (if (docked || !wide) 12.dp else 0.dp)
-    Box(Modifier.fillMaxSize().aura(light)) {
+    fun room(music: Boolean) = if (music) low + 8.dp + (if (docked) MINI else 0.dp) + (if (!wide) TABS else 0.dp) + (if (docked || !wide) 12.dp else 0.dp)
+        else low + (if (docked) BAR_MINI else 0.dp) + (if (!wide) BAR else 0.dp) + 8.dp
+    Box(Modifier.fillMaxSize()) {
+        BothSides(nav) { music -> Box(Modifier.fillMaxSize().ofSide(nav, music).aura(light)) }
         Row(
             Modifier.fillMaxSize().drawWithContent { if (covered() < 1f) { drawContent(); drawRect(Color.Black, alpha = covered() * 0.55f) } }
                 .graphicsLayer {
@@ -433,9 +445,9 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                     if (c > 0f) { shape = RoundedCornerShape(22.dp * c); clip = true }
                 },
         ) {
-        if (wide) SideBar(nav, dark = onShorts)
+        if (wide) Box { BothSides(nav) { music -> SideBar(nav, music, dark = onShorts, Modifier.ofSide(nav, music)) } }
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            Box(Modifier.weight(1f).padding(bottom = if (onShorts && !wide) low + TABS else 0.dp)) {
+            Box(Modifier.weight(1f).padding(bottom = if (onShorts && !wide) low + BAR else 0.dp)) {
                 val chain = listOf("tab${nav.tab}") + nav.stack.mapIndexed { i, p -> "$i:$p" }
                 val target = PageAt(chain.last(), chain.size, nav.stack.lastOrNull(), nav.tab)
                 // Every page keeps what it loaded and where it was until you leave it for good.
@@ -450,6 +462,8 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                         is Page.PlaylistOf -> PlaylistScreen(t.item, nav)
                         is Page.Saved -> SavedScreen(t.kind, nav)
                         Page.Settings -> SettingsScreen(nav)
+                        Page.MusicSettings -> SettingsScreen(nav, music = true)
+                        Page.Played -> PlayedScreen(nav)
                         Page.Update -> UpdateScreen(nav)
                         Page.Notifications -> NotificationsScreen(model, nav)
                         is Page.MusicOf -> MusicGroupScreen(t.group, nav)
@@ -458,13 +472,15 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                         12 -> MusicLibrary(model, nav)
                         1 -> ShortsScreen(model, nav)
                         2 -> SubsScreen(model, nav)
-                        3, 13 -> YouScreen(nav)
+                        3 -> YouScreen(nav)
+                        13 -> MusicYouScreen(model, nav)
                         else -> HomeScreen(model, nav)
                     } }
                     val page = remember(at.key) { book.page(at.key) }
-                    CompositionLocalProvider(LocalTvPage provides page, LocalPageScope provides model.scope, LocalDock provides dock) {
+                    CompositionLocalProvider(LocalTvPage provides page, LocalPageScope provides model.scope, LocalDock provides room(at.tab >= Nav.MUSIC)) {
                         // Shorts choose their own place each time they open.
-                        if (t == 1) shown() else holder.SaveableStateProvider(at.key) { shown() }
+                        val music = at.tab >= Nav.MUSIC
+                        SideTheme(music) { Box(Modifier.fillMaxSize().ofSide(nav, music)) { if (t == 1) shown() else holder.SaveableStateProvider(at.key) { shown() } } }
                     }
                 }
             }
@@ -472,26 +488,36 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
         }
         // Under the open player there's nothing to see, so the dock goes out of the way.
         val away = Modifier.graphicsLayer { translationY = covered() * size.height * 0.5f; alpha = 1f - covered() }
-        if (onShorts && !wide) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black).navigationBarsPadding()) { Tabs(nav, dark = true) }
-        else if (!wide || docked) Box(
-            Modifier.align(Alignment.BottomCenter).padding(start = if (wide) 100.dp else 12.dp, end = 12.dp).navigationBarsPadding().padding(bottom = 8.dp).then(away)
-                .widthIn(max = if (wide) 720.dp else 560.dp).fillMaxWidth().dockGlass(video?.image),
-        ) {
-            Column {
+        BothSides(nav) { music ->
+            val small: @Composable () -> Unit = {
                 AnimatedVisibility(
-                    video != null && !nav.watchOpen,
+                    docked && !nav.watchOpen,
                     enter = expandVertically(tween(260, easing = Motion.IN), Alignment.Top) + fadeIn(tween(160)), exit = shrinkVertically(tween(200), Alignment.Top) + fadeOut(tween(120)),
                 ) {
-                    MiniPlayer(onOpen = { nav.flight = Flights.of(MINI_ID); nav.flew = nav.flight != null; nav.watchOpen = true }, onClose = { player.close() })
+                    MiniPlayer(flat = !music, onOpen = { nav.flight = Flights.of(MINI_ID); nav.flew = nav.flight != null; nav.watchOpen = true }, onClose = { player.close() })
                 }
-                if (!wide) Tabs(nav, dark = V.dark)
+            }
+            Box(Modifier.fillMaxSize().ofSide(nav, music), contentAlignment = Alignment.BottomCenter) {
+                if (music) {
+                    if (!wide || docked) Column(
+                        Modifier.padding(start = if (wide) 100.dp else 12.dp, end = 12.dp).navigationBarsPadding().padding(bottom = 8.dp).then(away)
+                            .widthIn(max = if (wide) 720.dp else 560.dp).fillMaxWidth().dockGlass(video?.image),
+                    ) { small(); if (!wide) Tabs(nav, true, dark = V.dark) }
+                } else if (!wide || docked) {
+                    val black = onShorts && !wide
+                    Column(Modifier.padding(start = if (wide) 88.dp else 0.dp).then(away).fillMaxWidth().background(if (black) Color.Black else V.glass)) {
+                        small()
+                        if (!wide) { HorizontalDivider(thickness = 0.6.dp, color = if (black) Color(0x33FFFFFF) else V.rim); FlatTabs(nav, dark = black || V.dark) }
+                        Spacer(Modifier.navigationBarsPadding())
+                    }
+                }
             }
         }
         AnimatedVisibility(
             nav.watchOpen && video != null,
             enter = if (nav.flew) fadeIn(tween(90)) else Motion.playerIn, exit = if (cover) Motion.songOut else Motion.playerOut,
         ) {
-            Crossfade(cover, animationSpec = tween(260), label = "song") { song -> if (song) SongScreen(nav) else WatchScreen(nav, host) }
+            Crossfade(cover, animationSpec = tween(320), label = "song") { song -> SideTheme(music = song) { if (song) SongScreen(nav) else WatchScreen(nav, host) } }
         }
         nav.flight?.let { f -> FlyingPicture(f, { if (f.home) MiniAt.now else PictureAt.now }, { if (f.home) 14.dp else PictureAt.corner }) { if (nav.flight === f) nav.flight = null } }
     }
@@ -502,7 +528,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
     var updating by remember { mutableStateOf(false) }
     val free = !nav.watchOpen && !onShorts && nav.stack.lastOrNull() != Page.Update
     LaunchedEffect(offer, playing, free) { if (!free) updating = false else if (offer && !playing) updating = true }
-    if (updating && free) UpdateSheet { updating = false }
+    if (updating && free) SideTheme(nav.music) { UpdateSheet { updating = false } }
 }
 
 private class Tab(val id: Int, val label: String, val icon: ImageVector, val on: ImageVector)
@@ -523,19 +549,19 @@ private val MUSIC_TABS = listOf(
 
 /** The tabs along the left edge on a wide screen, big enough to hit in a moving car. */
 @Composable
-private fun SideBar(nav: Nav, dark: Boolean) {
+private fun SideBar(nav: Nav, music: Boolean, dark: Boolean, modifier: Modifier) {
     val bg = if (dark) Color.Black else Color.Transparent
     val ink = if (dark) Color.White else V.ink
     val pick = if (dark) Color(0xFF272727) else V.chip
     Column(
-        Modifier.width(88.dp).fillMaxHeight().background(bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 8.dp),
+        modifier.width(88.dp).fillMaxHeight().background(bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        (if (nav.music) MUSIC_TABS else VIDEO_TABS).forEach { tab ->
+        (if (music) MUSIC_TABS else VIDEO_TABS).forEach { tab ->
             val i = tab.id
             val on = nav.tab == i
             Column(
-                Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(22.dp)).background(animateColorAsState(if (on) pick else pick.copy(alpha = 0f), tween(180), label = "tab").value)
+                Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(if (music) 22.dp else 12.dp)).background(animateColorAsState(if (on) pick else pick.copy(alpha = 0f), tween(180), label = "tab").value)
                     .clickable { nav.watchOpen = false; nav.goTab(i) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
@@ -548,6 +574,9 @@ private fun SideBar(nav: Nav, dark: Boolean) {
 
 private val MINI = 70.dp
 private val TABS = 62.dp
+/** The Video side's flat bar and the small player on top of it. */
+private val BAR = 54.dp
+private val BAR_MINI = 62.dp
 private const val MINI_ID = "small player"
 
 /** The dock's glass, with a breath of the colour of what's playing. */
@@ -555,15 +584,15 @@ private fun Modifier.dockGlass(image: String?): Modifier = composed {
     val tint = rememberTint(image)?.deep
     val dark = V.dark
     val base = V.glass
-    val c by animateColorAsState(if (tint == null) base else lerp(base, tint, if (dark) 0.34f else 0.1f).copy(alpha = if (dark) 0.965f else 0.975f), tween(500), label = "dock")
+    val c by animateColorAsState(if (tint == null) base.copy(alpha = 0.965f) else lerp(base, tint, if (dark) 0.34f else 0.1f).copy(alpha = if (dark) 0.965f else 0.975f), tween(500), label = "dock")
     val s = RoundedCornerShape(31.dp)
     shadow(16.dp, s, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f)).clip(s).drawBehind { drawRect(c) }.border(1.dp, V.rim, s)
 }
 
 /** The tabs, with a light spot that slides to the one you're on. */
 @Composable
-private fun Tabs(nav: Nav, dark: Boolean) {
-    val tabs = if (nav.music) MUSIC_TABS else VIDEO_TABS
+private fun Tabs(nav: Nav, music: Boolean, dark: Boolean) {
+    val tabs = if (music) MUSIC_TABS else VIDEO_TABS
     val ink = if (dark) Color.White else V.ink
     val dim = if (dark) Color(0xB3FFFFFF) else V.ink2
     val here = tabs.indexOfFirst { it.id == nav.tab }.coerceAtLeast(0)
@@ -591,9 +620,27 @@ private fun Tabs(nav: Nav, dark: Boolean) {
     }
 }
 
-/** The small player above the tabs: the video keeps playing in it. */
+/** The Video side's tabs: a plain bar, as on YouTube. */
 @Composable
-private fun MiniPlayer(onOpen: () -> Unit, onClose: () -> Unit) {
+private fun FlatTabs(nav: Nav, dark: Boolean) {
+    val ink = if (dark) Color(0xFFF1F1F1) else V.ink
+    Row(Modifier.fillMaxWidth().height(BAR)) {
+        VIDEO_TABS.forEach { tab ->
+            val on = nav.tab == tab.id
+            Column(
+                Modifier.weight(1f).fillMaxSize().semantics { selected = on }.clickable(remember { MutableInteractionSource() }, indication = null) { nav.watchOpen = false; nav.goTab(tab.id) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(if (on) tab.on else tab.icon, tab.label, tint = ink, modifier = Modifier.size(24.dp).hop(on))
+                Text(tab.label, style = Type.tab.copy(fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal), color = ink, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+    }
+}
+
+/** The small player above the tabs: the video keeps playing in it. [flat] is the Video side's, from edge to edge. */
+@Composable
+private fun MiniPlayer(flat: Boolean, onOpen: () -> Unit, onClose: () -> Unit) {
     val player = VidsApp.app.player
     val video by player.video.collectAsState()
     val playing by player.playing.collectAsState()
@@ -630,12 +677,12 @@ private fun MiniPlayer(onOpen: () -> Unit, onClose: () -> Unit) {
                     onDragCancel = { scope.launch { aside.animateTo(0f) } },
                 ) { c, dx -> c.consume(); scope.launch { aside.snapTo(aside.value + dx) } }
             }
-            .clip(RoundedCornerShape(30.dp)).clickable(onClick = onOpen),
+            .clip(RoundedCornerShape(if (flat) 0.dp else 30.dp)).clickable(onClick = onOpen),
     ) {
-        Row(Modifier.fillMaxWidth().height(62.dp).padding(start = 9.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(if (flat) 60.dp else 62.dp).padding(start = if (flat) 0.dp else 9.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             DisposableEffect(Unit) { onDispose { MiniAt.now = null } }
-            if (cover) SongCover(v, Modifier.size(46.dp).flies(MINI_ID, v.image, 14.dp).onPlaced { MiniAt.now = it.boundsInWindow() }, 14.dp)
-            else Box(Modifier.width(82.dp).height(46.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black)) {
+            if (cover) SongCover(v, Modifier.padding(start = if (flat) 9.dp else 0.dp).size(46.dp).flies(MINI_ID, v.image, 14.dp).onPlaced { MiniAt.now = it.boundsInWindow() }, 14.dp)
+            else Box((if (flat) Modifier.width(107.dp).height(60.dp) else Modifier.width(82.dp).height(46.dp).clip(RoundedCornerShape(14.dp))).background(Color.Black)) {
                 if (watch != null) PlayerSurface(player.exo, Modifier.fillMaxSize())
                 else coil3.compose.AsyncImage(v.image, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
@@ -649,8 +696,8 @@ private fun MiniPlayer(onOpen: () -> Unit, onClose: () -> Unit) {
         }
         val red = V.red
         // Drawn from the player's place, so the row itself isn't built again every half second.
-        Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(V.line).drawBehind { drawRect(red, size = size.copy(width = size.width * progress)) })
-        Spacer(Modifier.height(5.dp))
+        Box((if (flat) Modifier.fillMaxWidth().height(2.dp) else Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(3.dp).clip(RoundedCornerShape(2.dp))).background(V.line).drawBehind { drawRect(red, size = size.copy(width = size.width * progress)) })
+        if (!flat) Spacer(Modifier.height(5.dp))
     }
 }
 

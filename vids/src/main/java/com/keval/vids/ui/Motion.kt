@@ -73,6 +73,8 @@ object Motion {
     fun page(scope: AnimatedContentTransitionScope<PageAt>): ContentTransform = with(scope) {
         val deeper = targetState.depth - initialState.depth
         when {
+            // Video and Music: each page draws its own part of the circle, so neither fades or moves.
+            (targetState.tab >= Nav.MUSIC) != (initialState.tab >= Nav.MUSIC) -> androidx.compose.animation.EnterTransition.None togetherWith fadeOut(tween(1, delayMillis = SIDE_MS))
             // Both pages move, the one below slower: that's what gives it depth.
             deeper > 0 -> slideInHorizontally(tween(360, easing = IN)) { it / 4 } + fadeIn(tween(160)) togetherWith
                 slideOutHorizontally(tween(360, easing = IN)) { -it / 12 } + fadeOut(tween(140))

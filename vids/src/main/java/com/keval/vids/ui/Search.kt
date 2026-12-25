@@ -89,7 +89,10 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
     LaunchedEffect(text, editing) {
         if (!editing) return@LaunchedEffect
         delay(150)
-        suggestions = withContext(Dispatchers.IO) { app.account.searchSuggestions(text) ?: if (text.isBlank()) emptyList() else app.catalog.suggestions(text) }
+        suggestions = withContext(Dispatchers.IO) { 
+            if (music) (if (text.isBlank()) emptyList() else runCatching { app.songs.catalog.suggestions(text) }.getOrDefault(emptyList()))
+            else app.account.searchSuggestions(text) ?: if (text.isBlank()) emptyList() else app.catalog.suggestions(text)
+        }
     }
 
     fun submit(raw: String) {
@@ -103,7 +106,7 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
         text = q
         query = q
         editing = false
-        lib.addSearch(q)
+        lib.addSearch(q, music)
         keyboard?.hide()
     }
 
@@ -140,9 +143,9 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
         }
 
         if (editing || query == null) {
-            val history = data.searches.filter { text.isBlank() || it.contains(text, ignoreCase = true) }.distinct().take(if (text.isBlank()) 15 else 3)
+            val history = (if (music) data.songSearches else data.searches).filter { text.isBlank() || it.contains(text, ignoreCase = true) }.distinct().take(if (text.isBlank()) 15 else 3)
             LazyColumn(Modifier.weight(1f)) {
-                items(history, key = { "h$it" }) { h -> SuggestionRow(h, past = true, onClick = { submit(h) }, onFill = { text = h }, onRemove = { lib.removeSearch(h) }) }
+                items(history, key = { "h$it" }) { h -> SuggestionRow(h, past = true, onClick = { submit(h) }, onFill = { text = h }, onRemove = { lib.removeSearch(h, music) }) }
                 items(suggestions.filter { s -> history.none { it.equals(s, true) } }.distinct(), key = { "s$it" }) { s ->
                     SuggestionRow(s, past = false, onClick = { submit(s) }, onFill = { text = "$s " })
                 }

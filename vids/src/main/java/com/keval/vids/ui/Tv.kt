@@ -104,7 +104,11 @@ import kotlinx.coroutines.withContext
 fun TvRoot(nav: Nav, model: AppModel, host: Host) {
     val light = VidsApp.app.settings.theme.flow.collectAsState().value == 1 && !nav.watchOpen && !(nav.tab == 1 && nav.stack.isEmpty())
     if (TvColors.light != light) TvColors.light = light
-    VidsTheme(dark = !light) { TvPages(nav, model, host) }
+    val up by VidsApp.app.player.upNext.collectAsState()
+    val picture by VidsApp.app.player.picture.collectAsState()
+    val clean = if (nav.watchOpen) !up.song || picture else !nav.music
+    if (TvColors.clean != clean) TvColors.clean = clean
+    VidsTheme(dark = !light, clean = clean) { TvPages(nav, model, host) }
 }
 
 @Composable
@@ -155,12 +159,15 @@ private fun TvPages(nav: Nav, model: AppModel, host: Host) = TvScale {
                         is Page.PlaylistOf -> TvPlaylist(p.item, model, nav)
                         is Page.Saved -> TvSaved(p.kind, model, nav)
                         Page.Settings, Page.Notifications -> TvSettings(nav)
+                        Page.MusicSettings -> TvSettings(nav, music = true)
+                        Page.Played -> TvPlayed(nav)
                         Page.Update -> TvUpdate()
                         is Page.MusicOf -> TvMusicGroup(p.group, model, nav)
                         null -> when (nav.tab) {
                             1 -> TvShorts(model, nav)
                             2 -> TvSubs(model, nav)
-                            3, 13 -> TvYou(nav)
+                            3 -> TvYou(nav)
+                            13 -> TvMusicYou(model, nav)
                             10 -> TvMusicHome(model, nav)
                             11 -> TvMusicShelves("Explore", model.musicExplore(), nav)
                             12 -> TvMusicLibrary(model, nav)
@@ -188,7 +195,7 @@ private fun TvRail(nav: Nav, selected: FocusRequester, onFocus: (Boolean) -> Uni
     val page = nav.stack.lastOrNull()
     val st by VidsApp.app.account.state.collectAsState()
     val update by VidsApp.app.updater.state.collectAsState()
-    val at = when (page) { Page.Search -> 4; Page.Settings, Page.Update, Page.Notifications -> 5; else -> nav.tab }
+    val at = when (page) { Page.Search -> 4; Page.Settings, Page.MusicSettings, Page.Update, Page.Notifications -> 5; else -> nav.tab }
     // A shade over the page while the menu is open, so its words read well over any picture.
     AnimatedVisibility(open, Modifier.zIndex(1f), enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) { Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to TvColors.bg.copy(alpha = 0.94f), 0.3f to TvColors.bg.copy(alpha = 0.9f), 0.5f to TvColors.bg.copy(alpha = 0.66f), 1f to TvColors.bg.copy(alpha = 0.4f)))) }
     Column(
@@ -222,7 +229,7 @@ private fun TvRail(nav: Nav, selected: FocusRequester, onFocus: (Boolean) -> Uni
         val up by VidsApp.app.player.upNext.collectAsState()
         song?.takeIf { up.song }?.let { s -> item(6, Icons.Outlined.MusicNote, Icons.Outlined.MusicNote, "Now playing", { SongCover(s, Modifier.size(28.dp), 6.dp) }) { nav.watchOpen = true } }
         val new = update.phase == UpdatePhase.AVAILABLE || update.phase == UpdatePhase.READY
-        item(5, Icons.Outlined.Settings, Icons.Outlined.Settings, "Settings", dot = new) { if (page != Page.Settings) nav.push(Page.Settings) }
+        item(5, Icons.Outlined.Settings, Icons.Outlined.Settings, "Settings", dot = new) { if (page != Page.Settings && page != Page.MusicSettings) nav.openSettings() }
     }
 }
 
@@ -412,6 +419,45 @@ private fun TvTile(icon: ImageVector, title: String, sub: String, fr: FocusReque
 }
 
 private fun videos(n: Int) = if (n == 1) "1 video" else "$n videos"
+
+/** You on the Music side. */
+@Composable
+private fun TvMusicYou(model: AppModel, nav: Nav) {
+    val account = VidsApp.app.account
+    val data by VidsApp.app.library.data.collectAsState()
+    val st by account.state.collectAsState()
+    val channel by account.music.state.collectAsState()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val pager = model.musicLibrary()
+    LaunchedEffect(pager) { pager.ensure() }
+    val first = remember { FocusRequester() }
+    TvFocus(first)
+    TvPin(200.dp) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            item(key = "head") {
+                Column {
+                    Row(Modifier.padding(start = TV_START, end = TV_END, top = TV_TOP, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (st.signedIn) Avatar(st.avatar, st.name.ifBlank { "Y" }, 72.dp) else Icon(Icons.Outlined.AccountCircle, null, tint = TvColors.ink2, modifier = Modifier.size(72.dp))
+                        Column(Modifier.padding(start = 20.dp).weight(1f)) {
+                            Text(if (st.signedIn) st.name.ifBlank { "Your music" } else "You", color = TvColors.ink, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(if (st.signedIn) musicLine(channel) else "Sign in to see your YouTube Music playlists, albums and artists", color = TvColors.ink2, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (!st.signedIn || st.ended) TvButton(if (st.signingIn) "Signing in..." else if (st.ended) "Sign in again" else "Sign in", spot = "signin") { account.requestSignIn() }
+                        else if (channel.channel == null) TvButton("Set up", spot = "channel") { setUpMusic(ctx) }
+                    }
+                    Row(Modifier.padding(start = TV_START), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        TvTile(Icons.Outlined.History, "History", data.songs.size.let { n -> if (n == 1) "1 song" else "$n songs" }, first) { nav.push(Page.Played) }
+                        if (st.signedIn || data.likedSongs.isNotEmpty()) TvTile(Icons.Outlined.ThumbUp, "Liked songs", if (channel.channel == null) "Here and on YouTube Music" else "On YouTube Music") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) }
+                        TvTile(Icons.Outlined.LibraryMusic, "Library", "Playlists, albums, artists") { nav.goTab(12) }
+                        TvTile(Icons.Outlined.Settings, "Music settings", "Sound, lyrics, history") { nav.push(Page.MusicSettings) }
+                    }
+                }
+            }
+            if (data.songs.isNotEmpty()) item(key = "played") { TvMusicShelf(com.keval.music.core.vids.MusicShelf("Recently played", data.songs.take(30).map { com.keval.music.core.vids.MusicItem.Song(it) }), nav) }
+            pager.items.firstOrNull { it.title == "Playlists" }?.let { s -> item(key = "lists") { TvMusicShelf(s, nav) } }
+        }
+    }
+}
 
 @Composable
 private fun TvYou(nav: Nav) {

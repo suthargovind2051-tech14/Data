@@ -31,6 +31,8 @@ data class LibraryData(
     val later: List<Video> = emptyList(),
     val subs: List<Channel> = emptyList(),
     val searches: List<String> = emptyList(),
+    /** What you looked for on the Music side. */
+    val songSearches: List<String> = emptyList(),
     /** Your YouTube playlists, when signed in. */
     val ytPlaylists: List<PlaylistItem> = emptyList(),
     /** Channel id to YouTube subscription id, to unsubscribe on YouTube. */
@@ -99,6 +101,9 @@ class Library(private val file: File) {
 
     fun played(song: Video) = change { d -> d.copy(songs = (listOf(song) + d.songs.filter { it.id != song.id }).take(MAX_SONGS)) }
 
+    /** Forgets the songs played here. They stay marked as songs, so they don't turn up among your videos. */
+    fun clearSongs() = change { d -> d.copy(songs = emptyList(), history = d.history.map { if (d.apart.inMusic(it.video)) it.copy(song = true) else it }) }
+
     fun position(id: String): Long = data.value.history.firstOrNull { it.video.id == id }?.positionMs ?: 0
 
     fun savePosition(id: String, ms: Long) {
@@ -114,7 +119,8 @@ class Library(private val file: File) {
 
     /** Clears History here, and keeps a sync from putting it back. */
     fun clearHistory() = change { d ->
-        d.copy(history = emptyList(), songs = emptyList(), hidden = WatchHistory.clear(d.history.map { it.video.id }, d.hidden))
+        // The Music side has its own history, and its own button to clear it.
+        d.copy(history = d.history.filter { d.apart.inMusic(it.video) }, hidden = WatchHistory.clear(d.history.map { it.video.id }, d.hidden))
     }
 
     /** What YouTube listed when you cleared History, so videos this app hadn't seen yet count too. */
@@ -126,8 +132,6 @@ class Library(private val file: File) {
     /** Told when you like, subscribe, save for later or watch, so your YouTube account can follow. */
     var onLike: ((Video, Boolean) -> Unit)? = null
     var onLikeSong: ((Video, Boolean) -> Unit)? = null
-    /** Songs you like have a channel of their own to go to. */
-    var songsApart: () -> Boolean = { false }
     var onSub: ((Channel, Boolean) -> Unit)? = null
     var onLater: ((Video, Boolean) -> Unit)? = null
 
@@ -136,9 +140,9 @@ class Library(private val file: File) {
     fun toggleLiked(v: Video, song: Boolean = data.value.apart.inMusic(v)): Boolean {
         val here = isLiked(v.id); val there = data.value.likedSongs.any { it.id == v.id }
         val on = !here && !there
-        // Taken back wherever it was liked.
-        if (there || on && song && songsApart()) { setLikedSong(v, on); onLikeSong?.invoke(v, on) }
-        if (here || on && !(song && songsApart())) { setLiked(v, on); onLike?.invoke(v, on) }
+        // Taken back wherever it was liked. A song is never liked on the main channel: without one for songs it stays here.
+        if (there || on && song) { setLikedSong(v, on); onLikeSong?.invoke(v, on) }
+        if (here || on && !song) { setLiked(v, on); onLike?.invoke(v, on) }
         return on
     }
 
@@ -226,14 +230,15 @@ class Library(private val file: File) {
     fun clearYouTube() = change { it.copy(ytPlaylists = emptyList(), subIds = emptyMap()) }
 
     // Searches.
-    fun addSearch(q: String) {
+    fun addSearch(q: String, song: Boolean = false) {
         val t = q.trim()
         if (t.isEmpty()) return
-        change { d -> d.copy(searches = (listOf(t) + d.searches.filter { !it.equals(t, ignoreCase = true) }).take(30)) }
+        fun List<String>.with() = (listOf(t) + filter { !it.equals(t, ignoreCase = true) }).take(30)
+        change { d -> if (song) d.copy(songSearches = d.songSearches.with()) else d.copy(searches = d.searches.with()) }
     }
 
-    fun removeSearch(q: String) = change { d -> d.copy(searches = d.searches.filter { it != q }) }
-    fun clearSearches() = change { it.copy(searches = emptyList()) }
+    fun removeSearch(q: String, song: Boolean = false) = change { d -> if (song) d.copy(songSearches = d.songSearches - q) else d.copy(searches = d.searches - q) }
+    fun clearSearches(song: Boolean = false) = change { if (song) it.copy(songSearches = emptyList()) else it.copy(searches = emptyList()) }
 
     companion object {
         private const val PLACE_MS = 30_000L
@@ -261,6 +266,12 @@ class Settings(context: Context) {
             set(v) { flow.value = v; prefs.edit().putBoolean(key, v).apply() }
     }
 
+    /** The first time, a setting starts as the one it was split from; after that each goes its own way. */
+    private fun from(key: String, old: String): Boolean {
+        if (!prefs.contains(key)) prefs.edit().putBoolean(key, prefs.getBoolean(old, true)).apply()
+        return prefs.getBoolean(key, true)
+    }
+
     /** Video quality on Wi-Fi and on mobile networks: 0 Auto, 1 Higher picture quality, 2 Data saver. */
     val wifiMode = IntPref("wifiMode", 0)
     val mobileMode = IntPref("mobileMode", 0)
@@ -270,6 +281,21 @@ class Settings(context: Context) {
     val skipSec = IntPref("skipSec", 10)
     /** Add what you watch here to your YouTube history (when signed in). */
     val ytHistory = BoolPref("ytHistory", true)
+
+    // The Music side's own. Those it used to share start as they were.
+    /** Songs you play go into the music channel's history on YouTube Music. */
+    val musicHistory = BoolPref("musicHistory", from("musicHistory", "ytHistory"))
+    val musicBackground = BoolPref("musicBackground", from("musicBackground", "background"))
+    /** Songs like yours go on when your list ends. */
+    val musicAutoplay = BoolPref("musicAutoplay", true)
+    /** Music videos open with their cover, and only their sound. */
+    val songsOnly = BoolPref("songsOnly", false)
+    /** The line being sung, on the player. */
+    val songWords = BoolPref("songWords", true)
+    /** The sound of songs on Wi-Fi and on mobile networks: 0 High, 1 Normal, 2 Data saver. */
+    val musicWifi = IntPref("musicWifi", 0)
+    val musicMobile = IntPref("musicMobile", 0)
+
     /** The biggest size this device plays smoothly in Auto (found while playing); 0 when nothing stutters. */
     val smoothStep = IntPref("smoothStep", 0)
     /** Which layout to use: [com.keval.music.core.vids.Screens] AUTO, TOUCH or TV. */

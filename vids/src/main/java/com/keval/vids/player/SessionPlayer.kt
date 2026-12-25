@@ -12,6 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.Util
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.keval.music.core.vids.CarSongs
 import com.keval.music.core.vids.CarTree
 import com.keval.music.core.vids.UpNext
 import com.keval.music.core.vids.Video
@@ -44,7 +45,7 @@ class SessionPlayer(private val vids: VidsPlayer) : ForwardingSimpleBasePlayer(S
 
     private fun items(up: UpNext): List<MediaItem> {
         made?.takeIf { it.first === up }?.let { return it.second }
-        return up.items.map { CarItems.video(it, CarTree.videoId(up.from, it.id)) }.also { made = up to it }
+        return up.items.map { CarItems.video(it, CarTree.videoId(if (up.song && !up.from.startsWith(CarSongs.SONG)) CarSongs.SONG else up.from, it.id)) }.also { made = up to it }
     }
 
     override fun getState(): State {
@@ -115,6 +116,7 @@ class SessionPlayer(private val vids: VidsPlayer) : ForwardingSimpleBasePlayer(S
         val videos = picked.map { it.second }
         val at = if (startIndex == C.INDEX_UNSET) 0 else startIndex.coerceIn(0, videos.lastIndex)
         val from = CarTree.parseVideo(picked[at].first.mediaId)?.first.orEmpty()
+        if (from.startsWith(CarSongs.SONG)) { vids.pickSong(videos[at], if (videos.size > 1) videos else null, from, startPositionMs.takeIf { it != C.TIME_UNSET && it > 0 }); return done }
         vids.pick(videos[at], startPositionMs.takeIf { it != C.TIME_UNSET && it > 0 }, if (videos.size > 1) videos else emptyList(), from)
         return done
     }

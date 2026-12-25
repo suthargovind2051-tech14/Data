@@ -8,6 +8,9 @@ import android.app.Application
 import com.keval.music.core.vids.CarTree
 import com.keval.music.core.vids.VideoCatalog
 import com.keval.vids.car.LibrarySource
+import com.keval.vids.car.SongsSource
+import com.keval.music.core.vids.CarMenus
+import com.keval.music.core.vids.CarSongs
 import com.keval.vids.data.Feeds
 import com.keval.vids.data.Songs
 import com.keval.music.core.LyricsApi
@@ -42,8 +45,11 @@ open class VidsApp : Application() {
     /** What fills the Music side. */
     lateinit var songs: Songs
         private set
-    /** The menus shown in the car (Android Auto). */
-    lateinit var car: CarTree
+    /** The menus shown in the car (Android Auto): the Music side. */
+    lateinit var car: CarMenus
+        private set
+    /** Finds what's asked for by voice on the Video side. */
+    lateinit var videoMenus: CarTree
         private set
 
     /** New versions of the app, from the updates folder. */
@@ -58,6 +64,14 @@ open class VidsApp : Application() {
     /** YouTube Music (a stand-in in tests). */
     open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country, other = { account.mainMusic.takeIf { account.music.web != null } })
 
+    /** The app's screens that are open now. */
+    @Volatile var screens = 0
+    /** Ends the process, once what was written down is on disk, unless the app was opened again. */
+    fun endSoon() {
+        android.os.Handler(mainLooper).postDelayed({ if (screens == 0) end() }, 800)
+    }
+    protected open fun end() { android.os.Process.killProcess(android.os.Process.myPid()) }
+
     override fun onCreate() {
         super.onCreate()
         app = this
@@ -69,6 +83,7 @@ open class VidsApp : Application() {
         account = YtAccount(this, library, http, country).also { a ->
             a.playing = { player.playing.value }
             a.recordHistory = { settings.ytHistory.value }
+            a.recordSongs = { settings.musicHistory.value }
             a.watching = { player.video.value?.id }
         }
         feeds = Feeds(catalog, library, account, LastHome(File(filesDir, "home.json")))
@@ -78,7 +93,8 @@ open class VidsApp : Application() {
         kotlin.concurrent.thread(name = "warm-up", priority = Thread.MIN_PRIORITY) { com.keval.vids.player.Codecs.warm() }
         updater = Updater(this, settings, http)
         val beside = java.util.concurrent.Executors.newFixedThreadPool(3) { r -> Thread(r, "car").apply { isDaemon = true } }
-        car = CarTree(LibrarySource(catalog, library, account, feeds), beside = { work -> beside.execute(work) })
+        videoMenus = CarTree(LibrarySource(catalog, library, account, feeds), beside = { work -> beside.execute(work) })
+        car = CarSongs(SongsSource(songs, library, account), beside = { work -> beside.execute(work) })
     }
 
     /**

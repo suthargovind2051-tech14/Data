@@ -46,7 +46,30 @@ data class VColors(
     val glass: Color,
     /** The thin light edge around them. */
     val rim: Color,
+    /** The Video side's look: flat pages and pictures from edge to edge. Music has the light of its covers. */
+    val clean: Boolean = false,
 )
+
+/** The Video side. */
+val CleanLight = VColors(
+    bg = Color(0xFFFFFFFF), sheet = Color(0xFFFFFFFF), chip = Color(0xFFF2F2F2),
+    ink = Color(0xFF0F0F0F), ink2 = Color(0xFF606060), ink3 = Color(0xFF909090), line = Color(0xFFE2E2E2),
+    on = Color(0xFF0F0F0F), onInk = Color(0xFFFFFFFF), red = Color(0xFFFF0033), link = Color(0xFF065FD4),
+    brand = Color(0xFF2F5BFF), dark = false, glass = Color(0xFFFFFFFF), rim = Color(0x1A000000), clean = true,
+)
+
+val CleanDark = VColors(
+    bg = Color(0xFF0F0F0F), sheet = Color(0xFF212121), chip = Color(0xFF272727),
+    ink = Color(0xFFF1F1F1), ink2 = Color(0xFFAAAAAA), ink3 = Color(0xFF7E7E7E), line = Color(0xFF303030),
+    on = Color(0xFFF1F1F1), onInk = Color(0xFF0F0F0F), red = Color(0xFFFF0033), link = Color(0xFF3EA6FF),
+    brand = Color(0xFF5C7DFF), dark = true, glass = Color(0xFF0F0F0F), rim = Color(0x1FFFFFFF), clean = true,
+)
+
+/** The colours of one side of the app inside the other's. */
+@Composable
+fun SideTheme(music: Boolean, content: @Composable () -> Unit) {
+    if (V.clean == !music) content() else VidsTheme(V.dark, clean = !music, content)
+}
 
 val LightColors = VColors(
     bg = Color(0xFFFBF8F7), sheet = Color(0xFFFFFFFF), chip = Color(0x12141116),
@@ -97,8 +120,8 @@ object Type {
 }
 
 @Composable
-fun VidsTheme(dark: Boolean, content: @Composable () -> Unit) {
-    val c = if (dark) DarkColors else LightColors
+fun VidsTheme(dark: Boolean, clean: Boolean = false, content: @Composable () -> Unit) {
+    val c = if (clean) { if (dark) CleanDark else CleanLight } else if (dark) DarkColors else LightColors
     val scheme = if (dark) {
         darkColorScheme(
             primary = c.ink, onPrimary = c.onInk, background = c.bg, onBackground = c.ink, surface = c.bg,

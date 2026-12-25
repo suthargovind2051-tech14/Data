@@ -91,18 +91,20 @@ import com.keval.vids.data.Feeds
 @Composable
 fun TvSideSwitch(nav: Nav) {
     Row(Modifier.clip(RoundedCornerShape(50)).background(TvColors.glass).border(1.dp, TvColors.rim, RoundedCornerShape(50)).padding(4.dp).focusGroup()) {
-        listOf("Video" to Icons.Rounded.PlayArrow, "Music" to Icons.Outlined.MusicNote).forEachIndexed { i, (label, icon) ->
+        listOf(VIDEO_HALF, MUSIC_HALF).forEachIndexed { i, half ->
             var focused by remember { mutableStateOf(false) }
-            val mine = if (i == 0) 1f - nav.side.value else nav.side.value
-            val ink = if (focused) TvColors.onInk else lerp(TvColors.ink2, TvColors.onInk, mine.coerceIn(0f, 1f))
+            val mine = (if (i == 0) 1f - nav.side.value else nav.side.value).coerceIn(0f, 1f)
+            val ink = if (focused) TvColors.onInk else lerp(TvColors.ink2, Color.White, mine)
+            // The side you're on is lit in its own colours; the remote is where it's plain and ringed.
+            val lit = androidx.compose.ui.graphics.Brush.linearGradient(listOf(half.from.copy(alpha = mine), half.to.copy(alpha = mine)))
             Row(
-                Modifier.height(38.dp).clip(RoundedCornerShape(50)).background(if (focused) TvColors.on else TvColors.on.copy(alpha = mine.coerceIn(0f, 1f) * 0.92f))
+                Modifier.height(38.dp).clip(RoundedCornerShape(50)).then(if (focused) Modifier.background(TvColors.on) else Modifier.background(lit))
                     .then(if (focused) Modifier.border(2.dp, V.red, RoundedCornerShape(50)) else Modifier)
                     .onFocusChanged { focused = it.isFocused }.tvClick({ nav.goSide(i == 1) }).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
-                Text(label, color = ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
+                Icon(half.icon, null, tint = ink, modifier = Modifier.size(20.dp))
+                Text(half.label, color = ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
             }
         }
     }
@@ -149,7 +151,9 @@ fun TvMusicShelf(s: MusicShelf, nav: Nav, name: String = s.title, fr: FocusReque
     val moods = s.items.all { (it as? MusicItem.Group)?.kind == MusicItem.Kind.PAGE }
     Column {
         if (s.title.isNotBlank()) TvRowTitle(s.title)
-        TvRow(s.items, { it.key }, gap = if (moods) 12.dp else 18.dp) { i, m ->
+        // The last card leads to the rest.
+        val items = remember(s) { s.items + listOfNotNull(s.more?.copy(title = "More", sub = s.title)?.takeIf { m -> s.items.none { it.key == m.key } }) }
+        TvRow(items, { it.key }, gap = if (moods) 12.dp else 18.dp) { i, m ->
             val spot = "$name/${m.key}"
             if (moods) TvMood(m as MusicItem.Group, spot, if (i == 0) fr else null, { onFocus(m) }) { nav.openMusic(m) }
             else TvMusicCard(m, spot = spot, fr = if (i == 0) fr else null, onFocus = { onFocus(m) }) { nav.openMusic(m) }
@@ -171,9 +175,9 @@ private fun TvMusicTop(on: MusicItem?, fallback: String) {
 // ---- Pages ---------------------------------------------------------------------------------------
 
 @Composable
-private fun Shelves(first: List<MusicShelf>, pager: Pager<MusicShelf>, nav: Nav, title: String) {
+private fun Shelves(first: List<MusicShelf>, pager: Pager<MusicShelf>, nav: Nav, title: String, all: List<MusicShelf>? = null) {
     LaunchedEffect(pager) { pager.ensure() }
-    val all = first + pager.items
+    @Suppress("NAME_SHADOWING") val all = all ?: (first + pager.items)
     val fr = remember { FocusRequester() }
     TvFocus(fr, key = all.isNotEmpty(), enabled = all.isNotEmpty())
     var on by keep("on") { mutableStateOf<MusicItem?>(null) }
@@ -223,7 +227,7 @@ fun TvMusicLibrary(model: AppModel, nav: Nav) {
     val apart = app.account.music.state.collectAsState().value.channel != null
     val mine = listOfNotNull(
         if (data.songs.isNotEmpty()) MusicShelf("Played here", data.songs.take(100).map { MusicItem.Song(it) }) else null,
-        if (signedIn) MusicShelf("Liked", listOfNotNull(com.keval.music.core.vids.MusicCatalog.LIKED, com.keval.music.core.vids.MusicCatalog.LIKED_MAIN.takeIf { apart })) else null,
+        if (signedIn || data.likedSongs.isNotEmpty()) MusicShelf("Liked", listOfNotNull(com.keval.music.core.vids.MusicCatalog.LIKED, com.keval.music.core.vids.MusicCatalog.LIKED_MAIN.takeIf { apart })) else null,
     )
     if (mine.isEmpty() && pager.loaded && pager.items.isEmpty()) {
         val fr = remember { FocusRequester() }
@@ -238,7 +242,7 @@ fun TvMusicLibrary(model: AppModel, nav: Nav) {
 @Composable
 fun TvMusicGroup(group: MusicItem.Group, model: AppModel, nav: Nav) {
     val s = keep("group") { GroupState(group, model.scope) }
-    if (group.kind == MusicItem.Kind.PAGE) { Shelves(emptyList(), s.pager, nav, group.title); return }
+    if (group.kind == MusicItem.Kind.PAGE) { Shelves(emptyList(), s.pager, nav, group.title, all = if (s.plain) s.pager.items.flatMap { it.items }.distinctBy { it.key }.chunked(12).map { MusicShelf("", it) } else null); return }
     val songs = remember(s.pager.items) { s.songs }
     val glow = LocalTvGlow.current
     LaunchedEffect(group.art, s.head) { group.art.ifBlank { s.head?.art.orEmpty() }.takeIf { it.isNotBlank() }?.let { glow.value = it } }
@@ -292,6 +296,20 @@ private fun TvSongRow(number: Int, v: Video, spot: String, onClick: () -> Unit) 
             Text(v.channel, color = sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(VidsText.duration(v.durationSec), color = sub, fontSize = 14.sp)
+    }
+}
+
+/** The songs you played here, down the screen. */
+@Composable
+fun TvPlayed(nav: Nav) {
+    val data by VidsApp.app.library.data.collectAsState()
+    val fr = remember { FocusRequester() }
+    TvFocus(fr, enabled = data.songs.isNotEmpty())
+    TvPin(190.dp) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 60.dp)) {
+            item { Box(Modifier.padding(start = TV_START)) { TvTitle("History", "${data.songs.size} songs") } }
+            itemsIndexed(data.songs, key = { _, v -> v.id }) { i, v -> Box(if (i == 0) Modifier.focusRequester(fr) else Modifier) { TvSongRow(i + 1, v, "song/${v.id}") { nav.openSong(v) } } }
+        }
     }
 }
 
@@ -357,7 +375,8 @@ fun TvSong(nav: Nav) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 34.dp), verticalArrangement = Arrangement.Center) {
                 Text(v.title.ifBlank { "Loading" }, color = TvColors.strong, fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold, maxLines = if (words) 1 else 2, overflow = TextOverflow.Ellipsis)
                 Text(error?.takeIf { it != "retry" } ?: v.channel, color = TvColors.ink2, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
-                if (!words) LiveWords(v, Modifier.padding(bottom = 8.dp), size = 20f)
+                val sung by app.settings.songWords.flow.collectAsState()
+                if (!words && sung) LiveWords(v, Modifier.padding(bottom = 8.dp), size = 20f)
                 TvSeekBar(place.pos, place.dur, place.buffered, live = false, wave = v.id, onSeek = { player.exo.seekTo(it); place.pos = it }, onToggle = { player.toggle() })
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     if (error != null && error != "retry") TvRound(Icons.Rounded.Repeat, "Try again", fr = play) { player.retry() }
@@ -368,9 +387,9 @@ fun TvSong(nav: Nav) {
                     TvRound(if (loop) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (loop) "Repeat is on" else "Repeat") { player.setLoop(!loop) }
                     val liked = data.likes(v.id)
                     TvRound(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { app.library.toggleLiked(v, song = true) }
-                    TvRound(Icons.Outlined.Radio, "Radio") { player.openSong(v) }
+                    TvRound(Icons.Outlined.Radio, "Radio") { nav.openSong(v, radio = true) }
                     TvRound(Icons.Outlined.Lyrics, if (words) "Up next" else "Lyrics") { words = !words }
-                    TvRound(Icons.Outlined.OndemandVideo, "Video") { player.showPicture(true) }
+                    if (player.hasVideo.collectAsState().value) TvRound(Icons.Outlined.OndemandVideo, "Video") { player.showPicture(true) }
                 }
             }
         }

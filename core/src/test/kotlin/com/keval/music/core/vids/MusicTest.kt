@@ -88,4 +88,31 @@ class MusicTest {
         // A video picked elsewhere is a video again.
         assertFalse(on.open(v("z")).song)
     }
+
+    @Test fun `a song and its music video take each other's place, and a song's list ends without videos`() {
+        val up = UpNext().open(v("a")).inMix(listOf(v("a"), v("b")), "", MusicCatalog.RADIO + "a").suggest(listOf(v("z")))
+        val seen = up.swap("a", v("film"))
+        assertEquals("film", seen.current?.id)
+        assertEquals(listOf("film", "b"), seen.queue.map { it.id })
+        assertTrue(seen.song)
+        assertEquals(listOf("a", "b"), seen.swap("film", v("a")).queue.map { it.id })
+        assertEquals(null, up.open(v("b")).next()?.id)
+    }
+
+    @Test fun `what YouTube Music suggests while you type`() {
+        val r = Json.parseToJsonElement("""{"contents":[{"searchSuggestionsSectionRenderer":{"contents":[
+            {"searchSuggestionRenderer":{"suggestion":{"runs":[{"text":"kal ho"},{"text":" na ho"}]}}},
+            {"historySuggestionRenderer":{"suggestion":{"runs":[{"text":"kal ho naa ho lofi"}]}}},
+            {"searchSuggestionRenderer":{"suggestion":{"runs":[{"text":"kal ho na ho"}]}}}]}}]}""") as JsonObject
+        assertEquals(listOf("kal ho naa ho lofi", "kal ho na ho"), MusicParse.suggestions(r))
+        assertEquals(emptyList<String>(), MusicParse.suggestions(JsonObject(emptyMap())))
+    }
+
+    @Test fun `the rest of a row is behind its More button`() {
+        val p = parse("""{"contents":[{"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[{"text":"New albums"}]},
+            "moreContentButton":{"buttonRenderer":{"navigationEndpoint":{"browseEndpoint":{"browseId":"FEmusic_new_releases_albums","params":"Q"}}}}}},
+            "contents":[${card("MPRE1", "An album", "Album", "MUSIC_PAGE_TYPE_ALBUM")}]}},${shelf("Plain", card("MPRE2", "Another", "Album", "MUSIC_PAGE_TYPE_ALBUM"))}]}""")
+        assertEquals("FEmusic_new_releases_albums|New albums|Q", p.shelves[0].more!!.let { "${it.id}|${it.title}|${it.params}" })
+        assertEquals(null, p.shelves[1].more)
+    }
 }

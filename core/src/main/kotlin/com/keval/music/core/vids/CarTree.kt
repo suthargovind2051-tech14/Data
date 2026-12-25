@@ -48,10 +48,29 @@ data class CarNode(
 }
 
 /** A list to play and where to start in it. */
-data class CarQueue(val videos: List<Video>, val index: Int, val from: String)
+data class CarQueue(
+    val videos: List<Video>, val index: Int, val from: String,
+    /** Songs, with YouTube Music's radio after them. */
+    val song: Boolean = false, val title: String = "",
+)
+
+/** Menus, search and voice of one side of the app, for a screen that isn't the app's own. */
+interface CarMenus {
+    /** Called with a folder whose rows changed since the car read them. */
+    var changed: (String) -> Unit
+    fun root(limit: Int = 4): List<CarNode>
+    fun forget()
+    fun getReady()
+    fun children(id: String): List<CarNode>
+    fun item(id: String): CarNode?
+    fun queue(id: String): CarQueue?
+    fun search(query: String): List<CarNode>
+    fun voice(ask: CarAsk): CarQueue?
+    fun resume(): CarQueue?
+}
 
 /**
- * The app's menus in the car: Home, Subscriptions, Library and Explore, search and voice. The
+ * The Video side's menus, search and voice: Home, Subscriptions, Library and Explore, search and voice. The
  * car asks for whole lists at once, so long ones come in parts with a "More" folder at the end.
  */
 class CarTree(
@@ -59,9 +78,8 @@ class CarTree(
     /** Runs something beside the car's own request. Without it every request waits for the whole list. */
     private val beside: ((() -> Unit) -> Unit)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
-) {
-    /** Called with a folder whose rows changed since the car read them. */
-    @Volatile var changed: (String) -> Unit = {}
+) : CarMenus {
+    @Volatile override var changed: (String) -> Unit = {}
 
     private class Kept(val at: Long, var feed: Feed<Hit>) {
         val note = feed.note
@@ -102,7 +120,7 @@ class CarTree(
     private val searches = ConcurrentHashMap<String, List<Hit>>()
 
     /** The tabs along the car's screen. */
-    fun root(limit: Int = 4): List<CarNode> = listOf(
+    override fun root(limit: Int): List<CarNode> = listOf(
         CarNode(HOME, "Home", icon = CarIcon.HOME),
         CarNode(SUBS, "Subscriptions", icon = CarIcon.SUBSCRIPTIONS),
         CarNode(LIBRARY, "Library", icon = CarIcon.LIBRARY),
@@ -110,13 +128,13 @@ class CarTree(
     ).take(limit.coerceAtLeast(1))
 
     /** Lists read again next time (you signed in, or pulled to refresh). */
-    fun forget() { kept.clear(); before.clear(); searches.clear() }
+    override fun forget() { kept.clear(); before.clear(); searches.clear() }
 
     /** The car just connected: the first two tabs are read before anyone opens them. */
-    fun getReady() { val b = beside ?: return; b { runCatching { open(HOME) } }; b { runCatching { open(SUBS) } } }
+    override fun getReady() { val b = beside ?: return; b { runCatching { open(HOME) } }; b { runCatching { open(SUBS) } } }
 
     /** What's in the folder [id]; when it can't be loaded, a row that says so and tries again. */
-    fun children(id: String): List<CarNode> {
+    override fun children(id: String): List<CarNode> {
         val real = id.removePrefix(RETRY)
         return try {
             open(real)
@@ -262,7 +280,7 @@ class CarTree(
         CarNode(videoId(from, v.id), v.title, if (v.live) listOf("Live", v.channel).filter { it.isNotBlank() }.joinToString(" · ") else VidsText.meta(v), v, v.image, group = group, progress = progress)
 
     /** One row by its id, for a car or an assistant that asks about just that one. */
-    fun item(id: String): CarNode? {
+    override fun item(id: String): CarNode? {
         parseVideo(id)?.let { (from, vid) -> return node(known(from, vid) ?: return null, from) }
         if (id == ROOT) return CarNode(ROOT, src.appName)
         val (base, _) = split(id.removePrefix(RETRY))
@@ -288,7 +306,7 @@ class CarTree(
             ?: (src.history.asSequence().map { it.video } + src.liked + src.later).firstOrNull { it.id == vid }
 
     /** You picked the row [id]: the list it was in, starting there. */
-    fun queue(id: String): CarQueue? {
+    override fun queue(id: String): CarQueue? {
         val (from, vid) = parseVideo(id) ?: return null
         val base = split(from).first
         // After a restart the list is read again; if it's gone or changed, the video plays by itself.
@@ -309,7 +327,7 @@ class CarTree(
     }
 
     /** Results under Videos, Channels and Playlists headings. */
-    fun search(query: String): List<CarNode> {
+    override fun search(query: String): List<CarNode> {
         val all = hits(query)
         val from = SEARCH + query.trim()
         kept.remove(from)
@@ -319,7 +337,7 @@ class CarTree(
     }
 
     /** What to play for a spoken request; null when nothing fits. */
-    fun voice(ask: CarAsk): CarQueue? = when (ask) {
+    override fun voice(ask: CarAsk): CarQueue? = when (ask) {
         CarAsk.Anything -> resume() ?: first(HOME)
         CarAsk.Suggestions -> first(HOME)
         CarAsk.History -> first(HISTORY)
@@ -344,7 +362,7 @@ class CarTree(
     }
 
     /** What you watched last, to carry on after the car or the phone restarts. */
-    fun resume(): CarQueue? = src.history.firstOrNull { !it.video.short }?.let { CarQueue(listOf(it.video), 0, HISTORY) }
+    override fun resume(): CarQueue? = src.history.firstOrNull { !it.video.short }?.let { CarQueue(listOf(it.video), 0, HISTORY) }
 
     companion object {
         const val ROOT = "root"

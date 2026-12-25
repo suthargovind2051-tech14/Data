@@ -110,13 +110,15 @@ class YtAccount(private val app: Context, private val library: Library, private 
 
     /** Songs on a channel of their own, apart from your videos. */
     val music = MusicSide(app, library, client, country, { vault.load() }, scope,
-        ready = { state.value.signedIn && !state.value.ended }, record = { recordHistory() }, mainHistory = { call { watchHistory(60) }.videos.map { it.id } }, toast = ::toast)
+        ready = { state.value.signedIn && !state.value.ended }, record = { recordSongs() }, mainHistory = { call { watchHistory(60) }.videos.map { it.id } }, toast = ::toast)
 
     private val syncLock = Mutex()
     /** True while something plays (the history helper waits until it stops). */
     var playing: () -> Boolean = { false }
     /** Add what you watch here to your YouTube history (Settings). */
     var recordHistory: () -> Boolean = { true }
+    /** Add the songs you play to the music channel's history (Music settings). */
+    var recordSongs: () -> Boolean = { true }
     /** What YouTube still has to hear, and how what you watched lately got there. */
     val outbox = Outbox(java.io.File(app.filesDir, "outbox.json"))
     private val _sent = MutableStateFlow(outbox.data).also { f -> outbox.onChange = { f.value = it } }
@@ -134,7 +136,6 @@ class YtAccount(private val app: Context, private val library: Library, private 
             if (on) _disliked.update { s -> s - v.id }
             change(Change.RATING, v.id, if (on) Change.LIKE else Change.NONE)
         }
-        library.songsApart = { music.web != null }
         library.onLikeSong = { v, on -> music.liked(v, on) }
         library.onSub = { c, on -> YtAccountApi.channelId(c.url)?.let { change(Change.SUB, it, if (on) Change.ON else Change.OFF) } }
         library.onLater = { v, on -> change(Change.LATER, v.id, if (on) Change.ON else Change.OFF) }
@@ -173,7 +174,8 @@ class YtAccount(private val app: Context, private val library: Library, private 
             if (kept) "Signed in to YouTube. Bringing in your history and playlists..."
             else "Signed in. This device couldn't keep the sign-in safely, so you'll sign in again after closing the app.",
         )
-        scope.launch { sync() }
+        // One still running belongs to the sign-in before this one.
+        scope.launch { syncLock.lock(); syncLock.unlock(); sync() }
     }
 
     private fun saveMe(me: WebAccount) {
@@ -181,8 +183,9 @@ class YtAccount(private val app: Context, private val library: Library, private 
         _state.update { it.copy(name = me.name, handle = me.handle, avatar = me.photo, email = me.email) }
     }
 
-    private fun failed(e: Exception, message: String, ended: Boolean) = _state.update {
-        it.copy(error = message, ended = ended, details = SignInReport.sync(app, e, web.clockOff))
+    /** [of] is the sign-in that was asked with: its end says nothing about a newer one. */
+    private fun failed(e: Exception, message: String, ended: Boolean, of: Int) = _state.update {
+        if (it.signIns != of) it else it.copy(error = message, ended = ended, details = SignInReport.sync(app, e, web.clockOff))
     }
 
     fun signOut() {
@@ -199,10 +202,11 @@ class YtAccount(private val app: Context, private val library: Library, private 
 
     /** Runs [block] with your account; a sign-in that ended is reported (sign in again). */
     private suspend fun <T> call(block: YtWeb.() -> T): T = withContext(Dispatchers.IO) {
+        val of = state.value.signIns
         try {
             web.block()
         } catch (e: YtWebException) {
-            if (e.signedOut) withContext(Dispatchers.Main) { failed(e, ENDED, ended = true) }
+            if (e.signedOut) withContext(Dispatchers.Main) { failed(e, ENDED, ended = true, of) }
             throw e
         }
     }
@@ -378,6 +382,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
         if (!state.value.signedIn) return
         if (!syncLock.tryLock()) return
         _state.update { it.copy(syncing = true) }
+        val of = state.value.signIns
         try {
             // Your name failing to load is no reason to leave the lists out; an ended sign-in is.
             try { saveMe(call { account() }) } catch (e: YtWebException) { if (e.signedOut) throw e }
@@ -427,9 +432,9 @@ class YtAccount(private val app: Context, private val library: Library, private 
         } catch (e: CancellationException) {
             throw e
         } catch (e: YtWebException) {
-            failed(e, if (e.signedOut) ENDED else e.message ?: "Couldn't sync with YouTube.", ended = e.signedOut)
+            failed(e, if (e.signedOut) ENDED else e.message ?: "Couldn't sync with YouTube.", ended = e.signedOut, of)
         } catch (e: Exception) {
-            failed(e, if (e is java.io.IOException) "Couldn't reach YouTube. Check the internet connection, then try again." else e.message ?: "Couldn't sync with YouTube.", ended = false)
+            failed(e, if (e is java.io.IOException) "Couldn't reach YouTube. Check the internet connection, then try again." else e.message ?: "Couldn't sync with YouTube.", ended = false, of)
         } finally {
             _state.update { if (it.syncing) it.copy(syncing = false) else it }
             syncLock.unlock()
@@ -497,11 +502,14 @@ class YtAccount(private val app: Context, private val library: Library, private 
     // ---- YouTube's own lists for you. These block, and fail with a reason. ----
 
     /** Runs [block] with your account on this thread. */
-    private fun <T> read(block: YtWeb.() -> T): T = try {
-        web.block()
-    } catch (e: YtWebException) {
-        if (e.signedOut) failed(e, ENDED, ended = true)
-        throw e
+    private fun <T> read(block: YtWeb.() -> T): T {
+        val of = state.value.signIns
+        return try {
+            web.block()
+        } catch (e: YtWebException) {
+            if (e.signedOut) failed(e, ENDED, ended = true, of)
+            throw e
+        }
     }
 
     private fun page(token: String): WebPage = read { nextPage(token) }

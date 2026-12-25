@@ -130,7 +130,8 @@ object RadioParse {
             }
         }
         val best = versions.firstOrNull { type(it) == SONG } ?: versions.firstOrNull() ?: return null
-        return song(best)
+        val clip = if (type(best) == SONG) versions.firstOrNull { type(it) != SONG }?.str("videoId")?.takeIf { it.length == 11 }.orEmpty() else ""
+        return song(best)?.copy(clip = clip)
     }
 
     private fun song(r: JsonObject): Track? {

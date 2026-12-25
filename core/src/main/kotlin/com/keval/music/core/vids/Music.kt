@@ -53,7 +53,11 @@ sealed interface MusicItem {
 }
 
 /** A titled row or list on a page. [rows]: songs in a list rather than cards. */
-data class MusicShelf(val title: String, val items: List<MusicItem>, val rows: Boolean = false) {
+data class MusicShelf(
+    val title: String, val items: List<MusicItem>, val rows: Boolean = false,
+    /** The page with all of it, when YouTube Music has more than it shows here. */
+    val more: MusicItem.Group? = null,
+) {
     val songs: List<Video> get() = items.mapNotNull { (it as? MusicItem.Song)?.video }
 }
 
@@ -121,6 +125,12 @@ open class MusicCatalog(
     private fun from(id: String): YtWeb? = if (id.startsWith(MAIN)) other() ?: account() else account()
     private fun MusicPage.marked(id: String) = if (id.startsWith(MAIN) && next != null) copy(next = MAIN + next) else this
 
+    /** The music video YouTube Music has beside the song [videoId], by its id; blank when there's none. */
+    open fun clip(videoId: String): String = radio.start(videoId).songs.firstOrNull { it.videoId == videoId }?.clip.orEmpty()
+
+    /** What YouTube Music suggests for [text]: your past searches there first, when signed in. */
+    open fun suggestions(text: String): List<String> = MusicParse.suggestions(ask("music/get_search_suggestions", buildJsonObject { put("input", text) }))
+
     open fun search(query: String, filter: MusicFilter = MusicFilter.ALL): MusicPage =
         MusicParse.page(ask("search", buildJsonObject { put("query", query); filter.params?.let { put("params", it) } }))
 
@@ -151,17 +161,20 @@ open class MusicCatalog(
         // Your music channel's own first, then what the main channel has.
         val mine = lists(account()!!); val theirs = lists(main)
         return LIBRARY.mapNotNull { (_, title) ->
-            val a = mine.firstOrNull { it.title == title }?.items.orEmpty()
-            val b = theirs.firstOrNull { it.title == title }?.items.orEmpty().filter { x -> a.none { it.key == x.key } }
+            val own = mine.firstOrNull { it.title == title }
+            val main2 = theirs.firstOrNull { it.title == title }
+            val a = own?.items.orEmpty()
+            val b = main2?.items.orEmpty().filter { x -> a.none { it.key == x.key } }
                 .map { if (it is MusicItem.Group && it.id.startsWith("VL")) it.copy(id = MAIN + it.id) else it }
-            (a + b).takeIf { it.isNotEmpty() }?.let { MusicShelf(title, it) }
+            (a + b).takeIf { it.isNotEmpty() }?.let { l -> MusicShelf(title, l, rows = l.first() is MusicItem.Song, more = own?.more ?: main2?.more?.let { it.copy(id = MAIN + it.id) }) }
         }
     }
 
     private fun lists(web: YtWeb): List<MusicShelf> {
         return LIBRARY.mapNotNull { (id, title) ->
-            val items = runCatching { MusicParse.page(web.post("browse", buildJsonObject { put("browseId", id) })) }.getOrNull()?.shelves?.flatMap { it.items }?.filterIsInstance<MusicItem.Group>()?.filter { it.kind != MusicItem.Kind.PAGE }.orEmpty()
-            if (items.isEmpty()) null else MusicShelf(title, items.distinctBy { it.key })
+            val items = runCatching { MusicParse.page(web.post("browse", buildJsonObject { put("browseId", id) })) }.getOrNull()?.shelves?.flatMap { it.items }?.filter { it is MusicItem.Song || (it as MusicItem.Group).kind != MusicItem.Kind.PAGE }.orEmpty()
+            // YouTube Music hands these out in pages; the first one shows here and the rest behind "More".
+            if (items.isEmpty()) null else MusicShelf(title, items.distinctBy { it.key }, rows = items.first() is MusicItem.Song, more = MusicItem.Group(id, title).takeIf { items.size >= 20 })
         }
     }
 
@@ -212,16 +225,20 @@ open class MusicCatalog(
         /** Before the id of a list that's the main channel's, while songs have a channel of their own. */
         const val MAIN = "main:"
         val LIKED_MAIN = MusicItem.Group(MAIN + "VLLM", "Liked on your main channel")
-        private val LIBRARY = listOf("FEmusic_liked_playlists" to "Playlists", "FEmusic_liked_albums" to "Albums", "FEmusic_library_corpus_track_artists" to "Artists")
+        private val LIBRARY = listOf("FEmusic_liked_playlists" to "Playlists", "FEmusic_liked_videos" to "Songs", "FEmusic_liked_albums" to "Albums", "FEmusic_library_corpus_track_artists" to "Artists")
         private const val AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
         /** A radio's id: the list that goes on after a song. */
         const val RADIO = "RDAMVM"
     }
 }
 
-fun Track.toVideo() = Video(videoId, title, artist, thumb = Track.sized(art, 544), durationSec = durationSec)
+fun Track.toVideo() = Video(videoId, title, artist, thumb = Track.sized(art, 544), durationSec = durationSec, clip = clip)
 
 object MusicParse {
+    fun suggestions(r: JsonObject): List<String> =
+        (YtParse.all(r, "historySuggestionRenderer") + YtParse.all(r, "searchSuggestionRenderer"))
+            .map { YtParse.text((it as? JsonObject)?.get("suggestion")).trim() }.filter { it.isNotBlank() }.distinct()
+
     fun page(r: JsonObject): MusicPage {
         val shelves = ArrayList<MusicShelf>()
         var title = ""; var sub = ""; var about = ""; var art = ""
@@ -234,11 +251,12 @@ object MusicParse {
             when (key) {
                 "musicCarouselShelfRenderer" -> {
                     val name = o.obj("header")?.let { h -> h.values.firstNotNullOfOrNull { (it as? JsonObject)?.get("title") } }.let(YtParse::text)
-                    list(o).takeIf { it.isNotEmpty() }?.let { shelves += MusicShelf(name, it, rows = it.count { i -> i is MusicItem.Song } * 2 > it.size && "musicResponsiveListItemRenderer" in o["contents"].toString().take(400)) }
+                    val button = o.obj("header")?.values?.firstNotNullOfOrNull { (it as? JsonObject)?.obj("moreContentButton") }
+                    list(o).takeIf { it.isNotEmpty() }?.let { shelves += MusicShelf(name, it, rows = it.count { i -> i is MusicItem.Song } * 2 > it.size && "musicResponsiveListItemRenderer" in o["contents"].toString().take(400), more = rest(button, name)) }
                     false
                 }
                 "musicShelfRenderer", "musicPlaylistShelfRenderer", "musicShelfContinuation", "musicPlaylistShelfContinuation" -> {
-                    list(o).takeIf { it.isNotEmpty() }?.let { shelves += MusicShelf(YtParse.text(o["title"]), it, rows = true) }; false
+                    list(o).takeIf { it.isNotEmpty() }?.let { shelves += MusicShelf(YtParse.text(o["title"]), it, rows = true, more = rest(o.obj("bottomEndpoint"), YtParse.text(o["title"]))) }; false
                 }
                 "gridRenderer", "gridContinuation" -> {
                     val name = YtParse.firstObject(o.obj("header") ?: JsonObject(emptyMap()), "title").let(YtParse::text)
@@ -279,6 +297,13 @@ object MusicParse {
             }
         }
         return MusicPage(shelves, title, sub, about, art, moods, YtParse.continuation(r))
+    }
+
+    /** Where "More" beside a row leads. */
+    private fun rest(e: JsonObject?, title: String): MusicItem.Group? {
+        val b = e?.let { YtParse.firstObject(it, "browseEndpoint") ?: it.obj("browseEndpoint") } ?: return null
+        val id = b.str("browseId") ?: return null
+        return MusicItem.Group(id, title, params = b.str("params").orEmpty())
     }
 
     private fun picture(e: JsonElement?, px: Int = 544): String = Track.sized(YtParse.thumb(e), px)

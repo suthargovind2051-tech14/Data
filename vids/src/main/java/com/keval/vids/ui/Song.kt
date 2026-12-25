@@ -86,6 +86,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,9 +106,22 @@ import kotlin.math.abs
 
 /** The song with its cover, or its music video. */
 @Composable
-fun SongOrVideo(video: Boolean, onPick: (Boolean) -> Unit) {
-    val at = animateFloatAsState(if (video) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "song or video")
-    TwoPill("Song", "Video", { at.value }, onPick = onPick)
+fun SongOrVideo(video: Boolean, nav: Nav) {
+    val player = VidsApp.app.player
+    val has by player.hasVideo.collectAsState()
+    val ctx = LocalContext.current
+    var to by remember { mutableStateOf(video) }
+    LaunchedEffect(video) { to = video }
+    val at = animateFloatAsState(if (to) 1f else 0f, tween(420, easing = Motion.ACROSS), label = "song or video")
+    GlassSwitch(SONG_HALF, VIDEO_HALF, { at.value }, able = has || video) { on ->
+        if (on == video) return@GlassSwitch
+        if (on && !has) { android.widget.Toast.makeText(ctx, "YouTube Music has no video for this song", android.widget.Toast.LENGTH_SHORT).show(); return@GlassSwitch }
+        to = on
+        // The cover grows into the video's place, and the other way round.
+        val v = player.video.value
+        if (v != null) nav.flight = PictureAt.now?.let { Flight(v.image, it, PictureAt.corner) }
+        player.showPicture(on)
+    }
 }
 
 /** Where the song is, for what draws it. Reads the player a few times a second, and only while it's on the screen. */
@@ -223,7 +237,7 @@ private fun Upright(v: Video, nav: Nav, width: Dp, height: Dp, modifier: Modifie
 private fun SongTop(nav: Nav, onMenu: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp)) {
         IconButton(onClick = { nav.watchOpen = false }, modifier = Modifier.align(Alignment.CenterStart)) { Icon(Icons.Rounded.KeyboardArrowDown, "Minimise", tint = V.ink, modifier = Modifier.size(30.dp)) }
-        Box(Modifier.align(Alignment.Center)) { SongOrVideo(false) { VidsApp.app.player.showPicture(it) } }
+        Box(Modifier.align(Alignment.Center)) { SongOrVideo(false, nav) }
         IconButton(onClick = onMenu, modifier = Modifier.align(Alignment.CenterEnd)) { Icon(Icons.Rounded.MoreVert, "More", tint = V.ink) }
     }
 }
@@ -290,9 +304,10 @@ private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false,
         val later = data.later.any { it.id == v.id }
         Pill(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { app.library.toggleLiked(v, song = true) }
         Pill(Icons.AutoMirrored.Outlined.PlaylistAdd, if (later) "Saved" else "Save") { if (signedIn) saving = true else app.library.toggleLater(v) }
-        Pill(Icons.Outlined.MusicNote, "Radio") { player.openSong(v) }
+        Pill(Icons.Outlined.MusicNote, "Radio") { nav.openSong(v, radio = true) }
     }
-    if (words) LiveWords(v, Modifier.padding(top = 16.dp))
+    val sung by app.settings.songWords.flow.collectAsState()
+    if (words && sung) LiveWords(v, Modifier.padding(top = 16.dp))
     SongBar(v, tight, Modifier.padding(top = if (tight) 4.dp else 10.dp))
     Row(Modifier.fillMaxWidth().padding(top = if (tight) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         val loop by player.loop.collectAsState()
@@ -401,9 +416,20 @@ private fun Queue(onMenu: (Video) -> Unit) {
     val player = VidsApp.app.player
     val up by player.upNext.collectAsState()
     val list = rememberLazyListState((up.place - 1).coerceAtLeast(0))
+    val settings = VidsApp.app.settings
+    val goesOn by settings.musicAutoplay.flow.collectAsState()
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
         items(up.queue, key = { it.id }) { v -> SongRow(v, onClick = { player.open(v) }, onMore = { onMenu(v) }, modifier = Modifier.animateItem()) }
-        if (up.left.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { Text("Songs like this one play next.", style = Type.body, color = V.ink2) } }
+        if (up.left.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { Text(if (goesOn) "Songs like this one play next." else "Nothing plays after this song.", style = Type.body, color = V.ink2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+        item(key = "autoplay") {
+            Row(Modifier.fillMaxWidth().clickable { settings.musicAutoplay.value = !goesOn }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Autoplay", style = Type.rowTitle, color = V.ink)
+                    Text("Songs like these go on when your list ends", style = Type.meta, color = V.ink2)
+                }
+                androidx.compose.material3.Switch(goesOn, { settings.musicAutoplay.value = it }, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = V.link))
+            }
+        }
     }
 }
 

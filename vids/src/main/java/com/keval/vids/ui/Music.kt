@@ -48,6 +48,9 @@ import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -102,41 +105,6 @@ import com.keval.vids.data.Feeds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-// ---- The two sides -------------------------------------------------------------------------------
-
-/** Two choices in one pill, with the light part sliding between them. [at] is where it is, from 0 to 1. */
-@Composable
-fun TwoPill(first: String, second: String, at: () -> Float, icons: Pair<ImageVector, ImageVector>? = null, onPick: (Boolean) -> Unit) {
-    val spots = remember { arrayOf(mutableStateOf(0f to 0f), mutableStateOf(0f to 0f)) }
-    val on = V.on
-    Row(
-        Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(V.glass).border(1.dp, V.rim, RoundedCornerShape(50)).padding(3.dp).drawBehind {
-            val (x0, w0) = spots[0].value; val (x1, w1) = spots[1].value
-            val f = at()
-            if (w0 > 0f) drawRoundRect(on, Offset(x0 + (x1 - x0) * f, 0f), Size(w0 + (w1 - w0) * f, size.height), CornerRadius(size.height / 2))
-        },
-    ) {
-        listOf(first, second).forEachIndexed { i, label ->
-            val mine = if (i == 0) 1f - at() else at()
-            val ink = lerp(V.ink2, V.onInk, mine.coerceIn(0f, 1f))
-            Row(
-                Modifier.onPlaced { spots[i].value = it.positionInParent().x - 0f to it.size.width.toFloat() }
-                    .fillMaxHeight().clip(RoundedCornerShape(50)).semantics { selected = mine > 0.5f }
-                    .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(i == 1) }
-                    .padding(horizontal = if (icons != null) 11.dp else 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (icons != null) Icon(if (i == 0) icons.first else icons.second, null, tint = ink, modifier = Modifier.padding(end = 5.dp).size(18.dp))
-                Text(label, style = Type.chip, color = ink, maxLines = 1)
-            }
-        }
-    }
-}
-
-/** Video or Music: the whole app changes sides. */
-@Composable
-fun SideSwitch(nav: Nav) = TwoPill("Video", "Music", { nav.side.value }, Icons.Rounded.PlayArrow to Icons.Outlined.MusicNote) { nav.goSide(it) }
 
 // ---- Pieces --------------------------------------------------------------------------------------
 
@@ -201,8 +169,12 @@ fun MusicCard(i: MusicItem, width: Dp, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MusicHeader(title: String) {
-    if (title.isNotBlank()) Text(title, style = Type.header, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp))
+private fun MusicHeader(title: String, onMore: (() -> Unit)? = null) {
+    if (title.isBlank() && onMore == null) return
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = Type.header, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 12.dp))
+        if (onMore != null) OutlinePill("More", onMore)
+    }
 }
 
 /** One titled row of the Music side: songs in short lists, moods as buttons, everything else as cards. */
@@ -212,7 +184,7 @@ fun Shelf(s: MusicShelf, nav: Nav, onMenu: (Video) -> Unit) {
     val width = LocalConfiguration.current.screenWidthDp.dp - if (sideTabs) 88.dp else 0.dp
     val wide = wideScreen
     Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 20.dp)) {
-        MusicHeader(s.title)
+        MusicHeader(s.title, s.more?.let { m -> { nav.openMusic(m) } })
         val pages = s.items.all { (it as? MusicItem.Group)?.kind == MusicItem.Kind.PAGE }
         when {
             pages -> {
@@ -345,8 +317,9 @@ fun MusicLibrary(model: AppModel, nav: Nav) {
     Column(Modifier.fillMaxSize()) {
         TopBar("Library", onBack = null) { SearchAction(nav) }
         LazyColumn(Modifier.weight(1f)) {
-            if (signedIn) item(key = "liked") { SheetRow(Icons.Outlined.ThumbUp, "Liked songs") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) } }
+            if (signedIn || data.likedSongs.isNotEmpty()) item(key = "liked") { SheetRow(Icons.Outlined.ThumbUp, "Liked songs") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) } }
             if (signedIn && apart) item(key = "liked2") { SheetRow(Icons.Outlined.ThumbUp, "Liked on your main channel") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED_MAIN)) } }
+            if (data.songs.isNotEmpty()) item(key = "history") { SheetRow(Icons.Outlined.History, "History") { nav.push(Page.Played) } }
             if (data.songs.isNotEmpty()) item(key = "played") { Shelf(MusicShelf("Played here", data.songs.take(100).map { MusicItem.Song(it) }, rows = true), nav) { menu = it } }
             shelves(pager.items, nav) { menu = it }
             if (pager.loaded && pager.items.isEmpty() && (!signedIn || data.songs.isEmpty())) item(key = "empty") {
@@ -374,6 +347,46 @@ class GroupState(val group: MusicItem.Group, scope: kotlinx.coroutines.Coroutine
     val songs: List<Video> get() = pager.items.filter { it.rows && (it.title.isBlank() || group.kind != MusicItem.Kind.ARTIST) }.flatMap { it.songs }.distinctBy { it.id }
         .ifEmpty { pager.items.firstOrNull { it.rows }?.songs.orEmpty() }
     val title get() = head?.title?.ifBlank { null } ?: group.title
+    /** One list of songs, albums or playlists, without rows of its own. */
+    val plain: Boolean get() = pager.items.let { l -> l.isNotEmpty() && l.all { it.title.isBlank() || it.title == title } && l[0].items.none { (it as? MusicItem.Group)?.kind == MusicItem.Kind.PAGE } }
+}
+
+private fun LazyListScope.videosAndLists(all: List<MusicItem>, columns: Int, nav: Nav, onMenu: (Video) -> Unit) {
+    itemsIndexed(all.chunked(columns.coerceAtLeast(1)), key = { _, r -> r.first().key }) { _, r ->
+        Row(Modifier.fillMaxWidth()) {
+            r.forEach { i -> Box(Modifier.weight(1f)) { MusicLine(i, nav, onMenu) } }
+            repeat(columns - r.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun MusicLine(i: MusicItem, nav: Nav, onMenu: (Video) -> Unit) = when (i) {
+    is MusicItem.Song -> SongRow(i.video, onClick = { nav.openSong(i.video) }, onMore = { onMenu(i.video) })
+    is MusicItem.Group -> GroupRow(i) { nav.openMusic(i) }
+}
+
+/** The songs you played here. */
+@Composable
+fun PlayedScreen(nav: Nav) {
+    val app = VidsApp.app
+    val data by app.library.data.collectAsState()
+    var menu by remember { mutableStateOf<Video?>(null) }
+    var clearing by remember { mutableStateOf(false) }
+    val columns = rowColumns
+    Column(Modifier.fillMaxSize()) {
+        TopBar("History", onBack = { nav.pop() }) {
+            if (data.songs.isNotEmpty()) IconButton(onClick = { clearing = true }) { Icon(Icons.Outlined.Delete, "Clear played songs", tint = V.ink) }
+            SearchAction(nav)
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            if (data.songs.isEmpty()) item { EmptyBox("Nothing played yet", "Songs you play show up here.") }
+            videoGrid(data.songs, columns) { v -> SongRow(v, onClick = { nav.openSong(v) }, onMore = { menu = v }) }
+            item { DockRoom() }
+        }
+    }
+    if (clearing) ClearSongsSheet { clearing = false }
+    menu?.let { SongMenu(it, nav) { menu = null } }
 }
 
 @Composable
@@ -395,7 +408,9 @@ fun MusicGroupScreen(group: MusicItem.Group, nav: Nav) {
             val flat = if (whole) songs else emptyList()
             videoGrid(flat, columns) { v -> SongRow(v, onClick = { nav.openSong(v, songs, s.title) }, onMore = { menu = v }, number = if (group.kind == MusicItem.Kind.ALBUM) songs.indexOf(v) + 1 else 0) }
             val rest = if (page || !whole) s.pager.items else s.pager.items.filter { !it.rows || it.songs.isEmpty() }
-            shelves(rest, nav) { menu = it }
+            // "More" of something: all of it goes down the page, instead of one long row to the side.
+            if (page && s.plain) videosAndLists(s.pager.items.flatMap { it.items }.distinctBy { it.key }, columns, nav) { menu = it }
+            else shelves(rest, nav) { menu = it }
             item { ListFooter(s.pager) }
         }
     }
@@ -443,10 +458,7 @@ fun MusicResults(pager: Pager<MusicItem>, list: LazyListState, nav: Nav, modifie
     var menu by remember { mutableStateOf<Video?>(null) }
     LazyColumn(state = list, modifier = modifier) {
         items(pager.items, key = { it.key }) { i ->
-            when (i) {
-                is MusicItem.Song -> SongRow(i.video, onClick = { nav.openSong(i.video) }, onMore = { menu = i.video })
-                is MusicItem.Group -> GroupRow(i) { nav.openMusic(i) }
-            }
+            MusicLine(i, nav) { menu = it }
         }
         item { if (pager.loaded && pager.items.isEmpty()) EmptyBox("No results found", "Try different keywords or remove search filters.") else ListFooter(pager) }
     }
@@ -483,7 +495,7 @@ fun SongMenu(v: Video, nav: Nav, onDismiss: () -> Unit) {
                     Text(v.channel, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            SheetRow(Icons.Outlined.Radio, "Start radio") { onDismiss(); nav.openSong(v) }
+            SheetRow(Icons.Outlined.Radio, "Start radio") { onDismiss(); nav.openSong(v, radio = true) }
             if (now != null && now?.id != v.id) {
                 SheetRow(Icons.AutoMirrored.Outlined.PlaylistPlay, "Play next") { app.player.playNext(v); onDismiss() }
                 SheetRow(Icons.AutoMirrored.Outlined.QueueMusic, "Add to queue") { app.player.enqueue(listOf(v)); onDismiss() }
@@ -492,6 +504,7 @@ fun SongMenu(v: Video, nav: Nav, onDismiss: () -> Unit) {
             SheetRow(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Remove from liked" else "Like") { app.library.toggleLiked(v, song = true); onDismiss() }
             SheetRow(Icons.AutoMirrored.Outlined.PlaylistAdd, "Save to playlist") { saving = true }
             SheetRow(Icons.Outlined.Share, "Share") { share(ctx, v.title, "https://music.youtube.com/watch?v=${v.id}"); onDismiss() }
+            SheetRow(Icons.Outlined.Settings, "Music settings") { onDismiss(); nav.push(Page.MusicSettings) }
         }
     }
 }

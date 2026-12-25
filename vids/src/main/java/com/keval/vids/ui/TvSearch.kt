@@ -102,13 +102,16 @@ fun TvSearch(model: AppModel, nav: Nav, host: Host) {
         if (q.isEmpty()) return
         YouTubeLinks.videoId(q)?.takeIf { q.contains("youtu") }?.let { nav.openVideo(Video(it, "")); return }
         text = q
-        lib.addSearch(q)
+        lib.addSearch(q, music)
         look(q)
     }
     LaunchedEffect(nav.asked) { nav.asked?.let { nav.asked = null; submit(it) } }
     LaunchedEffect(text) {
         delay(200)
-        suggestions = withContext(Dispatchers.IO) { runCatching { app.account.searchSuggestions(text) ?: if (text.isBlank()) emptyList() else app.catalog.suggestions(text) }.getOrDefault(emptyList()) }
+        suggestions = withContext(Dispatchers.IO) { runCatching {
+            if (music) (if (text.isBlank()) emptyList() else app.songs.catalog.suggestions(text))
+            else app.account.searchSuggestions(text) ?: if (text.isBlank()) emptyList() else app.catalog.suggestions(text)
+        }.getOrDefault(emptyList()) }
         // Results come by themselves once you stop typing; half a word isn't searched for as you.
         delay(1_300)
         if (text.trim().length >= 3 || text.isBlank()) look(text.trim())
@@ -143,11 +146,12 @@ fun TvSearch(model: AppModel, nav: Nav, host: Host) {
                                 SearchKey("Device keyboard", Icons.Outlined.Keyboard, KEY * 2 + GAP) { typing = true }
                             }
                         }
-                        val recent = data.searches.filter { text.isBlank() || it.contains(text, ignoreCase = true) }
+                        val past = if (music) data.songSearches else data.searches
+                        val recent = past.filter { text.isBlank() || it.contains(text, ignoreCase = true) }
                         val list = (if (text.isBlank()) recent.take(6) + suggestions else suggestions + recent).distinct().take(6)
                         Column(Modifier.weight(1f)) {
                             Text(if (text.isBlank() && list.isNotEmpty()) "Recent searches" else if (list.isNotEmpty()) "Suggestions" else if (music) "Type or use your voice to find songs, albums and artists." else "Type or use your voice to find videos and channels.", color = TvColors.ink2, fontSize = 15.sp, modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 8.dp))
-                            list.forEach { s -> SuggestionRow(s, s in data.searches) { submit(s) } }
+                            list.forEach { s -> SuggestionRow(s, s in past) { submit(s) } }
                         }
                     }
                     found?.let { TvMusicFound(it, query, nav) }

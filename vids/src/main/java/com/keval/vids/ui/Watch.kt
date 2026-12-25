@@ -389,7 +389,10 @@ private fun PlayerBox(
     val error by player.error.collectAsState()
     val source by player.source.collectAsState()
     val caption by player.caption.collectAsState()
-    val autoplay by app.settings.autoplay.flow.collectAsState()
+    // A song's music video goes on as the Music side is set.
+    val asSong = player.upNext.collectAsState().value.song
+    val goesOn = if (asSong) app.settings.musicAutoplay else app.settings.autoplay
+    val autoplay by goesOn.flow.collectAsState()
     val skipSec by app.settings.skipSec.flow.collectAsState()
     var controls by remember { mutableStateOf(true) }
     var poke by remember { mutableIntStateOf(0) }
@@ -516,7 +519,7 @@ private fun PlayerBox(
                     if (fullscreen) Text(video?.title.orEmpty(), color = Color.White, style = Type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     else Spacer(Modifier.weight(1f))
                     if (fullscreen) IconButton(onClick = { zoom.toggleFill() }) { Text(if (zoom.zoomed) "Fit" else "Fill", color = Color.White, style = Type.button) }
-                    AutoplaySwitch(autoplay) { app.settings.autoplay.value = !autoplay }
+                    AutoplaySwitch(autoplay) { goesOn.value = !autoplay }
                     IconButton(onClick = {
                         val list = watch?.captions.orEmpty().filter { it.mime.contains("vtt") }
                         when {
@@ -655,7 +658,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
     val up by player.upNext.collectAsState()
     LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
         // A song's music video: back to the song with its cover.
-        if (up.song) item(key = "song") { Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) { SongOrVideo(true) { player.showPicture(it) } } }
+        if (up.song) item(key = "song") { Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) { SongOrVideo(true, nav) } }
         item(key = "title") {
             Column(Modifier.fillMaxWidth().clickable { onSheet("description") }.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)) {
                 Text(v.title.ifBlank { "Loading" }, style = Type.watchTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)

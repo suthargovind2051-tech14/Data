@@ -114,8 +114,10 @@ import kotlinx.coroutines.launch
 object TvColors {
     /** Only when Light is picked in Settings: many boxes report a light theme nobody chose. Videos are always on dark. */
     var light by mutableStateOf(false)
+    /** The Video side: flat and neutral. Music takes the light of its covers. */
+    var clean by mutableStateOf(false)
     private fun of(dark: Long, light: Long) = Color(if (this.light) light else dark)
-    val bg get() = of(0xFF0B0A0D, 0xFFFBF8F7)
+    val bg get() = if (clean) of(0xFF0F0F0F, 0xFFFFFFFF) else of(0xFF0B0A0D, 0xFFFBF8F7)
     val card get() = of(0x24FFFFFF, 0x1717141A)
     val panel get() = of(0xF91B1820, 0xFAFDFBFA)
     val ink get() = of(0xFFF1F1F1, 0xFF1D1A20)
@@ -125,8 +127,8 @@ object TvColors {
     val on get() = of(0xFFFFFFFF, 0xFF17141A)
     val onInk get() = of(0xFF000000, 0xFFFFFFFF)
     val on2 get() = of(0xFF4A4A4A, 0xFFCFCAD2)
-    val glass get() = of(0xE01B1820, 0xE6FFFFFF)
-    val rim get() = of(0x24FFFFFF, 0xFFFFFFFF)
+    val glass get() = if (clean) of(0xF5212121, 0xFFF2F2F2) else of(0xE01B1820, 0xE6FFFFFF)
+    val rim get() = if (clean) Color(0x00000000) else of(0x24FFFFFF, 0xFFFFFFFF)
 }
 
 /** The picture under the remote; the whole screen takes its light. */

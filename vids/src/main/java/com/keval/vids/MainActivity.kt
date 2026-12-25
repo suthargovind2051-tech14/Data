@@ -1,6 +1,6 @@
 package com.keval.vids
 
-import com.keval.vids.player.voice
+import com.keval.vids.player.asked
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import android.widget.Toast
@@ -51,6 +51,7 @@ import com.keval.vids.ui.LayoutQuestion
 import com.keval.vids.ui.Nav
 import com.keval.vids.ui.Page
 import com.keval.vids.ui.Root
+import com.keval.vids.ui.SideTheme
 import com.keval.vids.ui.TvRoot
 import com.keval.vids.ui.VidsTheme
 import kotlinx.coroutines.delay
@@ -99,10 +100,10 @@ class MainActivity : ComponentActivity(), Host {
             val dark = tv || when (theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
             VidsTheme(dark) {
                 if (tv) TvRoot(nav, model, this) else Root(nav, model, this, inPip.value)
-                if (askLayout.value && !nav.watchOpen) LayoutQuestion(tv, onAnswer = { change ->
+                if (askLayout.value && !nav.watchOpen) SideTheme(nav.music) { LayoutQuestion(tv, onAnswer = { change ->
                     askLayout.value = false
                     if (change) app.settings.layout.value = if (tv) Screens.TOUCH else Screens.TV
-                })
+                }) }
             }
         }
         // Sign in on Google's page inside the app when a screen asks; YouTube sync while the app is open.
@@ -148,7 +149,7 @@ class MainActivity : ComponentActivity(), Host {
         if (intent.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
             val query = intent.getStringExtra(SearchManager.QUERY)
             val extras = intent.extras
-            playAsked { app.voice(query, extras) }
+            playAsked { menus.asked(query, extras) }
             return
         }
         if (intent.action == Intent.ACTION_SEARCH || intent.action == GOOGLE_SEARCH) {
@@ -170,12 +171,18 @@ class MainActivity : ComponentActivity(), Host {
         }
     }
 
+    /** What you ask for is looked up on the side of the app you're on. */
+    private val menus get() = if (nav.music) app.car else app.videoMenus
+
     /** "Play ..." from the assistant or the app's own microphone. */
     private fun playAsked(reply: String? = null, find: () -> CarQueue?) {
         lifecycleScope.launch {
             val found = withContext(Dispatchers.IO) { runCatching(find) }
             val q = found.getOrNull()
-            if (q != null) { app.player.pick(q.videos[q.index], queue = q.videos.takeIf { it.size > 1 }, from = q.from); nav.watchOpen = true }
+            if (q != null) { if (q.song) app.player.pickSong(q.videos[q.index], q.videos.takeIf { it.size > 1 }, q.from, title = q.title)
+                else app.player.pick(q.videos[q.index], queue = q.videos.takeIf { it.size > 1 }, from = q.from)
+                nav.watchOpen = true
+            }
             val words = if (q != null) reply else found.exceptionOrNull()?.let { VidsText.problem(it, "Couldn't load this. Check your connection.") } ?: "Couldn't find that. Try other words."
             if (q == null && words != null) say(words)
             // Only the app's own microphone gets an answer out loud: the assistant speaks for itself.
@@ -201,11 +208,11 @@ class MainActivity : ComponentActivity(), Host {
                 nav.watchOpen = true
                 say(if (act.side > 0) "$sec seconds ahead" else "$sec seconds back")
             }
-            is VoiceAct.Play -> { (act.ask as? CarAsk.Search)?.let { say("Looking for ${it.query}") }; playAsked(CarVoice.reply(act.ask, BuildConfig.APP_NAME)) { app.car.voice(act.ask) } }
+            is VoiceAct.Play -> { (act.ask as? CarAsk.Search)?.let { say("Looking for ${it.query}") }; playAsked(CarVoice.reply(act.ask, BuildConfig.APP_NAME)) { menus.voice(act.ask) } }
             is VoiceAct.Open -> when (act.ask) {
-                CarAsk.Liked -> nav.push(Page.Saved("liked"))
+                CarAsk.Liked -> nav.push(if (nav.music) Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED) else Page.Saved("liked"))
                 CarAsk.Later -> nav.push(Page.Saved("later"))
-                CarAsk.History -> nav.push(Page.Saved("history"))
+                CarAsk.History -> nav.push(if (nav.music) Page.Played else Page.Saved("history"))
                 else -> { nav.watchOpen = false; nav.goTab(2) }
             }
             is VoiceAct.Look -> look(act.query)
@@ -303,11 +310,13 @@ class MainActivity : ComponentActivity(), Host {
 
     override fun onStart() {
         super.onStart()
+        app.screens++
         app.player.onForeground()
     }
 
     override fun onStop() {
         super.onStop()
+        app.screens--
         app.library.saveNow()
         when {
             // On a TV, leaving the app (Home on the remote) stops the video.

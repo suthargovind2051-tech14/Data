@@ -45,6 +45,9 @@ class CarTest {
     private fun rows(id: String): List<MediaItem> = get(car.getChildren(id, 0, Int.MAX_VALUE, null)).let { r ->
         assertEquals(LibraryResult.RESULT_SUCCESS, r.resultCode); r.value!!
     }
+    /** The songs of "Liked songs", as the car reads them. */
+    private fun liked() = rows(rows("song:library").first { it.mediaMetadata.title.toString() == "Liked songs" }.mediaId).filter { it.mediaMetadata.isPlayable == true }
+    private val now get() = app.player.video.value?.id.orEmpty()
     private fun title() = car.mediaMetadata.title?.toString()
 
     @Before fun connect() {
@@ -66,74 +69,82 @@ class CarTest {
     @Test fun browsing() {
         val root = get(car.getLibraryRoot(null)).value!!
         assertEquals("Vidzy", root.mediaMetadata.title.toString())
-        assertEquals(listOf("Home", "Subscriptions", "Library", "Explore"), titles(root.mediaId))
-        val home = rows("home")
-        assertEquals("Suggested 1", home[0].mediaMetadata.title.toString())
-        assertEquals(true, home[0].mediaMetadata.isPlayable)
+        assertEquals(listOf("Home", "Recent", "Library", "Explore"), titles(root.mediaId))
+        val home = rows("song:home")
+        assertEquals("Old Hindi favourites", home[0].mediaMetadata.title.toString())
+        assertEquals(true, home[0].mediaMetadata.isBrowsable)
         assertEquals("content", home[0].mediaMetadata.artworkUri!!.scheme)
-        assertEquals("Suggested for you", home[0].mediaMetadata.extras!!.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE))
-        assertEquals("More", home.last().mediaMetadata.title.toString())
-        assertEquals("Suggested 51", titles(home.last().mediaId)[0])
-        assertEquals(listOf("History", "Watch later", "Liked videos", "Road Trip"), titles("library"))
-        assertEquals("Watched hist1______", titles("history")[0])
-        assertEquals("Liked 1", titles("liked")[0])
-        assertEquals("Saved 1", titles("later")[0])
-        assertEquals("Road song 1", titles(rows("library").last().mediaId)[0])
-        assertEquals(listOf("All channels", "New upload 1"), titles("subs").take(2))
-        assertEquals(listOf("Bollywood"), titles("explore"))
-        assertEquals("android.resource", rows("library")[0].mediaMetadata.artworkUri!!.scheme)
+        assertEquals("Mixed for you", home[0].mediaMetadata.extras!!.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE))
+        assertTrue("albums too", home.any { it.mediaMetadata.extras!!.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE) == "New albums" })
+        val mix = rows(home[0].mediaId)
+        assertEquals("Kal Ho Naa Ho", mix[0].mediaMetadata.title.toString())
+        assertEquals("Sonu Nigam", mix[0].mediaMetadata.artist.toString())
+        assertEquals(true, mix[0].mediaMetadata.isPlayable)
+        assertEquals(androidx.media3.common.MediaMetadata.MEDIA_TYPE_MUSIC, mix[0].mediaMetadata.mediaType)
+        assertEquals(listOf("Liked songs", "Old Hindi favourites"), titles("song:library").take(2))
+        assertEquals("the rest of them", "All of Playlists", titles("song:library").last())
+        assertTrue("Bollywood" in titles("song:explore"))
+        assertEquals("Songs you play show here", titles("song:played").single())
+        assertEquals("android.resource", rows("song:library")[0].mediaMetadata.artworkUri!!.scheme)
         assertTrue("nothing plays just by connecting", app.player.video.value == null && !car.isPlaying)
     }
 
     @Test fun pickingFromAListPlaysTheListAndTheButtonsStepThroughIt() {
-        val liked = rows("liked")
+        val liked = liked()
+        assertEquals(12, liked.size)
         car.setMediaItem(liked[2]); car.prepare(); car.play()
-        until("the pick") { title()?.contains("like13") == true }
+        until("the pick") { now == app.music.song(2, "inVLLM").id && title() == "Slow Train Home" }
+        assertTrue("a song, not a video", app.player.upNext.value.song)
+        assertFalse("sound only", app.player.picture.value)
         assertEquals(Player.STATE_BUFFERING, car.playbackState)
         assertTrue(car.playWhenReady)
         assertEquals("the car marks it in its list", liked[2].mediaId, car.currentMediaItem!!.mediaId)
         assertEquals(2, car.currentMediaItemIndex)
-        assertTrue("the whole list, and suggestions only after its end", car.mediaItemCount == 20)
+        assertTrue("the whole list, its radio after that", car.mediaItemCount >= 12)
         assertEquals("the phone's screen follows", 1, app.player.picks.value)
         car.seekToNext()
-        until("next") { app.player.video.value!!.id.startsWith("like14") && title()!!.contains("like14") }
+        until("next") { now.startsWith("inVLLM3") }
         car.seekToPrevious()
-        until("previous") { app.player.video.value!!.id.startsWith("like13") }
+        until("previous") { now.startsWith("inVLLM2") }
         car.seekTo(10, 0)
-        until("a row in the queue") { app.player.video.value!!.id.startsWith("like111") }
+        until("a row in the queue") { now.startsWith("inVLLM10") }
         car.pause()
         until("paused") { !app.player.exo.playWhenReady }
         // Next on the phone shows in the car.
         app.player.next()
-        until("in step") { title()!!.contains("like112") }
+        until("in step") { car.currentMediaItem!!.mediaId.contains("inVLLM11") }
     }
 
-    @Test fun aSuggestionGoesOnWithYouTubesNextOne() {
-        car.setMediaItem(rows("home")[0]); car.play()
-        until("suggestions") { car.mediaItemCount > 1 && app.player.upNext.value.autoplay != null }
-        until("YouTube's pick") { car.hasNextMediaItem() && car.getMediaItemAt(1).mediaId.contains("mine13") }
+    /** One song goes on into YouTube Music's radio, and the radio of whatever plays can be started from the car. */
+    @Test fun aSongGoesOnWithItsRadio() {
+        get(car.search("kal ho na ho", null))
+        car.setMediaItem(get(car.getSearchResult("kal ho na ho", 0, 50, null)).value!![0]); car.play()
+        until("its radio") { app.music.radios.isNotEmpty() && car.mediaItemCount > 5 }
         assertEquals(0, car.currentMediaItemIndex)
         car.seekToNext()
-        until("next") { app.player.video.value!!.id.startsWith("mine13") }
+        until("next") { now.startsWith("r1x") }
         until("a way back") { car.hasPreviousMediaItem() }
+        val had = app.music.radios.size
+        car.sendCustomCommand(SessionCommand("com.keval.vids.RADIO", Bundle.EMPTY), Bundle.EMPTY)
+        until("its own radio") { app.music.radios.size > had && app.music.radios.last() == now && car.mediaItemCount > 5 }
+        assertTrue("songs only ever go to the music channel", app.youTube.pings.isEmpty())
     }
 
     @Test fun searchAndVoice() {
         get(car.search("lofi beats on Vidzy", null))
         val found = get(car.getSearchResult("lofi beats on Vidzy", 0, 50, null)).value!!
-        assertEquals("your own results", "Yours 1", found[0].mediaMetadata.title.toString())
-        assertEquals("Playlists", found.last().mediaMetadata.extras!!.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE))
-
-        fun say(words: String) { car.setMediaItem(MediaItem.Builder().setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery(words).build()).build()); car.play() }
+        assertEquals("a song first", true, found[0].mediaMetadata.isPlayable)
+        assertEquals("Songs", found[0].mediaMetadata.extras!!.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE))
         say("play kesariya on vidzy")
-        until("a search") { app.youTube.searched.contains("kesariya") && app.player.video.value?.id?.startsWith("found11") == true }
-        until("then YouTube's pick") { app.player.upNext.value.next()?.id?.startsWith("mine13") == true }
-        say("play my watch later")
-        until("Watch later") { app.player.video.value!!.id.startsWith("later11") }
-        say("play my road trip playlist")
-        until("a playlist") { app.player.video.value!!.id.startsWith("trip11") }
+        until("a search") { app.music.asked.contains("kesariya") && now.startsWith("found0") }
+        assertTrue("on YouTube Music, not among videos", app.youTube.searched.isEmpty())
+        until("then its radio") { app.player.upNext.value.next()?.id?.startsWith("r") == true }
+        say("play my liked songs")
+        until("your likes") { now.startsWith("inVLLM0") }
+        say("play my long drive playlist")
+        until("your own playlist") { now.startsWith("inVLmine0") }
         say("")
-        until("carries on") { app.player.upNext.value.from == "history" }
+        until("carries on") { app.player.upNext.value.from.endsWith("played") }
     }
 
     private fun say(words: String) { car.setMediaItem(MediaItem.Builder().setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery(words).build()).build()); car.play() }
@@ -142,23 +153,23 @@ class CarTest {
     /** Nothing open, the owner's own sentence, and what the car then shows. */
     @Test fun kalHoNaHoInTheCar() {
         say("play kal ho na ho in vidzy")
-        until("found and shown") { app.youTube.searched.lastOrNull() == "kal ho na ho" && app.player.video.value?.id?.startsWith("found11") == true && title()?.contains("found11") == true }
+        until("found and shown") { app.music.asked.lastOrNull() == "kal ho na ho" && now.startsWith("found0") && title() != null }
         assertTrue(car.playWhenReady)
         assertNull("the assistant does the talking", app.speaker.last)
     }
 
     @Test fun hindiAndMixedRequests() {
         say("Vidzy par kesariya chalao")
-        until("a request in Hindi") { app.youTube.searched.contains("kesariya") && app.player.video.value?.id?.startsWith("found11") == true }
-        say("मेरे liked videos चलाओ")
-        until("your likes") { app.player.video.value!!.id.startsWith("like11") }
+        until("a request in Hindi") { app.music.asked.contains("kesariya") && now.startsWith("found0") }
+        say("मेरे liked songs चलाओ")
+        until("your likes") { now.startsWith("inVLLM0") }
     }
 
     /** Into a tunnel between two videos, a try or two without a signal, and out again: nobody touches anything. */
     @Test fun aTunnelIsWaitedOut() {
-        car.setMediaItem(rows("liked")[0]); car.play()
+        car.setMediaItem(liked()[0]); car.play()
         until("the first") { app.player.watch.value != null }
-        app.player.details.forget("like12".padEnd(11, '_'))
+        app.player.details.forget("inVLLM1".padEnd(11, '_'))
         app.videos.noSignal = true
         car.seekToNext()
         until("no signal") { app.player.waiting.value }
@@ -168,13 +179,13 @@ class CarTest {
         later(9); until("a third") { app.player.waiting.value }
         app.videos.noSignal = false
         later(16)
-        until("on it goes") { app.player.watch.value?.video?.id?.startsWith("like12") == true && !app.player.waiting.value }
+        until("on it goes") { app.player.watch.value?.video?.id?.startsWith("inVLLM1_") == true && !app.player.waiting.value }
         assertNull(app.player.error.value)
     }
 
     @Test fun pauseInATunnelStaysPaused() {
         app.videos.noSignal = true
-        car.setMediaItem(CarItems.video(video("solo1"), "v|history|" + "solo1".padEnd(11, '_'))); car.play()
+        car.setMediaItem(CarItems.video(video("solo1"), "v|song:played|" + "solo1".padEnd(11, '_'))); car.play()
         until("no signal") { app.player.waiting.value }
         car.pause()
         until("told to stop") { !app.player.exo.playWhenReady && !app.player.waiting.value }
@@ -184,13 +195,13 @@ class CarTest {
     }
 
     @Test fun oneThatIsGoneIsPassedOver() {
-        app.videos.gone += "like12"
-        car.setMediaItem(rows("liked")[0]); car.play()
+        app.videos.gone += "inVLLM1"
+        car.setMediaItem(liked()[0]); car.play()
         until("the first") { app.player.watch.value != null }
         car.seekToNext()
-        until("the one after") { app.player.watch.value?.video?.id?.startsWith("like13") == true }
+        until("the one after") { app.player.watch.value?.video?.id?.startsWith("inVLLM2") == true }
         // Picked by hand it says why instead.
-        car.setMediaItem(rows("liked")[1]); car.play()
+        car.setMediaItem(liked()[1]); car.play()
         until("why") { car.playerError?.message == "This video can't be played here." }
     }
 
@@ -200,18 +211,18 @@ class CarTest {
         app.player.look(null)
         until("and stops saying it") { car.mediaItemCount == 0 }
         say("play kesariya on vidzy")
-        until("found") { app.player.video.value != null && title()?.contains("found11") == true }
+        until("found") { now.startsWith("found0") && title() != null }
         val now = app.player.video.value!!.id
         say("nothing at all")
-        later(1); until("answered") { app.youTube.searched.contains("nothing at all") }
+        later(1); until("answered") { app.music.asked.contains("nothing at all") }
         later(1)
         assertEquals("what played goes on", now, app.player.video.value!!.id)
         assertNull(app.player.error.value)
     }
 
     @Test fun aLockedPhoneDoesNotStopTheCar() {
-        app.settings.background.value = false
-        car.setMediaItem(rows("liked")[0]); car.play()
+        app.settings.musicBackground.value = false
+        car.setMediaItem(liked()[0]); car.play()
         until("playing") { app.player.exo.playWhenReady }
         app.player.inCar = true
         app.player.onBackground()
@@ -219,46 +230,68 @@ class CarTest {
         app.player.inCar = false
         app.player.onBackground()
         assertFalse(app.player.exo.playWhenReady)
-        app.settings.background.value = true
+        app.settings.musicBackground.value = true
     }
 
     @Test fun nothingFoundAndNoConnectionSayWhy() {
         app.videos.offline = true
-        car.setMediaItem(rows("liked")[0]); car.prepare(); car.play()
+        car.setMediaItem(liked()[0]); car.prepare(); car.play()
         until("an error in words") { car.playerError?.message == "Check your internet connection." }
         assertEquals(Player.STATE_IDLE, car.playbackState)
         app.videos.offline = false
         car.prepare(); car.play()
-        until("trying again works") { car.playerError == null && title()!!.contains("like11") }
+        until("trying again works") { car.playerError == null && now.startsWith("inVLLM0") }
         app.player.close()
         car.setMediaItem(MediaItem.Builder().setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery("nothing at all").build()).build())
         until("says it found nothing") { app.player.session.playerError?.message == "Couldn't find that. Try other words." }
     }
 
-    @Test fun likeAndWatchLaterButtons() {
-        car.setMediaItem(rows("home")[0]); car.play()
+    @Test fun likeAndRadioButtons() {
+        car.setMediaItem(liked()[0]); car.play()
         until("playing") { app.player.watch.value != null }
-        until("buttons") { car.customLayout.size == 2 }
-        assertEquals(listOf("Like", "Watch later"), car.customLayout.map { it.displayName.toString() })
+        until("buttons") { car.customLayout.map { it.displayName.toString() } == listOf("Like", "Start radio") }
         car.sendCustomCommand(SessionCommand("com.keval.vids.LIKE", Bundle.EMPTY), Bundle.EMPTY)
-        until("liked") { app.library.isLiked(app.player.video.value!!.id) }
         until("the button follows") { car.customLayout.firstOrNull()?.displayName == "Liked" }
-        until("YouTube knows") { app.youTube.asked.any { it.contains("like/like") } }
+        assertTrue("never a like on the main channel", app.youTube.asked.none { it.contains("like/like") } && !app.library.isLiked(now))
+        // A video started on the phone keeps its own two.
+        app.player.open(video("onphone"))
+        until("a video's") { car.customLayout.map { it.displayName.toString() } == listOf("Like", "Watch later") }
     }
 
     @Test fun signInThatEndedShowsInTheLibrary() {
         app.youTube.ended = true
         app.account.syncNow()
         until("ended") { app.account.state.value.ended }
-        assertEquals("Your YouTube sign-in ended", titles("library")[0])
-        assertEquals("what's on the phone still shows", "Watched hist1______", titles("history")[0])
-        assertTrue("falls back to what everyone gets", "Popular 1" in titles("home"))
+        app.car.forget()
+        assertEquals("Your YouTube sign-in ended", titles("song:library")[0])
     }
 
     @Test fun carriesOnAfterARestart() {
-        val q = app.car.resume()!!
-        assertEquals("hist1".padEnd(11, '_'), q.videos.single().id)
-        assertNotNull(app.car.queue(rows("history")[4].mediaId))
+        assertNull(app.car.resume())
+        val mix = rows(rows("song:home")[0].mediaId)
+        app.library.played(video("last"))
+        assertEquals("last".padEnd(11, '_'), app.car.resume()!!.let { assertTrue(it.song); it.videos.single().id })
+        app.car.forget()
+        val q = app.car.queue(mix[4].mediaId)!!
+        assertEquals("the list is read again", 4, q.index)
+        assertEquals("last".padEnd(11, '_'), rows("song:played").first().mediaId.takeLast(11))
+    }
+
+    /** Swiped away on the phone: everything stops and the app is gone. In the car the music goes on. */
+    @Test fun swipedAwayEndsTheApp() {
+        car.setMediaItem(liked()[0]); car.play()
+        until("playing") { app.player.watch.value != null }
+        app.player.inCar = true
+        service.get().onTaskRemoved(null)
+        later(2)
+        assertEquals("the car is still listening", 0, app.ends)
+        assertTrue(app.player.exo.playWhenReady)
+        app.player.inCar = false
+        service.get().onTaskRemoved(null)
+        later(2)
+        assertEquals(1, app.ends)
+        assertNull(app.player.video.value)
+        assertFalse(app.player.exo.playWhenReady)
     }
 
     @Test fun onlyTrustedAppsMayBrowse() {
@@ -286,10 +319,10 @@ class CarTest {
     /** Home shows large pictures; a list you read stays a list. */
     @Test fun pagesYouLookThroughShowLargePictures() {
         fun style(id: String) = CarItems.of(app, com.keval.music.core.vids.CarNode(id, "x")).mediaMetadata.extras!!.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, 0)
-        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, style("home"))
-        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, style("topic:Cricket"))
-        assertEquals(0, style("history"))
-        assertEquals(0, style("playlist:x"))
+        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, style("song:home"))
+        assertEquals(MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, style("song:explore"))
+        assertEquals(0, style("song:played"))
+        assertEquals(0, style("song:g:VLx"))
     }
 
     /** A wide picture arrives whole on a square, one that is square already is left alone. */

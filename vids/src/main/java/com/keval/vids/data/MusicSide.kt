@@ -85,7 +85,13 @@ class MusicSide internal constructor(
         val me = withContext(Dispatchers.IO) { YtWeb(client, YtSite.YOUTUBE, cookies, gl = country, page = c.pageId).account() }
         val same = if (me.handle.isNotBlank() && c.handle.isNotBlank()) me.handle.equals(c.handle, true) else me.name == c.name
         if (!same) error("YouTube didn't switch to that channel, so nothing was changed.")
-        if (state.value.channel?.pageId != c.pageId) { outbox.clear(); library.setLikedSongs(emptyList()) }
+        val before = state.value.channel
+        if (before?.pageId != c.pageId) {
+            outbox.clear()
+            // Songs liked before there was a channel go to it now; another channel's own likes don't.
+            if (before != null) library.setLikedSongs(emptyList())
+            else library.data.value.likedSongs.asReversed().forEach { outbox.changed(Change.RATING, it.id, Change.LIKE) }
+        }
         prefs.edit().clear().putString("page", c.pageId).putString("name", c.name).putString("handle", c.handle).putString("photo", c.photo).apply()
         trial = null; links.clear()
         web = webOf(c.pageId)

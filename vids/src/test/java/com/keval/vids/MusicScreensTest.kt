@@ -16,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -142,17 +144,102 @@ class MusicScreensTest {
     @Test @Config(qualifiers = "w1280dp-h480dp-land-hdpi") fun rearScreen() { tour("rear", true) }
 
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun theVideoOfASong() {
+        app.music.filmed = true
         tour("video", true)
+        waitFor("its video is known") { player.hasVideo.value }
+        val song = player.video.value!!.id
+        shot("video-2-song")
         rule.onAllNodesWithText("Video").onLast().performClick(); rule.waitForIdle(); rule.mainClock.advanceTimeBy(600)
         assertFalse(player.coverOnly)
+        assertEquals("the music video itself", "c" + song.dropLast(1), player.video.value!!.id)
+        assertTrue("still music", player.upNext.value.song)
+        waitFor("the video") { player.watch.value != null }
         shot("video-3-video")
         rule.onNodeWithText("Song").performClick(); rule.waitForIdle()
         assertTrue(player.coverOnly)
+        assertEquals("and back", song, player.video.value!!.id)
         // A video from the other side is a video.
         rule.runOnUiThread { nav.openVideo(video("elsewhere")) }
         waitFor("the video") { player.watch.value?.video?.id == "elsewhere__" }
         assertFalse(player.coverOnly)
         assertTrue(app.library.data.value.songs.none { it.id == "elsewhere__" })
+    }
+
+    /** A song without a music video says so, and stays a song. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun aSongWithoutAVideo() {
+        rule.runOnUiThread { nav.tab = Nav.MUSIC }
+        start(true)
+        rule.runOnUiThread { nav.openSong(app.music.song(3)) }
+        waitFor("the song") { player.watch.value != null && player.upNext.value.queue.size > 5 }
+        rule.onAllNodesWithText("Video").onLast().performClick(); rule.waitForIdle()
+        assertTrue(player.coverOnly)
+        assertEquals("YouTube Music has no video for this song", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    /** Music opens in a circle out of the switch: halfway both sides are there, each in its own part. */
+    private fun circle(name: String, dark: Boolean) {
+        rule.runOnUiThread { (0 until 6).forEach { app.library.played(app.music.song(it, "old")) } }
+        start(dark)
+        waitFor("videos") { model.home(com.keval.vids.data.Feeds.ALL).items.isNotEmpty() }
+        shot("$name-0-video")
+        rule.runOnUiThread { nav.goSide(true) }; waitFor("Music") { seen("Listen again") }
+        rule.runOnUiThread { nav.goSide(false) }; rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { nav.goSide(true) }
+        rule.mainClock.advanceTimeBy(120)
+        rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/music-screens/$name-1-opens.png")
+        rule.mainClock.advanceTimeBy(80)
+        assertTrue("on its way: ${nav.side.value}", nav.side.value > 0.05f && nav.side.value < 0.98f)
+        rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/music-screens/$name-2-halfway.png")
+        rule.mainClock.advanceTimeBy(900)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(1f, nav.side.value, 0f)
+        assertFalse("the Video side is gone", seen("Subscriptions"))
+        shot("$name-3-music")
+    }
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun circleOnAPhone() = circle("circle-phone", true)
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun circleInTheLight() = circle("circle-light", false)
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi") fun circleOnATablet() = circle("circle-tablet", true)
+
+    /** Two apps in one: each side has its own You, settings, searches and history. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun eachSideHasItsOwn() {
+        rule.runOnUiThread { app.signIn(); (0 until 6).forEach { app.library.played(app.music.song(it, "old")) }; app.library.addSearch("a film"); app.library.addSearch("a song", song = true); nav.tab = 13 }
+        start(true)
+        waitFor("your music") { seen("Recently played") && seen("Playlists") }
+        shot("own-1-you")
+        rule.onNodeWithContentDescription("Music settings").performClick(); rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        assertTrue(seen("Music channel") && !seen("Add to YouTube history"))
+        shot("own-2-settings")
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("Clear played songs"))
+        assertTrue(seen("6 songs") && !seen("Clear watch history"))
+        shot("own-3-settings")
+        rule.onNodeWithText("Clear music searches").performScrollTo().performClick(); rule.waitForIdle()
+        assertEquals(listOf<String>() to listOf("a film"), app.library.data.value.let { it.songSearches to it.searches })
+        rule.runOnUiThread { nav.goSide(false); nav.openSettings() }; rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+        assertTrue(seen("Add to YouTube history") && !seen("Music channel"))
+        rule.runOnUiThread { nav.goSide(true); nav.push(Page.Search) }; rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("lata")
+        waitFor("YouTube Music's suggestions") { rule.mainClock.advanceTimeBy(100); seen("lata live") }
+        rule.onNodeWithText("lata live").performClick(); rule.waitForIdle()
+        assertEquals("lata live", app.library.data.value.songSearches.single())
+        assertEquals(listOf("a film"), app.library.data.value.searches)
+        rule.runOnUiThread { nav.push(Page.Played) }; rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        shot("own-4-history")
+        rule.onNodeWithContentDescription("Clear played songs").performClick(); rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+        rule.onNodeWithText("Clear in Vidzy").performClick()
+        waitFor("cleared") { app.library.data.value.songs.isEmpty() }
+    }
+
+    /** "More" beside a row opens all of it, down the page. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun moreShowsAllOfIt() {
+        rule.runOnUiThread { app.signIn(); nav.tab = 12 }
+        start(true)
+        waitFor("the library") { seen("Playlists") && seen("More") }
+        shot("more-1-library")
+        rule.onAllNodesWithText("More").onFirst().performClick()
+        waitFor("its page") { nav.stack.lastOrNull() is Page.MusicOf && seen("Shuffle").not() && seen("Playlists playlists") }
+        shot("more-2-all")
     }
 
     /** The line being sung stands under the name, the wave can be moved, and closing sends the cover back to the small player. */
@@ -249,7 +336,7 @@ class MusicScreensTest {
         shot("tv-8-light")
         val song = app.music.song(7)
         app.songs.known.put(song.id, com.keval.music.core.Lyrics(synced = listOf(com.keval.music.core.LyricLine(0, "First line of it"), com.keval.music.core.LyricLine(900_000, "And the second"))))
-        rule.runOnUiThread { nav.watchOpen = false; nav.push(Page.Settings) }
+        rule.runOnUiThread { nav.watchOpen = false; nav.push(Page.MusicSettings) }
         rule.mainClock.advanceTimeBy(1500); shot("tv-9-light-settings")
         rule.runOnUiThread { nav.pop(); app.settings.theme.value = 0; nav.openSong(song) }
         waitFor("the words") { seen("First line of it") }

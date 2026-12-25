@@ -18,6 +18,8 @@ data class Track(
     val art: String = "",
     /** Web page for sharing non-YouTube songs. */
     val link: String = "",
+    /** The id of its music video, when YouTube Music has one beside the song. */
+    val clip: String = "",
 ) {
     val isYouTube: Boolean get() = source == SOURCE_YOUTUBE
 

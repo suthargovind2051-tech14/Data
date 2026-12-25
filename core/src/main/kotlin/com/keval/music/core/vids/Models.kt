@@ -20,6 +20,8 @@ data class Video(
     val verified: Boolean = false,
     /** How much of it you watched on any device, in percent, when YouTube says. */
     val watched: Int = -1,
+    /** A song's music video, by its id, when YouTube Music has one beside it. */
+    val clip: String = "",
 ) {
     val url: String get() = "https://www.youtube.com/watch?v=$id"
     /** The thumbnail, or YouTube's standard one for the id. */

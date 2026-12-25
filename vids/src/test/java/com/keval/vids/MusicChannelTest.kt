@@ -104,6 +104,22 @@ class MusicChannelTest {
         assertEquals(0, yt.songPings.size)
     }
 
+    /** Before there's a channel for songs, a liked song stays in the app; choosing one takes it along. */
+    @Test fun likesFromBeforeStayHereAndComeAlong() {
+        val main = yt.liked.toList()
+        app.library.toggleLiked(video("early1"), song = true)
+        app.library.toggleLiked(video("early2"), song = true)
+        app.library.toggleLiked(video("gone"), song = true); app.library.toggleLiked(video("gone"), song = true)
+        assertNull(wait { app.account.sync() })
+        assertEquals("nothing on the main channel", main, yt.liked.toList())
+        assertTrue(yt.changes.isEmpty())
+        assertEquals("they show among Liked songs", listOf(id("early2"), id("early1")), app.songs.open(com.keval.music.core.vids.MusicCatalog.LIKED).shelves.flatMap { it.songs }.map { it.id }.take(2))
+        choose()
+        until("they came along") { yt.songLikes.toList() == listOf(id("early2"), id("early1")) }
+        assertEquals(main, yt.liked.toList())
+        until("kept here") { app.library.data.value.likedSongs.map { it.id }.toSet() == setOf(id("early1"), id("early2")) }
+    }
+
     @Test fun likesOfSongsGoThereAndAreKept() {
         choose()
         app.library.toggleLiked(video("tune"), song = true)

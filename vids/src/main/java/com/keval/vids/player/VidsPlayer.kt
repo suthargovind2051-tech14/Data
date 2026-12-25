@@ -329,6 +329,12 @@ class VidsPlayer(
         _picks.value++
     }
 
+    /** The same for a song: its radio goes on after it. */
+    fun pickSong(v: Video, queue: List<Video>? = null, from: String = "", startMs: Long? = null, title: String = "") {
+        openSong(v, queue, title, from = from, startMs = startMs)
+        _picks.value++
+    }
+
     /** Opens [v] and plays it, from where you stopped unless [startMs] is given. */
     fun open(v: Video, startMs: Long? = null, queue: List<Video>? = null, from: String? = null, title: String = "") = open(v, startMs, queue, from, title, false)
 
@@ -338,9 +344,67 @@ class VidsPlayer(
     /** Only the cover shows, so only the sound is loaded. */
     val coverOnly: Boolean get() = _upNext.value.song && !_picture.value
 
+    /** You asked for music videos (the switch on the player); songs that have one then play with it. */
+    private var wantPicture = false
+    /** Songs' music videos, by the song's id (blank: it has none), and the way back. */
+    private val clips = HashMap<String, String>()
+    private val songOf = HashMap<String, Video>()
+    private val _hasVideo = MutableStateFlow(false)
+    /** The song playing has a music video, so the switch to it works. */
+    val hasVideo: StateFlow<Boolean> = _hasVideo.asStateFlow()
+
+    /** A video itself rather than a song's cover. */
+    private fun ownVideo(v: Video) = "ytimg.com" in v.image && !library.data.value.apart.pictureOnly(v)
+    private fun clipOf(v: Video): String = v.clip.ifBlank { clips[v.id].orEmpty() }.takeIf { it != v.id }.orEmpty()
+    private fun seeVideo() { val v = _video.value; _hasVideo.value = v != null && _upNext.value.song && (v.id in songOf || clipOf(v).isNotBlank() || ownVideo(v)) }
+
+    /** The music video of [v], under the song's own names. */
+    private fun clipFor(v: Video): Video? = clipOf(v).ifBlank { null }?.let { c ->
+        songOf[c] = v
+        v.copy(id = c, thumb = "https://i.ytimg.com/vi/$c/hqdefault.jpg", clip = "")
+    }
+
+    /**
+     * Song or Video, as in YouTube Music: a song's music video takes its place at the same second,
+     * and the song comes back the same way. Either way it counts as music, never as a video.
+     */
     fun showPicture(on: Boolean) {
-        _picture.value = on
-        pictureTrack()
+        wantPicture = on
+        val v = _video.value ?: return
+        val other = if (on) clipFor(v) else songOf[v.id]
+        _picture.value = on && (other != null || v.id in songOf || ownVideo(v))
+        if (other == null || !_upNext.value.song) { pictureTrack(); besideSong(); return }
+        val at = exo.currentPosition.coerceAtLeast(0)
+        val on2 = exo.playWhenReady || _playing.value
+        _upNext.value = _upNext.value.swap(v.id, other)
+        open(other, at, null, null, "", false)
+        if (!on2) exo.playWhenReady = false
+    }
+
+    /** What's beside a song is only asked for once its video page shows. */
+    private fun besideSong() { if (_picture.value && _side.value.items.isEmpty() && relatedJob?.isActive != true) _video.value?.let { suggest(it.id) } }
+
+    /** Asks YouTube Music whether the song playing has a music video, unless the radio already said so. */
+    private fun findClip(v: Video) {
+        clipJob?.cancel()
+        if (!_upNext.value.song || v.id in clips || v.clip.isNotBlank() || v.id in songOf || ownVideo(v)) { seeVideo(); return }
+        clipJob = scope.launch {
+            mixJob?.join()
+            if (v.id !in clips) clips[v.id] = withContext(Dispatchers.IO) { runCatching { music().clip(v.id) }.getOrNull() } ?: return@launch
+            seeVideo()
+            if (wantPicture && !_picture.value && _video.value?.id == v.id && clipOf(v).isNotBlank()) showPicture(true)
+        }
+    }
+    private var clipJob: Job? = null
+
+    /** The sound of songs was set to another size: the one playing changes too. */
+    fun soundChanged() { if (_upNext.value.song) reload() }
+
+    /** The smaller sound for songs, when Music's settings ask for it on this connection. */
+    private fun sound(w: Watch): Watch {
+        if (!_upNext.value.song) return w
+        val url = when (if (metered()) settings.musicMobile.value else settings.musicWifi.value) { 1 -> w.audioNormal; 2 -> w.audioLow; else -> "" }
+        return if (url.isBlank() || w.audioUrl.isBlank()) w else w.copy(audioUrl = url)
     }
 
     private fun pictureTrack() {
@@ -350,11 +414,18 @@ class VidsPlayer(
     }
 
     /** A song from the Music side, in [queue] or by itself; YouTube Music's radio goes on after it. */
-    fun openSong(v: Video, queue: List<Video>? = null, title: String = "") {
+    fun openSong(v: Video, queue: List<Video>? = null, title: String = "", radio: Boolean = false, from: String = "", startMs: Long? = null) {
         // Music videos have a wide picture of the video; songs have a cover.
-        _picture.value = "ytimg.com" in v.image
-        open(v, null, queue, "", title, true)
+        wantPicture = ownVideo(v) && !settings.songsOnly.value
+        asked = radio
+        open(v, startMs, queue, from, title, true)
     }
+
+    /** The radio of the song playing, from where it is. */
+    fun openRadio(v: Video) { asked = true; _upNext.value = UpNext().open(v).inMix(emptyList(), "", MusicCatalog.RADIO + v.id); growMix() }
+
+    /** "Start radio": it goes on also when songs aren't set to go on by themselves. */
+    private var asked = false
 
     /** Plays right after this one. */
     fun playNext(v: Video) { _upNext.value = _upNext.value.after(v) }
@@ -362,8 +433,14 @@ class VidsPlayer(
     /** What's left of the list, in another order. */
     fun shuffle() { _upNext.value = _upNext.value.shuffled() }
 
-    private fun open(v: Video, startMs: Long?, queue: List<Video>?, from: String?, title: String, song: Boolean) {
+    private fun open(pick: Video, startMs: Long?, queue: List<Video>?, from: String?, title: String, song: Boolean) {
+        var v = pick
         _upNext.value = _upNext.value.open(v, queue, from, title).let { if (song) it.inMix(queue.orEmpty(), title, MusicCatalog.RADIO + v.id) else it }
+        if (_upNext.value.song) {
+            // The next song shows what you chose on the switch, when it has it.
+            (if (wantPicture) clipFor(v) else songOf[v.id])?.let { o -> _upNext.value = _upNext.value.swap(v.id, o); v = o }
+            _picture.value = wantPicture && (v.id in songOf || ownVideo(v))
+        } else _picture.value = false
         pictureTrack()
         waitingForNext = false
         mixJob?.cancel()
@@ -400,7 +477,9 @@ class VidsPlayer(
         slow = 0
         pace.fresh()
         // Trying the same one again keeps what's beside it.
-        if (!same || _side.value.items.isEmpty()) suggest(v.id)
+        if (coverOnly) { relatedJob?.cancel(); moreRelated = null; _side.value = Side() }
+        else if (!same || _side.value.items.isEmpty()) suggest(v.id)
+        findClip(v)
         exo.stop()
         exo.clearMediaItems()
         // Pressing pause while the video loads counts: it opens paused.
@@ -420,12 +499,13 @@ class VidsPlayer(
                 // A song's still picture opened from anywhere is a song too, here and to YouTube.
                 val toMusic = isSong || library.data.value.apart.pictureOnly(w.video)
                 library.watched(full.video, toMusic)
-                if (toMusic) library.played(full.video)
+                // A music video opened from its song is the same song on the list.
+                if (toMusic) library.played(songOf[v.id] ?: full.video)
                 val durMs = full.video.durationSec * 1000
                 // Where you stopped here, else where YouTube says you stopped on another device.
                 val saved = library.position(v.id).takeIf { it > 0 } ?: v.watched.takeIf { it in 1..94 }?.let { durMs * it / 100 } ?: 0L
                 val resume = saved.takeIf { it > 5_000 && (durMs == 0L || it < durMs - 15_000) } ?: 0L
-                val start = startMs ?: if (full.video.live || isSong) 0 else resume
+                val start = startMs?.let { if (durMs > 0 && it > durMs - 5_000) 0L else it } ?: if (full.video.live || isSong) 0 else resume
                 time.begin(full.video, start, song = toMusic)
                 play(full, start, exo.playWhenReady)
             } catch (e: CancellationException) {
@@ -479,7 +559,7 @@ class VidsPlayer(
 
     /** What plays next starts at once: its details are asked for while this one plays. */
     private fun getNextReady() {
-        if (_loop.value || !settings.autoplay.value && _upNext.value.left.isEmpty()) return
+        if (_loop.value || !_upNext.value.song && !settings.autoplay.value && _upNext.value.left.isEmpty()) return
         val next = _upNext.value.next() ?: return
         // Once it's clear this one is being watched, not skipped through.
         if (exo.currentPosition > 10_000 || exo.duration in 1..30_000) details.ahead(next.id)
@@ -531,10 +611,13 @@ class VidsPlayer(
     private fun growMix() {
         val up = _upNext.value
         if (up.mix.isBlank() || up.left.size > 5) return
+        if (up.song && !settings.musicAutoplay.value && !asked) return
         val last = up.queue.lastOrNull()?.id ?: return
         mixJob = scope.launch {
             val more = mix(up.mix, last, PlaylistItem.url(up.mix, last))
-            if (_upNext.value.mix == up.mix && more.isNotEmpty()) _upNext.value = _upNext.value.inMix(more, up.title, up.mix)
+            more.forEach { m -> if (m.clip.isNotBlank()) clips[m.id] = m.clip }
+            if (_upNext.value.mix == up.mix && more.isNotEmpty()) _upNext.value = _upNext.value.inMix(more.filter { songOf[_upNext.value.current?.id]?.id != it.id }, up.title, up.mix)
+            seeVideo()
             mixJob = null
             goOn()
         }
@@ -664,7 +747,7 @@ class VidsPlayer(
     private fun play(w: Watch, startMs: Long, playNow: Boolean) {
         val picture = if (w.hls.isNotBlank()) null else choose(w)
         _source.value = picture
-        exo.setMediaSource(Sources.build(dataSources, w, picture, _caption.value), startMs)
+        exo.setMediaSource(Sources.build(dataSources, sound(w), picture, _caption.value), startMs)
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, _caption.value == null)
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !visible || coverOnly)
@@ -771,7 +854,19 @@ class VidsPlayer(
         _error.value = null
         _loading.value = false
         _upNext.value = UpNext()
+        _picture.value = false
+        clipJob?.cancel()
+        seeVideo()
     }
+
+    /** The app is being closed for good: nothing plays on, and what was watched is written down. */
+    fun stopForGood() {
+        exo.pause()
+        close()
+        controller?.let { MediaController.releaseFuture(it) }
+        controller = null
+    }
+    val carThere: Boolean get() = inCar || carConnected()
 
     private fun savePosition() {
         val w = _watch.value ?: return
@@ -868,7 +963,7 @@ class VidsPlayer(
 
     /** One that can't be played (private, taken down) doesn't end the drive: nobody is looking, so the next one plays. */
     private fun passOver() {
-        if (!followed || visible || !settings.autoplay.value || skipped >= 3 || !exo.playWhenReady) return
+        if (!followed || visible || !_upNext.value.song && !settings.autoplay.value || skipped >= 3 || !exo.playWhenReady) return
         skipped++
         val id = _video.value?.id
         scope.launch { if (_video.value?.id == id) next() }
@@ -906,7 +1001,8 @@ class VidsPlayer(
     /** The app left the screen (not into picture in picture). */
     fun onBackground() {
         visible = false
-        if (!settings.background.value && !inCar && !carConnected()) {
+        val goesOn = if (_upNext.value.song) settings.musicBackground.value else settings.background.value
+        if (!goesOn && !inCar && !carConnected()) {
             exo.pause()
         } else {
             // Only the sound keeps loading while nobody sees the picture.

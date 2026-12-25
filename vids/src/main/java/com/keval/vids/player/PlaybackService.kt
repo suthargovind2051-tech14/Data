@@ -25,6 +25,8 @@ import com.google.common.util.concurrent.SettableFuture
 import com.keval.music.core.YouTubeLinks
 import com.keval.music.core.vids.CarNode
 import com.keval.music.core.vids.CarQueue
+import com.keval.music.core.vids.CarMenus
+import com.keval.music.core.vids.CarSongs
 import com.keval.music.core.vids.CarTree
 import com.keval.music.core.vids.CarVoice
 import com.keval.music.core.vids.Video
@@ -78,37 +80,48 @@ class PlaybackService : MediaLibraryService() {
         app.car.changed = { id -> scope.launch { s.notifyChildrenChanged(id, Int.MAX_VALUE, null) } }
         // The Like and Watch later buttons follow the video and your account.
         scope.launch {
-            combine(app.player.video, app.library.data) { v, d -> Triple(v?.id, v != null && d.likes(v.id), d.later.any { it.id == v?.id }) }
+            combine(app.player.video, app.library.data, app.player.upNext) { v, d, up -> if (v == null) null else Triple(d.likes(v.id), d.later.any { it.id == v.id }, up.song) }
                 .distinctUntilChanged()
-                .collect { (id, liked, later) -> s.setCustomLayout(if (id == null) ImmutableList.of() else buttons(liked, later)) }
+                .collect { s.setCustomLayout(it?.let { (liked, later, song) -> buttons(liked, later, song) } ?: ImmutableList.of()) }
         }
         // Lists already open in the car follow what changes on the phone or after a sync.
         scope.launch {
-            app.library.data.map { d -> listOf(d.history.map { it.video.id }, d.liked.map { it.id }, d.later.map { it.id }, d.ytPlaylists) }
+            app.library.data.map { it.songs.map { v -> v.id } }
                 .distinctUntilChanged().drop(1)
-                .collect { listOf(CarTree.LIBRARY, CarTree.HISTORY, CarTree.LIKED, CarTree.LATER).forEach { s.notifyChildrenChanged(it, Int.MAX_VALUE, null) } }
+                .collect { s.notifyChildrenChanged(CarSongs.PLAYED, Int.MAX_VALUE, null) }
         }
         scope.launch {
-            app.account.state.map { it.signedIn to it.ended }.distinctUntilChanged().drop(1).collect {
+            combine(app.account.state, app.account.music.state) { a, m -> Triple(a.signedIn, a.ended, m.channel?.pageId) }.distinctUntilChanged().drop(1).collect {
                 app.car.forget()
-                listOf(CarTree.HOME, CarTree.SUBS, CarTree.LIBRARY, CarTree.EXPLORE).forEach { id -> s.notifyChildrenChanged(id, Int.MAX_VALUE, null) }
+                listOf(CarSongs.HOME, CarSongs.PLAYED, CarSongs.LIBRARY, CarSongs.EXPLORE).forEach { id -> s.notifyChildrenChanged(id, Int.MAX_VALUE, null) }
             }
         }
     }
 
-    private fun buttons(liked: Boolean, later: Boolean): ImmutableList<CommandButton> = ImmutableList.of(
+    private fun buttons(liked: Boolean, later: Boolean, song: Boolean): ImmutableList<CommandButton> = ImmutableList.of(
         CommandButton.Builder(if (liked) CommandButton.ICON_THUMB_UP_FILLED else CommandButton.ICON_THUMB_UP_UNFILLED)
             .setDisplayName(if (liked) "Liked" else "Like").setSessionCommand(LIKE).build(),
-        CommandButton.Builder(if (later) CommandButton.ICON_BOOKMARK_FILLED else CommandButton.ICON_BOOKMARK_UNFILLED)
+        if (song) CommandButton.Builder(CommandButton.ICON_RADIO).setDisplayName("Start radio").setSessionCommand(RADIO).build()
+        else CommandButton.Builder(if (later) CommandButton.ICON_BOOKMARK_FILLED else CommandButton.ICON_BOOKMARK_UNFILLED)
             .setDisplayName(if (later) "Saved to Watch later" else "Watch later").setSessionCommand(LATER).build(),
     )
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
+    /**
+     * The app was swiped away from the recent apps: it ends altogether, sound and notification with
+     * it. Only a car goes on playing, as its own screen is still in use.
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        VidsApp.app.library.saveNow()
-        val p = session?.player
-        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
+        app.library.saveNow()
+        if (app.player.carThere) return
+        app.player.stopForGood()
+        app.library.saveNow()
+        session?.release()
+        session = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        app.endSoon()
     }
 
     override fun onDestroy() {
@@ -140,7 +153,7 @@ class PlaybackService : MediaLibraryService() {
             if (Callers.isCar(controller)) app.player.inCar = true
             val b = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
             val all = if (Callers.mayBrowse(this@PlaybackService, controller)) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else SessionCommands.EMPTY
-            return b.setAvailableSessionCommands(all.buildUpon().add(LIKE).add(LATER).build()).build()
+            return b.setAvailableSessionCommands(all.buildUpon().add(LIKE).add(LATER).add(RADIO).build()).build()
         }
 
         override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
@@ -212,7 +225,7 @@ class PlaybackService : MediaLibraryService() {
 
         /** Play was pressed with nothing open (after a restart, from the car or a headset): the last video. */
         override fun onPlaybackResumption(mediaSession: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaItemsWithStartPosition> = later {
-            val q = app.car.resume() ?: throw UnsupportedOperationException("Nothing watched yet")
+            val q = app.car.resume() ?: throw UnsupportedOperationException("Nothing played yet")
             MediaItemsWithStartPosition(q.videos.map { CarItems.video(it, CarTree.videoId(q.from, it.id)) }, 0, C.TIME_UNSET)
         }
 
@@ -220,6 +233,7 @@ class PlaybackService : MediaLibraryService() {
             val v = app.player.video.value
             val ok = v != null && when (customCommand.customAction) {
                 LIKE.customAction -> { if (app.player.upNext.value.song) app.library.toggleLiked(v, song = true) else app.library.toggleLiked(v); true }
+                RADIO.customAction -> { app.player.openRadio(v); true }
                 LATER.customAction -> { app.library.toggleLater(v); true }
                 else -> false
             }
@@ -241,10 +255,10 @@ class PlaybackService : MediaLibraryService() {
 
     private fun find(item: MediaItem): CarQueue? {
         val ask = item.requestMetadata
-        CarTree.parseVideo(item.mediaId)?.let { return app.car.queue(item.mediaId) }
+        CarTree.parseVideo(item.mediaId)?.let { (from, _) -> return if (from.startsWith(CarSongs.SONG)) app.car.queue(item.mediaId) else app.videoMenus.queue(item.mediaId) }
         ask.mediaUri?.let { uri -> YouTubeLinks.videoId(uri.toString())?.let { return CarQueue(listOf(Video(it, "")), 0, "") } }
         if (ask.searchQuery == null && item.mediaId.isNotBlank()) return CarItems.video(item)?.let { CarQueue(listOf(it), 0, "") }
-        return app.voice(ask.searchQuery, ask.extras)
+        return app.car.asked(ask.searchQuery, ask.extras)
     }
 
     private var syncing = false
@@ -269,12 +283,13 @@ class PlaybackService : MediaLibraryService() {
     private companion object {
         val LIKE = SessionCommand("com.keval.vids.LIKE", Bundle.EMPTY)
         val LATER = SessionCommand("com.keval.vids.WATCH_LATER", Bundle.EMPTY)
+        val RADIO = SessionCommand("com.keval.vids.RADIO", Bundle.EMPTY)
         const val RECENT = "recent"
     }
 }
 
 /** What to play for a spoken request, with what the assistant made of it. */
-fun VidsApp.voice(query: String?, extras: Bundle?): CarQueue? = car.voice(
+fun CarMenus.asked(query: String?, extras: Bundle?): CarQueue? = voice(
     CarVoice.ask(
         query, BuildConfig.APP_NAME,
         title = extras?.getString(MediaStore.EXTRA_MEDIA_TITLE), artist = extras?.getString(MediaStore.EXTRA_MEDIA_ARTIST),

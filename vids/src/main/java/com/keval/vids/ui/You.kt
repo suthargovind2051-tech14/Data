@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -152,7 +153,7 @@ fun YouScreen(nav: Nav) {
                 IconButton(onClick = { nav.push(Page.Settings) }) { Icon(Icons.Outlined.Settings, "Settings", tint = V.ink) }
             }
         }
-        item { AccountHeader() }
+        item { AccountHeader(music = false) }
         item { SectionHeader("History", if (data.videos.isNotEmpty()) "View all" else null) { nav.push(Page.Saved("history")) } }
         item {
             val recent = data.videos.filter { !it.video.short }.take(15)
@@ -187,9 +188,49 @@ fun YouScreen(nav: Nav) {
     }
 }
 
+/** You on the Music side: your songs, playlists and the channel they belong to. */
+@Composable
+fun MusicYouScreen(model: AppModel, nav: Nav) {
+    val app = VidsApp.app
+    val data by app.library.data.collectAsState()
+    val ctx = LocalContext.current
+    val signedIn = app.account.state.collectAsState().value.signedIn
+    val channel by app.account.music.state.collectAsState()
+    val pager = model.musicLibrary()
+    LaunchedEffect(pager) { pager.ensure() }
+    var menu by remember { mutableStateOf<Video?>(null) }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                SearchAction(nav)
+                IconButton(onClick = { nav.push(Page.MusicSettings) }) { Icon(Icons.Outlined.Settings, "Music settings", tint = V.ink) }
+            }
+        }
+        item { AccountHeader(music = true) }
+        item { SectionHeader("Recently played", if (data.songs.isNotEmpty()) "View all" else null) { nav.push(Page.Played) } }
+        item {
+            if (data.songs.isEmpty()) Text("Songs you play show up here.", style = Type.body, color = V.ink2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(data.songs.take(20), key = { it.id }) { v -> MusicCard(com.keval.music.core.vids.MusicItem.Song(v), 132.dp) { nav.openSong(v) } }
+            }
+        }
+        val lists = pager.items.firstOrNull { it.title == "Playlists" }
+        if (lists != null) item(key = "lists") { Box(Modifier.padding(top = 10.dp)) { Shelf(lists, nav) { menu = it } } }
+        item { HorizontalDivider(color = V.line, thickness = 0.5.dp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)) }
+        if (signedIn || data.likedSongs.isNotEmpty()) item { ListRow(Icons.Outlined.ThumbUp, "Liked songs") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) } }
+        item { ListRow(Icons.Outlined.History, "History") { nav.push(Page.Played) } }
+        item { ListRow(Icons.Outlined.LibraryMusic, "Library") { nav.goTab(12) } }
+        if (signedIn) item { ValueRow("Music channel", musicLine(channel)) { if (channel.channel == null) setUpMusic(ctx) else nav.push(Page.MusicSettings) } }
+        item { ListRow(Icons.Outlined.Settings, "Music settings") { nav.push(Page.MusicSettings) } }
+        item { Spacer(Modifier.height(24.dp)); DockRoom() }
+    }
+    menu?.let { SongMenu(it, nav) { menu = null } }
+}
+
 /** Your YouTube account at the top of You: sign in, or who you are and when it last synced. */
 @Composable
-private fun AccountHeader() {
+private fun AccountHeader(music: Boolean) {
     val account = VidsApp.app.account
     val st by account.state.collectAsState()
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
@@ -200,7 +241,7 @@ private fun AccountHeader() {
                 Text(if (st.signedIn) st.name.ifBlank { "Your channel" } else "You", style = Type.header.copy(fontSize = 24.sp, lineHeight = 30.sp), color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
-                        !st.signedIn -> "Sign in to bring your YouTube likes, playlists and subscriptions"
+                        !st.signedIn -> if (music) "Sign in to bring your YouTube Music likes, playlists and artists" else "Sign in to bring your YouTube likes, playlists and subscriptions"
                         st.syncing -> "${st.handle.ifBlank { "Signed in" }} · Syncing with YouTube"
                         else -> "${st.handle.ifBlank { "Signed in" }} · Synced ${ago(st.lastSync)}"
                     },
@@ -303,6 +344,13 @@ private val QUALITY_MODES = listOf(
     Triple(2, "Data saver", "Lower picture quality"),
 )
 
+/** How much of the sound a song keeps. */
+internal val SOUND_MODES = listOf(
+    Triple(0, "High", "The best sound YouTube has"),
+    Triple(1, "Normal", "Hard to tell apart, uses less data"),
+    Triple(2, "Data saver", "Uses the least data"),
+)
+
 /** What the microphone listens for. */
 val VOICE_LANGUAGES = listOf(
     Triple(0, "This device's language", "What you chose in Android's settings"),
@@ -317,8 +365,9 @@ val LAYOUTS = listOf(
     Triple(2, "TV", "For a big screen and a remote"),
 )
 
+/** The settings of one side of the app: [music] shows those of the Music side, as YouTube Music has its own. */
 @Composable
-fun SettingsScreen(nav: Nav) {
+fun SettingsScreen(nav: Nav, music: Boolean = false) {
     val app = VidsApp.app
     val s = app.settings
     val wifi by s.wifiMode.flow.collectAsState()
@@ -329,6 +378,13 @@ fun SettingsScreen(nav: Nav) {
     val skip by s.skipSec.flow.collectAsState()
     val theme by s.theme.flow.collectAsState()
     val ytHistory by s.ytHistory.flow.collectAsState()
+    val songHistory by s.musicHistory.flow.collectAsState()
+    val songBackground by s.musicBackground.flow.collectAsState()
+    val songAutoplay by s.musicAutoplay.flow.collectAsState()
+    val songsOnly by s.songsOnly.flow.collectAsState()
+    val songWords by s.songWords.flow.collectAsState()
+    val songWifi by s.musicWifi.flow.collectAsState()
+    val songMobile by s.musicMobile.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
     val voice by s.voiceLang.flow.collectAsState()
     val speak by s.speak.flow.collectAsState()
@@ -339,11 +395,11 @@ fun SettingsScreen(nav: Nav) {
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Settings", onBack = { nav.pop() })
+        TopBar(if (music) "Music settings" else "Settings", onBack = { nav.pop() })
         val account = app.account
         val st by account.state.collectAsState()
         val sent by account.sent.collectAsState()
-        val music by account.music.state.collectAsState()
+        val channel by account.music.state.collectAsState()
         val songsSent by account.music.sent.collectAsState()
         LazyColumn(Modifier.weight(1f)) {
             item { Group("Account") }
@@ -356,12 +412,15 @@ fun SettingsScreen(nav: Nav) {
                         if (st.syncing) "Syncing..." else "History, likes, Watch later, playlists and subscriptions · ${if (st.lastSync > 0) "synced ${ago(st.lastSync)}" else "not synced yet"}",
                     ) { account.syncNow() }
                 }
-                item { SwitchRow("Add to YouTube history", "What you watch and search for here goes into your YouTube history", ytHistory) { s.ytHistory.value = it } }
-                item { ValueRow("Your videos on YouTube", Outbox.line(sent)) { pick = "sent" } }
+                if (music) {
+                    item { ValueRow("Music channel", musicLine(channel)) { if (channel.channel == null) setUpMusic(ctx) else pick = "music" } }
+                    if (channel.channel != null) item { SwitchRow("Add to YouTube Music history", "Songs you play here teach YouTube Music your taste", songHistory) { s.musicHistory.value = it } }
+                    if (channel.channel != null && !channel.stopped) item { ValueRow("Your songs on YouTube Music", Outbox.songs(songsSent)) { pick = "songs" } }
+                } else {
+                    item { SwitchRow("Add to YouTube history", "What you watch and search for here goes into your YouTube history", ytHistory) { s.ytHistory.value = it } }
+                    item { ValueRow("Your videos on YouTube", Outbox.line(sent)) { pick = "sent" } }
+                }
                 item { ValueRow("Sign out", "Your likes and subscriptions stay in $APP_NAME") { account.signOut() } }
-                item { Group("Music") }
-                item { ValueRow("Music channel", musicLine(music)) { pick = if (music.channel == null) null else "music"; if (music.channel == null) setUpMusic(ctx) } }
-                if (music.channel != null && !music.stopped) item { ValueRow("Your songs on YouTube Music", Outbox.songs(songsSent)) { pick = "songs" } }
             } else {
                 item { ValueRow("Sign in to YouTube", "Sync your history, likes, Watch later, playlists and subscriptions, and comment") { account.requestSignIn() } }
                 item {
@@ -375,20 +434,34 @@ fun SettingsScreen(nav: Nav) {
             item { Group("General") }
             item { ValueRow("Appearance", listOf("Use device theme", "Light theme", "Dark theme")[theme.coerceIn(0, 2)]) { pick = "theme" } }
             item { ValueRow("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { pick = "layout" } }
-            item { ValueRow("Double-tap to seek", "$skip seconds") { pick = "skip" } }
+            if (!music) item { ValueRow("Double-tap to seek", "$skip seconds") { pick = "skip" } }
             item { ValueRow("Voice search language", VOICE_LANGUAGES[voice.coerceIn(0, 2)].second) { pick = "voice" } }
             item { SwitchRow("Spoken replies", "$APP_NAME says what it plays when you ask with its microphone", speak) { s.speak.value = it } }
-            item { SwitchRow("Picture-in-picture", "Keep watching in a small window when you leave the app", pip) { s.pip.value = it } }
-            item { Group("Autoplay") }
-            item { SwitchRow("Autoplay next video", "When a video ends, play the next one", autoplay) { s.autoplay.value = it } }
-            item { Group("Video quality preferences") }
-            item { ValueRow("On mobile networks", QUALITY_MODES[mobile.coerceIn(0, 2)].second) { pick = "mobile" } }
-            item { ValueRow("On Wi-Fi", QUALITY_MODES[wifi.coerceIn(0, 2)].second) { pick = "wifi" } }
-            item { Group("Background play") }
-            item { SwitchRow("Background play", "Keep the sound playing with the screen off or in other apps", background) { s.background.value = it } }
-            item { Group("Manage all history") }
-            item { ValueRow("Clear watch history", "${data.videos.size} videos") { pick = "clearHistory" } }
-            item { ValueRow("Clear search history", "${data.searches.size} searches") { app.library.clearSearches() } }
+            if (music) {
+                item { Group("Playing") }
+                item { SwitchRow("Autoplay similar songs", "When your list ends, songs like it go on", songAutoplay) { s.musicAutoplay.value = it } }
+                item { SwitchRow("Don't play music videos", "Music videos open with their cover and play only their sound", songsOnly) { s.songsOnly.value = it } }
+                item { SwitchRow("Lyrics in the player", "The line being sung shows under the cover", songWords) { s.songWords.value = it } }
+                item { SwitchRow("Background play", "Keep the music playing with the screen off or in other apps", songBackground) { s.musicBackground.value = it } }
+                item { Group("Sound quality") }
+                item { ValueRow("On mobile networks", SOUND_MODES[songMobile.coerceIn(0, 2)].second) { pick = "songMobile" } }
+                item { ValueRow("On Wi-Fi", SOUND_MODES[songWifi.coerceIn(0, 2)].second) { pick = "songWifi" } }
+                item { Group("History") }
+                item { ValueRow("Clear played songs", data.songs.size.let { n -> if (n == 1) "1 song" else "$n songs" }) { pick = "clearSongs" } }
+                item { ValueRow("Clear music searches", data.songSearches.size.let { n -> if (n == 1) "1 search" else "$n searches" }) { app.library.clearSearches(song = true) } }
+            } else {
+                item { SwitchRow("Picture-in-picture", "Keep watching in a small window when you leave the app", pip) { s.pip.value = it } }
+                item { Group("Autoplay") }
+                item { SwitchRow("Autoplay next video", "When a video ends, play the next one", autoplay) { s.autoplay.value = it } }
+                item { Group("Video quality preferences") }
+                item { ValueRow("On mobile networks", QUALITY_MODES[mobile.coerceIn(0, 2)].second) { pick = "mobile" } }
+                item { ValueRow("On Wi-Fi", QUALITY_MODES[wifi.coerceIn(0, 2)].second) { pick = "wifi" } }
+                item { Group("Background play") }
+                item { SwitchRow("Background play", "Keep the sound playing with the screen off or in other apps", background) { s.background.value = it } }
+                item { Group("Manage all history") }
+                item { ValueRow("Clear watch history", "${data.videos.size} videos") { pick = "clearHistory" } }
+                item { ValueRow("Clear search history", data.searches.size.let { n -> if (n == 1) "1 search" else "$n searches" }) { app.library.clearSearches() } }
+            }
             item { Group("About") }
             item { ValueRow("App update", updateSetting(update, version)) { nav.push(Page.Update) } }
             item {
@@ -409,6 +482,9 @@ fun SettingsScreen(nav: Nav) {
         "layout" -> Picker("Screen layout", LAYOUTS, layout, onDismiss = { pick = null }) { s.layout.value = it }
         "theme" -> Picker("Appearance", listOf(Triple(0, "Use device theme", ""), Triple(1, "Light theme", ""), Triple(2, "Dark theme", "")), theme, onDismiss = { pick = null }) { s.theme.value = it }
         "clearHistory" -> ClearHistorySheet(onDismiss = { pick = null })
+        "clearSongs" -> ClearSongsSheet { pick = null }
+        "songWifi" -> Picker("Sound quality on Wi-Fi", SOUND_MODES, songWifi, onDismiss = { pick = null }) { s.musicWifi.value = it; app.player.soundChanged() }
+        "songMobile" -> Picker("Sound quality on mobile networks", SOUND_MODES, songMobile, onDismiss = { pick = null }) { s.musicMobile.value = it; app.player.soundChanged() }
         "sent" -> SentSheet(onDismiss = { pick = null })
         "songs" -> SentSheet(songs = true, onDismiss = { pick = null })
         "music" -> Picker("Music channel", MUSIC_CHOICES, -1, onDismiss = { pick = null }) { musicChoice(it, ctx) }
@@ -479,6 +555,11 @@ fun ClearHistorySheet(onDismiss: () -> Unit) {
     )
     Picker("Clear watch history?", options, -1, onDismiss) { if (it > 0) account.clearHistory(onYouTube = it == 2) }
 }
+
+/** Clearing the Music side's list; YouTube Music keeps its own. */
+@Composable
+fun ClearSongsSheet(onDismiss: () -> Unit) =
+    Picker("Clear played songs?", listOf(Triple(1, "Clear in $APP_NAME", "Your history on YouTube Music stays"), Triple(0, "Cancel", "")), -1, onDismiss) { if (it == 1) VidsApp.app.library.clearSongs() }
 
 @Composable
 private fun Group(title: String) {

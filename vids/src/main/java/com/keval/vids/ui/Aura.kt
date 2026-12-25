@@ -172,6 +172,7 @@ private fun DrawScope.soft(t: Tint, alpha: Float) {
 /** The page's backdrop: the light of the picture at [url], melting into the page's own colour. A new picture comes in over the one before. */
 fun Modifier.aura(url: String?, reach: Float = 0.9f): Modifier = composed {
     val c = V
+    if (c.clean) return@composed background(c.bg)
     val next = rememberTint(url)
     var under by remember { mutableStateOf<Tint?>(null) }
     var over by remember { mutableStateOf(next) }

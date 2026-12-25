@@ -300,7 +300,7 @@ class TouchScreensTest {
         start()
         waitFor("Shorts") { model.shorts.items.isNotEmpty() }
         rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
-        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Suggested 1")) and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Bollywood"))).performScrollToNode(androidx.compose.ui.test.hasText("Mix - Evening drive"))
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Mix - Evening drive"))
         shot("$name-mix-1-home")
         rule.onNodeWithText("Mix - Evening drive").performClick()
         waitFor("the Mix's songs") { app.player.upNext.value.left.size == 8 }
@@ -513,8 +513,8 @@ class TouchScreensTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun signedOutPhone() {
         start(signedIn = false)
         assertTrue(seen("Popular 1"))
-        // The page, the big cards, then the chips.
-        rule.onAllNodes(hasScrollToNodeAction())[2].performScrollToNode(hasText("Cricket"))
+        // The page, then the chips.
+        rule.onAllNodes(hasScrollToNodeAction())[1].performScrollToNode(hasText("Cricket"))
         rule.onNodeWithText("Cricket").assertIsDisplayed()
         shot("phone-4-signed-out")
     }
@@ -523,7 +523,7 @@ class TouchScreensTest {
 
     private fun musicChannel(name: String, dark: Boolean) {
         start(dark = dark)
-        rule.runOnIdle { nav.push(Page.Settings) }
+        rule.runOnIdle { nav.goSide(true); nav.push(Page.MusicSettings) }
         rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
         rule.onNodeWithText("Music channel").performScrollTo().assertIsDisplayed()
         shot("$name-12-music-off")
