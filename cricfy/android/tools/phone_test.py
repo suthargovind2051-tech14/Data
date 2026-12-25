@@ -42,7 +42,7 @@ def check(name):
 def notes(): return sh('dumpsys notification --noredact')
 def set_clock(t): sh('settings put global auto_time 0'); sh('date ' + t.astimezone(timezone.utc).strftime('%m%d%H%M%Y.%S') + '; am broadcast -a android.intent.action.TIME_SET > /dev/null 2>&1')
 
-adb('root'); time.sleep(3); adb('wait-for-device'); sh('setprop persist.sys.timezone Asia/Kolkata'); sh('settings put system screen_off_timeout 1800000'); adb('logcat', '-c')
+adb('root'); time.sleep(3); adb('wait-for-device'); sh('settings put system screen_off_timeout 1800000'); adb('logcat', '-c')
 
 @check('The release build installs and opens')
 def _():
