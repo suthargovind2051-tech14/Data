@@ -5,7 +5,7 @@ An Android video app (phone, tablet, TV, rear seat screen, Android Auto) in Kotl
 Read `HANDOFF.md` first. It holds what the app does, how to build, test and publish it, known issues, and how the owner likes to work.
 
 - `core/` is the engine (plain Kotlin), `vids/` is the app.
-- Build: `VIDS_BUILD=<n> ./gradlew :vids:assembleRelease`. The next build number is 114.
+- Build: `VIDS_BUILD=<n> ./gradlew :vids:assembleRelease`. The next build number is 115.
 - Tests: `./gradlew -p core test` and `./gradlew :vids:testDebugUnitTest`.
 - Never commit the signing key or its passwords. See "Signing key" in `HANDOFF.md`.
 - The look is "Aura", chosen by the owner on 24 December 2026, on touch screens and on TV (HANDOFF.md, 1.0.111 and 1.0.112). Touch lists end with `DockRoom()`; TV pages take their colours from `TvColors`.

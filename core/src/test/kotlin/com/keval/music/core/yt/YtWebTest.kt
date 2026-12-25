@@ -186,5 +186,28 @@ class YtWebTest {
         assertEquals(listOf(true, false, false), l.map { it.main })
         assertEquals("https://www.youtube.com/signin?authuser=0", l[0].signIn)
         assertEquals(listOf(true, true, false), l.map { it.hasChannel })
+        // The website's page names them differently, and may only have the id in the link.
+        val page = Json.parseToJsonElement("""{"channelSwitcherPageRenderer":{"contents":[{"gridRenderer":{"items":[
+            {"accountItemRenderer":{"accountName":{"simpleText":"Me"},"serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[{"accountSigninToken":{"signinUrl":"/signin?authuser=0"}}]}}}},
+            {"accountItemRenderer":{"accountName":{"simpleText":"Secret name"},"serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[{"accountSigninToken":{"signinUrl":"/signin?authuser=0&pageid=99"}}]}}}}]}}]}}""")
+        assertEquals(listOf("", "99"), YtParse.profiles(page).map { it.pageId })
+        assertTrue("signinUrl" in YtParse.profileShape(page))
+        assertTrue("Secret" !in YtParse.profileShape(page) && "99" !in YtParse.profileShape(page), "a report holds no names or ids")
+    }
+
+    @Test fun aChannelMissingInOneListIsFoundInAnother() {
+        val server = MockWebServer()
+        val me = """{"accountItem":{"accountName":{"simpleText":"Me"},"isSelected":true}}"""
+        server.enqueue(MockResponse().setBody("""{"x":[$me]}"""))
+        server.enqueue(MockResponse().setBody(")]}'\n{\"data\":{\"x\":[$me,{\"accountItem\":{\"accountName\":{\"simpleText\":\"Songs\"},\"e\":{\"pageId\":\"77\"}}}]}}"))
+        server.start()
+        try {
+            val l = YtWeb(OkHttpClient(), YtSite.YOUTUBE, { cookies }, base = server.url("/").toString().trimEnd('/')).channels()
+            assertEquals(listOf("", "77"), l.map { it.pageId })
+            server.takeRequest()
+            assertEquals("/getAccountSwitcherEndpoint", server.takeRequest().path)
+        } finally {
+            server.shutdown()
+        }
     }
 }

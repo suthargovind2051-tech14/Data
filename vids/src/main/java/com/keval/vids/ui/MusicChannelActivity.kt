@@ -66,7 +66,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private sealed interface Setup {
     data class Working(val text: String) : Setup
     /** Your other channels to pick from; [new]: one that was just made. */
-    data class Pick(val channels: List<WebProfile>, val new: String = "") : Setup
+    data class Pick(val channels: List<WebProfile>, val new: String = "", /** YouTube's page was open, and no channel was found after it. */ val none: Boolean = false) : Setup
     data object Page : Setup
     data class Failed(val text: String) : Setup
 }
@@ -119,19 +119,28 @@ class MusicChannelActivity : ComponentActivity() {
         }
     }
 
-    private fun WebProfile.usable() = !main && hasChannel
+    private fun WebProfile.usable() = !main
+
+    /** How YouTube answered, for a problem report: field names only, no names, addresses or keys. */
+    private val told = ArrayList<String>()
+    private fun copyDetails() {
+        val text = "$APP_NAME ${com.keval.vids.BuildConfig.VERSION_NAME}, music channel\n" + told.distinct().takeLast(12).joinToString("\n")
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("details", text))
+        android.widget.Toast.makeText(this, "Copied. Paste it in the chat.", android.widget.Toast.LENGTH_SHORT).show()
+    }
 
     private fun look() = go {
         step.value = Setup.Working(LOOKING)
+        val came = visited
         leavePage()
-        show(account.channels())
+        show(account.channels { told += it }, after = came)
     }
 
-    private fun show(all: List<WebProfile>, new: String = "") {
+    private fun show(all: List<WebProfile>, new: String = "", after: Boolean = false) {
         main = all.firstOrNull { it.main } ?: main
         val mine = all.filter { it.usable() }
         known = mine.mapTo(HashSet()) { it.pageId }
-        step.value = Setup.Pick(mine.sortedByDescending { it.pageId == new }, new)
+        step.value = Setup.Pick(mine.sortedByDescending { it.pageId == new }, new, none = after && mine.isEmpty())
     }
 
     private fun use(c: WebProfile) = go {
@@ -149,7 +158,7 @@ class MusicChannelActivity : ComponentActivity() {
         step.value = Setup.Page
         while (lifecycleScope.isActive) {
             delay(4_000)
-            val all = runCatching { account.channels(browser = true) }.getOrElse { if (it is CancellationException) throw it; null } ?: continue
+            val all = runCatching { account.channels(browser = true) { told += it } }.getOrElse { if (it is CancellationException) throw it; null } ?: continue
             val new = all.firstOrNull { it.usable() && it.pageId !in known } ?: continue
             step.value = Setup.Working("Found ${new.name}...")
             leavePage()
@@ -223,9 +232,10 @@ class MusicChannelActivity : ComponentActivity() {
             is Setup.Page -> Column(Modifier.fillMaxSize().imePadding()) {
                 if (loading.value) LinearProgressIndicator(Modifier.fillMaxWidth(), color = V.red) else Box(Modifier.height(4.dp))
                 Text(HOW, style = Type.body.copy(fontSize = 14.sp, lineHeight = 20.sp), color = V.ink2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                Box(Modifier.padding(start = 16.dp, bottom = 10.dp)) { OutlinePill("I made it") { look() } }
                 Box(Modifier.fillMaxSize().clipToBounds()) { web.value?.let { w -> AndroidView({ (w.parent as? ViewGroup)?.removeView(w); w }, Modifier.fillMaxSize()) } }
             }
-            is Setup.Pick -> PickChannel(s.channels, s.new, account.music.state.value.channel?.pageId.orEmpty(), onPick = ::use, onMake = ::make)
+            is Setup.Pick -> PickChannel(s.channels, s.new, account.music.state.value.channel?.pageId.orEmpty(), onPick = ::use, onMake = ::make, missing = s.none, onAgain = ::look, onDetails = ::copyDetails)
         }
     }
 
@@ -256,11 +266,11 @@ private const val WHY = "Songs you play and like go to this channel on YouTube M
 
 /** Your channels to pick one for songs from, and the way to a new one. */
 @Composable
-internal fun PickChannel(channels: List<WebProfile>, new: String, now: String, onPick: (WebProfile) -> Unit, onMake: () -> Unit) {
+internal fun PickChannel(channels: List<WebProfile>, new: String, now: String, onPick: (WebProfile) -> Unit, onMake: () -> Unit, missing: Boolean = false, onAgain: () -> Unit = {}, onDetails: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (new.isNotBlank()) "Your new channel is ready" else "A channel for your songs", style = Type.header.copy(fontSize = 24.sp, lineHeight = 30.sp), color = V.ink)
-            Text(WHY, style = Type.body.copy(fontSize = 15.sp, lineHeight = 21.sp), color = V.ink2, modifier = Modifier.padding(bottom = 10.dp))
+            Text(if (missing) "No other channel found yet" else if (new.isNotBlank()) "Your new channel is ready" else "A channel for your songs", style = Type.header.copy(fontSize = 24.sp, lineHeight = 30.sp), color = V.ink)
+            Text(if (missing) "If you just made one, YouTube may need a minute. Check again. If it still isn't found, copy the details and send them. They hold no names, passwords or keys." else WHY, style = Type.body.copy(fontSize = 15.sp, lineHeight = 21.sp), color = V.ink2, modifier = Modifier.padding(bottom = 10.dp))
             channels.forEach { c ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(V.chip).clickable { onPick(c) }.padding(14.dp),
@@ -274,8 +284,11 @@ internal fun PickChannel(channels: List<WebProfile>, new: String, now: String, o
                     if (c.pageId == now) Icon(Icons.Rounded.Check, null, tint = V.ink)
                 }
             }
-            Box(Modifier.padding(top = 10.dp)) { if (channels.isEmpty()) Solid("Make it on YouTube", onMake) else OutlinePill("Make another channel", onMake) }
-            if (channels.isEmpty()) Text("YouTube's own page opens here. It's free, stays in your Google account, and you can delete it any time.", style = Type.meta, color = V.ink2)
+            if (missing) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Solid("Check again", onAgain); OutlinePill("Copy details", onDetails)
+            }
+            else Box(Modifier.padding(top = 10.dp)) { if (channels.isEmpty()) Solid("Make it on YouTube", onMake) else OutlinePill("Make another channel", onMake) }
+            if (channels.isEmpty() && !missing) Text("YouTube's own page opens here. It's free, stays in your Google account, and you can delete it any time.", style = Type.meta, color = V.ink2)
         }
     }
 }

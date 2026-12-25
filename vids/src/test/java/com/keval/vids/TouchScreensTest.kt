@@ -544,7 +544,8 @@ class TouchScreensTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun pickingAChannelForSongs() {
         var list by androidx.compose.runtime.mutableStateOf(emptyList<com.keval.music.core.yt.WebProfile>())
         var picked = ""
-        rule.setContent { VidsTheme(dark = true) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.keval.vids.ui.V.bg)) { com.keval.vids.ui.PickChannel(list, if (list.isEmpty()) "" else PAGE, "", { picked = it.pageId }, {}) } } }
+        var missing by androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent { VidsTheme(dark = true) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.keval.vids.ui.V.bg)) { com.keval.vids.ui.PickChannel(list, if (list.isEmpty()) "" else PAGE, "", { picked = it.pageId }, {}, missing) } } }
         rule.onNodeWithText("Make it on YouTube").assertIsDisplayed()
         shot("phone-15-channel-none")
         rule.runOnUiThread { list = listOf(made) }
@@ -552,5 +553,9 @@ class TouchScreensTest {
         shot("phone-16-channel-new")
         rule.onNodeWithText("My Music").performClick()
         assertEquals(PAGE, picked)
+        rule.runOnUiThread { missing = true; list = emptyList() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Check again").assertIsDisplayed()
+        shot("phone-17-channel-missing")
     }
 }

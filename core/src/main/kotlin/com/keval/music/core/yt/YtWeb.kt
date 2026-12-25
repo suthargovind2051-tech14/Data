@@ -266,11 +266,51 @@ class YtWeb(
         throw YtWebException(401, "Sign in to YouTube again.", "account/account_menu: 200, no account in it")
     }
 
-    /** Every channel of the account that's signed in, the main one too. */
-    fun channels(): List<WebProfile> = YtParse.profiles(post("account/accounts_list", buildJsonObject {
-        put("requestType", "ACCOUNTS_LIST_REQUEST_TYPE_CHANNEL_SWITCHER")
-        put("callCircumstance", "SWITCHING_USERS_FULL")
-    }))
+    /**
+     * Every channel of the account that's signed in, the main one too. YouTube has several lists of
+     * them, and not each has them all, so they're put together. [told] gets how each one answered:
+     * only names of fields, never what's in them.
+     */
+    fun channels(told: (String) -> Unit = {}): List<WebProfile> {
+        fun switcher(circumstance: String?) = post("account/accounts_list", buildJsonObject {
+            put("requestType", "ACCOUNTS_LIST_REQUEST_TYPE_CHANNEL_SWITCHER")
+            circumstance?.let { put("callCircumstance", it) }
+        })
+        var failure: Exception? = null
+        val out = ArrayList<WebProfile>()
+        for ((name, ask) in listOf<Pair<String, () -> JsonElement>>(
+            "switcher" to { switcher("SWITCHING_USERS_FULL") },
+            "menu" to { menuSwitcher() },
+            "plain" to { switcher(null) },
+        )) {
+            // One list with another channel in it is enough.
+            if (out.any { !it.main }) break
+            try {
+                val r = ask()
+                val l = YtParse.profiles(r)
+                told("$name: ${l.size} channels, ${l.count { !it.main }} besides the main one. ${YtParse.profileShape(r)}")
+                out += l
+            } catch (e: Exception) {
+                told("$name: ${(e as? YtWebException)?.detail ?: e.javaClass.simpleName}")
+                failure = e
+            }
+        }
+        if (out.isEmpty()) failure?.let { throw it }
+        return out.sortedBy { !it.main }.distinctBy { it.pageId }
+    }
+
+    /** The list behind "Switch account" in the website's menu. */
+    private fun menuSwitcher(): JsonElement {
+        val c = cookies() ?: throw YtWebException(401, "Sign in to YouTube first.")
+        val req = Request.Builder().url("$base/getAccountSwitcherEndpoint").header("Cookie", c).header("User-Agent", USER_AGENT).header("Referer", site.origin + "/").header("X-Goog-AuthUser", "0")
+        YtAuth.sapisid(c)?.let { req.header("Authorization", YtAuth.header(it, site.origin, (clock() + clockOff) / 1000)) }
+        http.newCall(req.build()).execute().use { r ->
+            if (!r.isSuccessful) throw YtWebException(r.code, explain(r.code), "menu: ${r.code}")
+            // It starts with )]}' so that no page can run it as a script.
+            val text = r.body?.string().orEmpty().let { it.substring(it.indexOf('{', it.indexOf(")]}'").let { at -> if (at < 0) 0 else at + 4 }).coerceAtLeast(0)) }
+            return runCatching { json.parseToJsonElement(text) }.getOrElse { throw YtWebException(502, "YouTube sent something unexpected. Try again.", "menu: ${r.code}, not readable") }
+        }
+    }
 
     // ---- Lists ---------------------------------------------------------------------------------
 
@@ -610,19 +650,38 @@ object YtParse {
         return WebAccount(name, text(h["channelHandle"]), thumb(h["accountPhoto"]), channelId, text(h["email"]))
     }
 
+    private fun profileItems(r: JsonElement) = (all(r, "accountItemRenderer") + all(r, "accountItem")).mapNotNull { it as? JsonObject }.filter { "accountName" in it }
+
     /** The channels in YouTube's own channel switcher. */
-    fun profiles(r: JsonElement): List<WebProfile> = all(r, "accountItem").mapNotNull { it as? JsonObject }.mapNotNull { a ->
+    fun profiles(r: JsonElement): List<WebProfile> = profileItems(r).mapNotNull { a ->
         val name = text(a["accountName"]).ifBlank { return@mapNotNull null }
         fun flag(key: String) = (a[key] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
-        val end = a["serviceEndpoint"] ?: JsonObject(emptyMap())
-        // Page id, or the same number as the first half of "page||account" ("account||" is the main channel).
-        val page = firstString(end, "pageId") ?: all(end, "datasyncIdToken").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.firstOrNull()
-            ?.split("||")?.takeIf { it.size == 2 && it[1].isNotBlank() }?.first().orEmpty()
+        val signIn = firstString(a, "signinUrl").orEmpty()
+        // The page id stands by itself, in the link that switches to it, or as the first half of "page||account" ("account||" is the main channel).
+        val page = firstString(a, "pageId")
+            ?: Regex("[?&]pageid=(\\d+)").find(signIn)?.groupValues?.get(1)
+            ?: all(a, "datasyncIdToken").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.firstOrNull()
+                ?.split("||")?.takeIf { it.size == 2 && it[1].isNotBlank() }?.first().orEmpty()
         WebProfile(
             name, text(a["channelHandle"]), thumb(a["accountPhoto"]), page, flag("isSelected") == true, flag("hasChannel") != false,
-            firstString(end, "signinUrl").orEmpty().let { if (it.startsWith("/")) YtSite.YOUTUBE.origin + it else it },
+            if (signIn.startsWith("/")) YtSite.YOUTUBE.origin + signIn else signIn,
         )
     }.distinctBy { it.pageId }
+
+    /** The names of the fields around the channels, for a problem report. Nothing that's in them. */
+    fun profileShape(r: JsonElement): String {
+        val items = profileItems(r)
+        if (items.isEmpty()) {
+            val keys = LinkedHashSet<String>()
+            walk(r) { k, _ -> if ("ccount" in k || "ontents" in k || k.endsWith("Renderer")) keys += k; true }
+            return "Fields: " + keys.take(25).joinToString(" ")
+        }
+        return items.joinToString("; ") { a ->
+            val keys = LinkedHashSet<String>()
+            walk(a["serviceEndpoint"] ?: a["navigationEndpoint"] ?: JsonObject(emptyMap())) { k, _ -> keys += k; true }
+            a.keys.joinToString(" ") + " > " + keys.take(20).joinToString(" ")
+        }.take(1500)
+    }
 
     /** Everything in a list, in page order: videos, Mixes, playlists, channels and rows of Shorts. */
     fun items(root: JsonElement): List<WebItem> {

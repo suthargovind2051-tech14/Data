@@ -1,7 +1,7 @@
 # Vidzy (was Vidzee, Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 25 December 2026, for version 1.0.113 (a test version, see section 3).
+Prepared 25 December 2026, for version 1.0.114 (a test version, see section 3).
 
 ## 1. What to attach to the new chat
 
@@ -22,7 +22,7 @@ Vidzy plays YouTube videos without ads, on phones, tablets, rear seat screens th
 |---|---|
 | App name | Vidzy, set once in `gradle.properties` (`appName`). It was Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.113, versionCode 113 |
+| This version | 1.0.114, versionCode 114 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -40,6 +40,8 @@ YouTube and YouTube Music share one history per channel, so songs filled the own
 3. **Setting up:** Settings, "Music channel" (`ui/MusicChannelActivity.kt`). YouTube's own page makes the channel and the app notices it. That page may switch the browser to the new channel, so the app opens the main channel's sign-in link afterwards (`YtAccount.MAIN_CHANNEL`, `away`). On TV you only pick; the channel is made on the phone.
 4. **Video side:** `LibraryData.videos` is the history without songs, and Home leaves out "- Topic" still pictures (`SongsApart` in `core/.../WatchHistory.kt`). `history` stays a full copy of YouTube's.
 5. Copying liked songs to the music channel only happens when picked in Settings.
+
+**1.0.114:** on the owner's phone YouTube made the channel, but the app didn't find it: its list came back without it. `YtWeb.channels` now reads both forms (`accountItem`, `accountItemRenderer`), asks YouTube's other lists too, and the screen has "I made it", "Check again" and "Copy details" (field names only).
 
 **Not known until it is tried on a real account:** whether YouTube counts plays for the second channel this way, and how its channel page behaves in the app's browser. If it refuses, the agreed way back is learning on the device.
 

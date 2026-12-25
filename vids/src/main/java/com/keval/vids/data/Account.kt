@@ -452,9 +452,9 @@ class YtAccount(private val app: Context, private val library: Library, private 
      * The channels of your Google account. While YouTube's own page is open ([browser]) its newer
      * cookies are used. Nothing here ends the sign-in: this only looks.
      */
-    suspend fun channels(browser: Boolean = false): List<WebProfile> = withContext(Dispatchers.IO) {
+    suspend fun channels(browser: Boolean = false, told: (String) -> Unit = {}): List<WebProfile> = withContext(Dispatchers.IO) {
         val c = CookieManager.getInstance().takeIf { browser }?.getCookie("https://www.youtube.com")?.takeIf { YtAuth.signedIn(it) } ?: vault.load()
-        YtWeb(client, YtSite.YOUTUBE, { c }, gl = country).channels()
+        YtWeb(client, YtSite.YOUTUBE, { c }, gl = country).channels(told)
     }
 
     /** Puts the sign-in into the app's own browser, for YouTube's page that makes a channel. */
