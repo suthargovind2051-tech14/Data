@@ -31,6 +31,8 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 ## 3. What it does today
 
+**Published on 25 December 2026:** 1.0.112, signed with the owner's key, is in "Unskip updates". The owner agreed to open that folder to anyone with the link. The public list and the download were checked from outside: the parts put together have the SHA-256 in the json. Open: the owner's phone said "App not installed" for the APK opened by hand; the file's package, version, certificate and alignment are right, cause not known yet.
+
 **New in 1.0.112: Aura on the TV, and larger pictures in Android Auto**
 The owner saw drawings of the TV and said "Yes do aura for mobile tv and tablet and a android auto and build the app" (25 December 2026).
 1. **TV:** the first row of both Homes is made of big cards (`TvBigRow` in `ui/TvKit.kt`); the card under the remote is large, the ones after it smaller. Only drawing moves. The screen takes the light of the picture under the remote (`LocalTvGlow`). The menu is a glass strip. The song page has the wave and the live words. `TvHero` is gone.
