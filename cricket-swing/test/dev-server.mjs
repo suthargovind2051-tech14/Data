@@ -6,7 +6,7 @@ export const store = {
   setJSON: async (k, v) => void m.set(k, JSON.stringify(v)), get: async k => m.has(k) ? JSON.parse(m.get(k)) : null, delete: async k => void m.delete(k),
   list: async ({ prefix = '', directories } = {}) => directories ? { blobs: [], directories: [...new Set([...m.keys()].map(k => k.split('/')[0]))] } : { blobs: [...m.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }
 };
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' };
 export const start = port => new Promise(ok => { const s = http.createServer(async (q, r) => {
   const u = new URL(q.url, 'http://localhost');
   if (u.pathname === '/api/signal') {

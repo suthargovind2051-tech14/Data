@@ -11,9 +11,10 @@ import { Batter } from './batter.js';
 import { Ground } from './scene.js';
 import { Trace, timing, shotMap, radar } from './charts.js';
 import * as snd from './sound.js';
+import { Setup, Space } from './setup.js'; import { BodyCam } from './cam.js';
 const $ = id => document.getElementById(id), KMH = 3.6, now = () => performance.now();
 const keep = { get(k, d) { try { return localStorage.getItem('cs.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('cs.' + k, v); } catch { /* private mode */ } } };
-const opt = { ball: BALLS[keep.get('ball')] ? keep.get('ball') : 'mix', speed: SPEEDS[keep.get('speed')] ? keep.get('speed') : 'medium', path: keep.get('path') === 'off' ? 'off' : 'on', replay: keep.get('replay') === 'off' ? 'off' : 'on', auto: keep.get('auto') === 'off' ? 'off' : 'on', spots: cleanSpots(keep.get('field')), hand: keep.get('bat') === '-1' ? -1 : 1, gfx: keep.get('gfx') === 'fast' ? 'fast' : 'high', help: HELP[keep.get('help')] ? keep.get('help') : 'normal', side: keep.get('side') === 'on' ? 'on' : 'off', view: ['side', 'eyes'].includes(keep.get('view')) ? keep.get('view') : 'behind', adj: Math.max(-150, Math.min(150, Number(keep.get('adj', 0)) || 0)) };
+const opt = { ball: BALLS[keep.get('ball')] ? keep.get('ball') : 'mix', speed: SPEEDS[keep.get('speed')] ? keep.get('speed') : 'medium', path: keep.get('path') === 'off' ? 'off' : 'on', replay: keep.get('replay') === 'off' ? 'off' : 'on', auto: keep.get('auto') === 'off' ? 'off' : 'on', spots: cleanSpots(keep.get('field')), hand: keep.get('bat') === '-1' ? -1 : 1, cam: keep.get('cam') === 'on' ? 'on' : 'off', gfx: keep.get('gfx') === 'fast' ? 'fast' : 'high', help: HELP[keep.get('help')] ? keep.get('help') : 'normal', side: keep.get('side') === 'on' ? 'on' : 'off', view: ['side', 'eyes'].includes(keep.get('view')) ? keep.get('view') : 'behind', adj: Math.max(-150, Math.min(150, Number(keep.get('adj', 0)) || 0)) };
 
 let ground = null;
 try { ground = new Ground($('cv')); ground.quality(opt.gfx); } catch (e) { console.error(e); $('call').style.top = '40%'; $('callBig').textContent = '3D is off'; $('callSub').textContent = 'Turn on hardware acceleration in the browser settings. The tracker still works.'; }
@@ -36,7 +37,7 @@ function pair(fresh) {
   const mine = f => d => { if (link === l) f(d); };
   l.on('joining', mine(() => { $('pairTitle').textContent = 'Phone found'; $('pairMsg').textContent = 'Connecting.'; }))
     .on('open', mine(() => { $('pairTitle').textContent = 'Phone connected'; $('pairMsg').textContent = 'Now point the phone at this screen and tap Ready on it.'; status('Connected', 'on'); tellState(); }))
-    .on('close', mine(was => { $('pair').hidden = false; $('pairTitle').textContent = was ? 'Phone disconnected' : 'Couldn\'t connect'; $('pairMsg').textContent = was ? 'It should reconnect by itself. If not, scan again.' : 'Check that both are on the same Wi-Fi, or connect this laptop to the phone\'s hotspot, then scan again.'; status('No phone', was ? 'bad' : ''); tracker.setHeading(null); frame = null; if (ground) ground.bat.visible = false; setOn(false); $('bowl').disabled = true; }))
+    .on('close', mine(was => { $('pair').hidden = false; $('pairTitle').textContent = was ? 'Phone disconnected' : 'Couldn\'t connect'; $('pairMsg').textContent = was ? 'It should reconnect by itself. If not, scan again.' : 'Check that both are on the same Wi-Fi, or connect this laptop to the phone\'s hotspot, then scan again.'; status('No phone', was ? 'bad' : ''); tracker.setHeading(null); frame = null; stopSetup(); $('setupBtn').disabled = true; if (ground) ground.bat.visible = false; setOn(false); $('bowl').disabled = true; }))
     .on('server', mine(ok => { $('pairMsg').textContent = ok ? intro : 'Can\'t reach the pairing server. Check this laptop\'s internet connection.'; }))
     .on('expired', mine(() => { $('pairTitle').textContent = 'This code has expired'; $('pairMsg').textContent = ''; $('fresh').hidden = false; }))
     .on('msg', mine(onMsg)).on('motion', mine(onMotion));
@@ -48,15 +49,28 @@ $('fresh').onclick = () => pair(true);
 function onMsg(m) {
   if (m.type === 'aim' && Array.isArray(m.q) && m.q.length === 4 && m.q.every(Number.isFinite)) {
     const h = headingFrom(m.q); if (h === null) return;
-    tracker.setHeading(h); faceSet = false;
-    $('pair').hidden = $('banner').hidden = true; $('bowl').disabled = false; bowlerLink?.say(); call('Take guard', match ? `${batting(match).name} to bat. Press Start bowling when you're ready.` : 'Swing freely to warm up. Start bowling when you\'re ready.', 5000); tellState();
+    tracker.setHeading(h); faceSet = false; cam.steps.center(); $('setupBtn').disabled = false;
+    $('pair').hidden = $('banner').hidden = true; $('bowl').disabled = false; bowlerLink?.say(); call('Take guard', match ? `${batting(match).name} to bat. Press Start bowling when you're ready.` : 'Swing freely to warm up. Start bowling when you\'re ready.', 5000); tellState(); if (!match && !mapping && keep.get('setup') !== 'done') setTimeout(() => { if (st.s === 'free' && !mapping && !match) startSetup(); }, 900);
   }
-  if (m.type === 'bowl') setOn(!!m.on);
+  if (m.type === 'bowl') { if (mapping) stopSetup(); setOn(!!m.on); }
   if (m.type === 'move' && (m.dir === 1 || m.dir === -1)) move(m.dir);
   if (m.type === 'depth' && (m.dir === 1 || m.dir === -1)) move(0, m.dir);
 }
 let faceSet = false;
 const tellState = () => { link.tell({ type: 'state', on }); link.tell({ type: 'stance', label: where() }); };
+
+/* ---------- the laptop's camera: the batter steps when the player does ---------- */
+const cam = new BodyCam($('camVideo'), $('camDraw')); cam.cpu = true; // the graphics card is busy with the game
+cam.onNote = t => { if ($('camNote').textContent !== t) $('camNote').textContent = t; };
+cam.onBody = (b, out, dt) => {
+  const df = out.z - feet.cam.z, ds = (out.x - feet.cam.x) * opt.hand; feet.cam = { ...out }; const H = tracker.hands; if (!H.p) return; if (H.felt > .5) H.give(df, ds); // the phone felt this step too: it was the body moving, not the hands
+  if (!b.hands || mapping || !frame || frame.speed > 1.5 || tracker.cand) return; if (!cam.rest) { if (cam.steps.home && frame.lift < 40 && Math.hypot(...H.off) < .1) cam.rest = b.hands; return; }
+  const up = b.hands[1] - cam.rest[1], side = (b.hands[0] - cam.rest[0]) * opt.hand, near = (v, o) => Math.abs(v - o) < .06 || Math.abs(v) > .6 ? null : v; H.nudge([null, near(up, H.off[1]), near(side, H.off[2])], 1 - Math.exp(-dt * 1.2)); // the camera sees the hands too, and slowly corrects the phone's own guess
+};
+async function camera(v) {
+  $('camBox').hidden = v !== 'on'; $('stage').classList.toggle('filming', v === 'on'); cam.rest = null; if (v !== 'on') { cam.stop(); feet.cam = { x: 0, z: 0 }; return; }
+  try { await cam.start(); } catch (e) { $('camBox').hidden = true; opt.cam = 'off'; keep.set('cam', 'off'); press('cam', 'off'); $('camHelp').textContent = e.message; call('Camera is off', e.message, 6000); }
+}
 
 /* ---------- moving: left and right, forward and deep in the crease ---------- */
 const where = () => feet.label, here = () => feet.x, liveBall = () => (st.s === 'live' && !st.done) || (st.s === 'run' && now() - st.t > st.dur - 500);
@@ -74,10 +88,11 @@ function onMotion(s) {
   prevFrame = frame; const f = frame = r.frame, kmh = f.speed * KMH;
   const settle = () => { roll = squareUp(f.blade, f.face); faceSet = true; };
   // however the phone is gripped, the way it sits in the stance is taken as the bat facing the bowler
-  if (f.lift < 50 && (!faceSet || st.s === 'guard') && tracker.still(350)) settle();
+  if (squareNow || (f.lift < 50 && (!faceSet || st.s === 'guard') && !mapping && tracker.still(350))) { settle(); squareNow = false; }
   f.face = turnAbout(f.face, f.blade, roll); f.see = steady(prevFrame?.see, f); const g = feet.carry(f.g); hist.push({ t: f.t, v: kmh, blade: f.blade, face: f.face, g, h: onGround(toWorld(g, feet, opt.hand), f.blade), see: f.see, feet: { x: feet.x, z: feet.z, s: feet.s, bk: feet.bk } }); force.push({ t: f.t, v: s.g });
   while (hist[0]?.t < f.t - 22000) hist.shift(); while (force[0]?.t < f.t - 9000) force.shift();
   if (raw.length < 200000) raw.push([f.t - t0, ...s.q, s.gyro, s.acc, s.g, ...f.blade, kmh, f.lift, ...f.g]);
+  if (mapping) { mapBat(f, s); return; }
   if (st.s === 'live' && !st.done) watch(f); if (r.swing) onSwing(r.swing); else if (st.s === 'live' && !st.done) dead(f);
 }
 // the bat on screen: calm when the hands are calm, exact when they move fast
@@ -112,9 +127,29 @@ function onSwing(s) {
 // no swing, but the bat is down and in the way: a block
 function dead(f) { const u = (f.t + opt.adj - st.rel) / 1000, from = st.checked ?? u - .02; st.checked = u; if (tracker.cand || f.speed > 5 || u < .1) return; const hit = block({ bat: hist.slice(-8), d: st.d, rel: st.rel, t: f.t, since: from, adj: opt.adj, hand: opt.hand, help: HELP[opt.help] }); if (hit) contact(hit, Math.round(f.speed * KMH), { backlift: Math.round(f.lift) }); }
 
+/* ---------- setting up the bat: put it where the drawing is ---------- */
+let mapping = null, squareNow = false; const space = new Space($('suMap')); tracker.hands.gain = (() => { try { const v = JSON.parse(keep.get('reach')); return Array.isArray(v) && v.length === 3 && v.every(x => x >= .7 && x <= 1.8) ? v : [1, 1, 1]; } catch { return [1, 1, 1]; } })();
+function startSetup() {
+  if (tracker.heading === null || match) return; if (on) setOn(false); panel(null); if (st.s !== 'free') free(); move(0); mapping = new Setup({ hand: opt.hand, camera: cam.state === 'on' }); tracker.hands.gain = [1, 1, 1]; space.trail = []; $('stage').classList.add('setting-up'); $('setupBox').hidden = false; $('move').hidden = true; ground?.shot('setup'); showStep();
+}
+function stopSetup() { if (!mapping) return; mapping = null; $('setupBox').hidden = true; $('move').hidden = false; $('stage').classList.remove('setting-up'); ground?.target(null); ground?.shot('behind'); link?.tell({ type: 'setup', end: true }); }
+function showStep(good) {
+  const s = mapping.step, n = mapping.i + 1, of = mapping.steps.length, end = mapping.done; for (const [id, v] of [['suGo', end], ['suAgain', end], ['suSkip', !end], ['suStop', !end]]) $(id).hidden = !v;
+  const cm = Math.round((mapping.drift || 0) * 100), title = end ? 'Your bat is mapped' : s.title, text = !end ? s.text : mapping.drift === null ? 'You skipped some steps, so the bat may be a little less exact.' : cm > 14 ? `After moving all round, the bat came back ${cm} cm from where it began. Try again a little slower for a closer match.` : `After moving all round, the bat came back within ${Math.max(1, cm)} cm of where it began.`;
+  $('suStep').textContent = end ? 'Done' : `Step ${n} of ${of}`; $('suTitle').textContent = title; $('suText').textContent = text; $('suHint').textContent = ''; $('suBar').style.transform = `scaleX(${end ? 1 : 0})`; link?.tell({ type: 'setup', big: title, step: end ? '' : `Step ${n} of ${of}`, sub: text, good: !!good });
+}
+function mapBat(f, s) {
+  const M = mapping, dt = Math.min(.1, (f.t - (M.t || f.t - 16)) / 1000); M.t = f.t; const w = toWorld(f.g, feet, opt.hand); space.add([w[0] - feet.x, w[1], f.g[0]]);
+  if (M.done) return; const id = M.step.id, r = M.update({ dt, q: s.q, blade: local(f.blade, opt.hand), off: tracker.hands.off, still: tracker.still(380), seen: !!cam.body?.whole && !!cam.steps.home, tracker });
+  if (id === 'stand' && r) { squareNow = true; cam.rest = cam.body?.hands || null; } if (r) { snd.hit(.8, .3); if (r === 'done') { keep.set('setup', 'done'); keep.set('reach', JSON.stringify(tracker.hands.gain)); } showStep(true); }
+}
+function drawSetup() { if (!mapping) return; const M = mapping, a = M.goal, w = a && toWorld(a.g, feet, opt.hand); ground?.target(a && [a.blade[2] * opt.hand, a.blade[1], -a.blade[0]], w, M.on || 0); $('suBar').style.transform = `scaleX(${M.done ? 1 : M.on || 0})`; set('suHint', M.done ? '' : M.on > .1 ? 'Good. Hold it there' : M.hint || ''); space.draw(a && [w[0] - feet.x, w[1], a.g[0]], M.marks.map(m => { const p = restHands(0), q = toWorld(p.map((x, i) => x + m[i]), feet, opt.hand); return [q[0] - feet.x, q[1], p[0] + m[0]]; }), opt.hand); }
+$('setupBtn').onclick = () => { snd.unlock(); startSetup(); $('setupBtn').blur(); }; $('suAgain').onclick = () => { stopSetup(); startSetup(); }; $('suGo').onclick = $('suStop').onclick = () => { keep.set('setup', 'done'); stopSetup(); }; $('suSkip').onclick = () => { const M = mapping; M.i++; M.held = M.on = M.since = 0; if (M.i >= M.steps.length) M.done = true; if (M.done) keep.set('setup', 'done'); showStep(); };
+
 /* ---------- a ball: countdown, (path shown or bowler chooses), guard, run-up, live, fielding, replay ---------- */
 const COMING = ['ready', 'wait', 'show', 'guard', 'run'];
 function setOn(v) {
+  if (v && mapping) stopSetup();
   if (v && (tracker.heading === null || !link.open)) v = false; if (v && match && (match.done || !bowlerLink?.open)) { v = false; panel('matchBox'); } const was = on; on = v; $('bowl').textContent = on ? 'Pause bowling' : 'Start bowling';
   if (on && !was) { panel(null); $('banner').hidden = true; if (st.s === 'free') { st = { s: 'ready', t: now(), secs: balls.length > inning ? 3 : 5, n: 0 }; ground?.shot('behind'); } }
   if (!on && COMING.includes(st.s)) { free(); call('', ''); if (match) bowlerSay({ type: 'wait', text: 'Bowling is paused.' }); } link?.tell({ type: 'state', on });
@@ -256,7 +291,7 @@ function step(t, dt) {
     cx = { mode: 'field', u, d, res: r, ball, cheer: r.out && u > (r.events.at(-1)?.t ?? r.end - 1.6) + .5, runs: running(r, u) }; ground?.setBall(ball); ground?.flash(u >= 0 && u < .05 && st.hit.power > .2 ? st.hit.p : null, u);
     if (!st.said && u > st.told) tellResult(); if (st.said && u > r.end && u > st.told + 1.1) opt.replay === 'on' ? startReplay(t) : afterBall();
   } else if (st.s === 'replay') {
-    const dt = Math.min(.1, (t - st.last) / 1000), near = st.u - st.stop; st.last = t; st.u += dt * (near < -.2 ? .5 : near < -.05 ? .16 : near < .05 ? .055 : near < .16 ? .2 : .55); // nearly stopped as bat meets ball
+    const dt = Math.min(.3, (t - st.last) / 1000), near = st.u - st.stop; st.last = t; st.u += dt * (near < -.2 ? .5 : near < -.05 ? .16 : near < .05 ? .055 : near < .16 ? .2 : .55); // nearly stopped as bat meets ball
     const u = st.u, r = st.res, hitU = r ? u - st.uc : -1;
     const ball = hitU >= 0 ? r.path[Math.min(r.path.length - 1, Math.floor(hitU / DT))] : missBall(st, u); cx = hitU >= 0 ? { mode: 'field', u: hitU, d, res: r, ball } : { mode: 'live', d, since: u, ball };
     if (ground) { ground.setBall(ball); const tr = []; for (let x = 0; x < Math.min(u, r ? st.uc : st.pad ? st.pad.u : d.end); x += .02) tr.push(d.pos(x)); if (r) for (let i = 0; i * DT < hitU && i < r.path.length; i += 3) tr.push(r.path[i]); tr.push(ball); ground.setBallTrail(tr, tr.length - 1); Object.assign(ground.so, { away: (hitU - .17) / .5, near }); ground.flash(hitU >= 0 && hitU < .05 ? st.hit.p : null, hitU); if ((r?.on ? hitU > (r.path.length - 1) * DT : !r && d.hitsStumps && !st.pad && u > d.end) && !st.fell) { st.fell = true; ground.bowled(true); } }
@@ -307,7 +342,7 @@ const set = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent
 let last = now(), slow = 0;
 function loop() {
   requestAnimationFrame(loop); const t = now(), dt = Math.min(.1, (t - last) / 1000); last = t; step(t, dt); footwork(t, dt); if (mates) { mates.hand = opt.hand; mates.update(dt, cx, st.s === 'replay'); } if (team) { team.slow = ground.low >= 3; team.update(dt, cx, ground.camPos); }
-  drawBat(t, dt);
+  drawBat(t, dt); drawSetup();
   ground?.render(dt);
   if (t - slow > (st.s === 'live' || st.s === 'run' ? 125 : 80)) { slow = t; bigScreen(); mini(); tiles(t); while (marks[0]?.t < t - 9000) marks.shift(); if (!$('tracker').hidden) { speedT.draw(hist, t, marks); forceT.draw(force, t, []); } $('stage').classList.toggle('busy', ['run', 'live', 'field', 'over'].includes(st.s)); $('stage').classList.toggle('free', st.s === 'free' && tracker.heading !== null && $('call').textContent === '' && !document.querySelector('.pop:not([hidden])')); if (dirty) { dirty = false; summary(); } }
 }
@@ -348,10 +383,11 @@ function contactCard(hit) {
 }
 
 /* ---------- controls ---------- */
+if (opt.cam === 'on') camera('on');
 const statsOpen = v => { $('tracker').hidden = !v; $('app').classList.toggle('open', v); $('statsBtn').setAttribute('aria-expanded', String(v)); keep.set('stats', v ? 'on' : 'off'); dirty = true; }; $('statsBtn').onclick = () => { statsOpen($('tracker').hidden); $('statsBtn').blur(); }; $('statsX').onclick = () => statsOpen(false); if (keep.get('stats') === 'on') statsOpen(true);
 let wake; $('stage').addEventListener('pointermove', () => { $('stage').classList.add('awake'); clearTimeout(wake); wake = setTimeout(() => $('stage').classList.remove('awake'), 1800); });
 function press(attr, val) { document.querySelectorAll(`[data-${attr}]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val)))); }
-for (const a of ['hand', 'help', 'gfx', 'view', 'path', 'replay', 'auto']) { press(a, opt[a]); document.querySelectorAll(`[data-${a}]`).forEach(b => { b.onclick = () => { opt[a] = a === 'hand' ? Number(b.dataset[a]) : b.dataset[a]; keep.set(a === 'hand' ? 'bat' : a, opt[a]); press(a, opt[a]); apply(); }; }); }
+for (const a of ['hand', 'help', 'gfx', 'cam', 'view', 'path', 'replay', 'auto']) { press(a, opt[a]); document.querySelectorAll(`[data-${a}]`).forEach(b => { b.onclick = () => { opt[a] = a === 'hand' ? Number(b.dataset[a]) : b.dataset[a]; keep.set(a === 'hand' ? 'bat' : a, opt[a]); press(a, opt[a]); if (a === 'cam') { camera(opt.cam); return; } if (mapping) stopSetup(); apply(); }; }); }
 $('ball').append(...Object.entries(BALLS).map(([k, v]) => new Option(v.name, k)));
 for (const a of ['ball', 'speed']) { $(a).value = opt[a]; $(a).onchange = () => { opt[a] = $(a).value; keep.set(a, opt[a]); $(a).blur(); }; }
 const map = new FieldMap($('map'), $('mapNote'), (spots, done) => { opt.spots = spots; if (done) keep.set('field', JSON.stringify(spots)); press('field', map.which()); if (st.s === 'free') layout(); dirty = true; });
@@ -374,5 +410,5 @@ const n1 = v => Number.isFinite(v) ? +v.toFixed(4) : '';
 $('csvLog').onclick = () => { const h = ['type', 'number', 'pace_kmh', 'ball_type', 'shot', 'contact', 'timing_ms', 'bat_speed_kmh', 'power_pct', 'backlift_deg', 'runs', 'distance_m', 'out', 'fielder', 'time_s', 'rotation_deg_s', 'direction', 'used_for']; save('cricket-swing-log.csv', [h, ...balls.map(b => ['ball', b.n, b.pace, b.type, b.shot, b.grade, b.err === null ? '' : Math.round(b.err), b.speed, Math.round(Math.min(1, b.power || 0) * 100), b.backlift, b.runs, b.dist, b.how, b.fielder, '', '', '', '']), ...swings.map(s => ['swing', s.n, '', '', '', '', '', s.speed, '', s.backlift, '', '', '', '', ((s.t - t0) / 1000).toFixed(2), s.gyro, s.dir, s.use])]); };
 $('csvRaw').onclick = () => save('cricket-swing-raw-motion.csv', [['time_ms', 'qx', 'qy', 'qz', 'qw', 'rotation_deg_s', 'acceleration_ms2', 'force_g', 'toe_right', 'toe_up', 'toe_back', 'bat_speed_kmh', 'bat_lift_deg', 'hands_forward_m', 'hands_up_m', 'hands_off_side_m'], ...raw.map(r => r.map(n1))]);
 $('clear').onclick = () => { if (!confirm('Clear all balls, swings and motion from this session?')) return; balls = []; swings = []; raw = []; best = 0; t0 = now(); dirty = true; };
-window.cricket = { get bowler() { return team ? team.men[10].z : null; }, get state() { return st.s; }, get shift() { return feet.x; }, get depth() { return feet.z; }, get hands() { return hist.at(-1)?.h; }, get last() { return st.hit || st.miss; }, get now() { return { s: st.s, u: st.s === 'replay' ? st.u : st.now, hit: st.uc ?? null, ball: ground?.ball.position.toArray() }; }, plan(u) { return st.d.pos(u); }, get trail() { return !!ground && (ground.ballTrail.pts.length > 1 || ground.path.pts.length > 1); }, get fps() { return ground?.fps; }, get quality() { return ground?.low || 0; } }; // read-only, for checks
+window.cricket = { get bowler() { return team ? team.men[10].z : null; }, get state() { return st.s; }, get shift() { return feet.x; }, get depth() { return feet.z; }, get hands() { return hist.at(-1)?.h; }, get last() { return st.hit || st.miss; }, get now() { return { s: st.s, u: st.s === 'replay' ? st.u : st.now, hit: st.uc ?? null, ball: ground?.ball.position.toArray() }; }, plan(u) { return st.d.pos(u); }, get cam() { return { state: cam.state, note: cam.note, rate: cam.rate, home: !!cam.steps.home, ...feet.cam }; }, get mapping() { return mapping && { i: mapping.i, id: mapping.step?.id, done: mapping.done, drift: mapping.drift, gain: tracker.hands.gain }; }, get off() { return tracker.hands.off; }, get trail() { return !!ground && (ground.ballTrail.pts.length > 1 || ground.path.pts.length > 1); }, get fps() { return ground?.fps; }, get quality() { return ground?.low || 0; } }; // read-only, for checks
 stage(); apply(); pair(); loop();

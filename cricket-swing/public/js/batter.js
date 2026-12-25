@@ -31,7 +31,7 @@ export class Batter {
     const LEGS = 'vec3 q = vRest; float sx = q.x < 0. ? -1. : 1.; float aa = atan(q.x - sx * .16, q.z); float hh = crease(vec2(aa * 1.4 + q.y * 2., q.y * 6. + aa * .8)) * .55 + exp(-pow((q.y - .56) / .10, 2.)) * crease(vec2(aa * 1.6 + 3., q.y * 21. + aa)); normal = bump(normal, hh * .0072, 1.);';
     const kit = (key, code, k = 1.35, o = {}, n) => cloth(key, { plain: true, color: new T.Color(k, k, k), ...o }, code, n), W = 'vec3(.84,.80,.76)', NAVY = 'vec3(.010,.030,.13)', VOLT = 'vec3(.62,.95,.05)';
     const pads = kit('padsB2', `vec3 c = ${W} * (.9 + .1 * vn(r.xy * 260.)); c = mix(c, ${NAVY} * 1.4, smoothstep(.004,.002, abs(r.y - .492)) + smoothstep(.004,.002, abs(r.y - .575)) + smoothstep(.681,.684, r.y)); diffuseColor.rgb = c * diffuse;`, 2.0), strap = kit('strapB', `diffuseColor.rgb = ${NAVY} * diffuse;`, 1.6), gloves = kit('glovesB', `vec3 c = mix(${W}, ${NAVY} * 1.5, smoothstep(.462,.458, ax) + .9 * smoothstep(.0035,.0015, abs(ax - .535))); diffuseColor.rgb = c * diffuse;`, 2.0);
-    const mats = { skin: m.skin[1], pads, straps: strap, gloves, shoes: m.shoes, grille: std(0xb4bcc4, .3, { metalness: .85 }),
+    const mats = { skin: cloth('skinB', { map: m.skin[1].map, color: m.skin[1].color, roughness: .52, side: T.FrontSide, envMap: env }, ''), pads, straps: strap, gloves, shoes: m.shoes, grille: std(0xb4bcc4, .3, { metalness: .85 }),
       helmet: cloth('helmetB', { roughness: .3, envMap: env, envMapIntensity: .55 }, `vec3 c = vec3(.006,.022,.12); c = mix(c, ${VOLT}, smoothstep(.0165,.0155, ax) * smoothstep(.010,.011, ax) * step(1.79, r.y)); c = mix(c, vec3(.8), smoothstep(.019,.018, length(r.xy - vec2(0., 1.812))) * step(.10, r.z)); diffuseColor.rgb = c;`),
       blade: cloth('bladeB', { even: true, roughness: .42, envMap: env, envMapIntensity: .5, map: wood, uni }, 'float back = step(r.z, -.004); vec2 bu = vec2(.25 + (back > .5 ? -1. : 1.) * uSide * r.x / .108 * .49 + back * .5, (r.y + .668) / .553); diffuseColor.rgb = texture2D(map, bu).rgb;'),
       handle: cloth('handleB', { even: true, roughness: .7 }, `diffuseColor.rgb = mix(${NAVY} * 1.2, ${VOLT}, smoothstep(.42,.5, abs(fract(r.y * 17. + atan(r.x, r.z) / 6.2832) - .5)));`),
@@ -46,6 +46,7 @@ export class Batter {
     this.ang = new BatAngle(); this.lean = [0, 0, 0]; this.x = this.sw = this.push = 0; this.foot = { l: new Foot(), r: new Foot() }; this.grip = { l: [3.5, .85], r: [.35, .8] }; this.t = 0; this.trail = []; this.M = new T.Matrix4();
   }
   set visible(v) { this.root.visible = this.sh.visible = v; }
+  set headless(v) { for (const n of ['skin', 'helmet', 'grille', 'shirt', 'trousers', 'pads', 'straps', 'shoes']) this.rig.mesh[n].visible = !v; } // through the batter's own eyes: just the gloves and bat
   get visible() { return this.root.visible; }
   // o: { hand, feet: Feet, g: hands in the batter's own directions, dev: how far that is from a normal hold, blade, face, ball, play: a ball is on its way or being hit, shot: what was hit, cut: jump straight to the pose }
   update(dt, o) {

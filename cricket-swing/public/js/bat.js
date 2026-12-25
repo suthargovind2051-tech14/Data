@@ -104,6 +104,7 @@ function onMsg(m) {
   if (m.type === 'stance') $('stance').textContent = String(m.label);
   if (m.type === 'swap') { aimed = false; show('aim'); $('aimErr').textContent = String(m.text); buzz([80, 60, 80]); return; }
   if (!aimed) return;
+  if (m.type === 'setup') { if (m.end) say('Take guard', '', 'Hold the bottom of the phone like a bat handle, top edge to the floor.'); else { say(String(m.big), String(m.step || ''), String(m.sub)); if (m.good) buzz(130); } return; }
   if (m.type === 'count') { say(String(m.n), '', 'Take guard. Point the blade at the floor.'); buzz(20); }
   if (m.type === 'choosing') say(String(m.name) + ' is choosing', '', 'Take guard and hold the bat still.');
   if (m.type === 'next') say(String(m.name), '', 'Hold the bat still and the bowler comes in.');

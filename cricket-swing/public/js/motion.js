@@ -63,14 +63,14 @@ export class BatAngle { // the bat's angle round the batter, kept on its own sid
 }
 const GRIP = .055; // the sensor sits a little up the phone from the hands
 export class Hands {
-  constructor() { this.angle = new BatAngle(); this.reset(); }
+  constructor() { this.angle = new BatAngle(); this.gain = [1, 1, 1]; this.reset(); } // gain: how much further your own reach should count, from the bat setup
   reset() { this.p = null; this.v = [0, 0, 0]; this.quiet = 0; this.felt = 1; this.off = [0, 0, 0]; }
   // blade, acc: batter's directions. acc in m/s2 without gravity, or null if this phone doesn't give it
   push(dt, blade, acc, gyro) {
     const rest = restHands(this.angle.push(blade), blade[2]); if (!this.p || !(dt > 0) || dt > .12) { if (!this.p || dt > .12) { this.p = rest.slice(); this.v = [0, 0, 0]; } this.off = this.p.map((x, i) => x - rest[i]); return this.p; }
     const size = acc ? Math.hypot(...acc) : 0; if (gyro > 220 && size < .15) this.felt = Math.max(0, this.felt - dt * 3); else if (size > .6) this.felt = Math.min(1, this.felt + dt * 6); // some phones have no usable push reading
     this.quiet = gyro < 36 && size < .5 ? this.quiet + dt : 0; const arm = blade.map(x => x * GRIP), was = this.arm || arm; this.arm = arm; const still = this.quiet > .13;
-    if (acc) for (let i = 0; i < 3; i++) this.v[i] += acc[i] * dt;
+    if (acc) for (let i = 0; i < 3; i++) this.v[i] += acc[i] * this.gain[i] * dt;
     // come to rest: whatever speed is left was a slip that built up evenly along the way, so take its share back out of the place too
     if (still) { if (this.busy) { for (let i = 0; i < 3; i++) this.p[i] -= Math.max(-.12, Math.min(.12, this.v[i] * Math.min(1, this.busy) * .5)); this.busy = 0; } this.v = [0, 0, 0]; } else this.busy = (this.busy || 0) + dt;
     const slow = Math.exp(-dt / 6), back = 1 - Math.exp(-dt / (this.felt < .5 ? .05 : still ? 9 : 4));
@@ -82,20 +82,26 @@ export class Hands {
   }
   // the batter's feet took up some of the movement, or the batter is back on guard
   give(x, z) { if (this.p) { this.p[0] -= x; this.p[2] -= z; } }
+  // put the hands at this distance from a normal hold: the setup knows where they are, or the camera can see them
+  nudge(off, k = 1) { if (this.p) for (let i = 0; i < 3; i++) if (off[i] !== null) { const d = (off[i] - this.off[i]) * k; this.p[i] += d; this.off[i] += d; } }
   settle(k) { if (this.p) for (let i = 0; i < 3; i++) this.p[i] -= this.off[i] * k; }
 }
 
 // Turns a stream of poses into bat angles, bat speed and swing events.
 export class SwingTracker {
-  constructor() { this.heading = null; this.side = 1; this.hands = new Hands(); this.reset(); }
+  constructor() { this.heading = null; this.side = 1; this.axis = [0, 1, 0]; this.hands = new Hands(); this.reset(); }
   reset() { this.hands.reset(); this.h = []; this.cand = null; this.lastSwing = -1e9; }
+  // axis: which way along the phone the bat really points in this player's grip. Known once the bat has been held straight down
+  straighten(q) { const a = rotate([-q[0], -q[1], -q[2], q[3]], [0, 0, -1]); if (a[1] < .7) return false; this.axis = a; this.reset(); return true; }
+  // the bat has been pointed at the bowler, so that is where the bowler is
+  face(q) { const v = rotate(q, this.axis); if (Math.hypot(v[0], v[1]) < .6) return false; this.setHeading(Math.atan2(v[1], v[0])); return true; }
   setHeading(h) { this.heading = h; this.reset(); }
 
   // s: {t(ms, laptop clock), q, gyro(deg/s), acc(m/s2)} -> {frame, swing|null}
   push(s) {
     if (this.heading === null) return null;
-    const blade = toGame(rotate(s.q, [0, 1, 0]), this.heading);
-    const face = toGame(rotate(s.q, [0, 0, 1]), this.heading);
+    const ax = this.axis, up = [-ax[2] * ax[0], -ax[2] * ax[1], 1 - ax[2] * ax[2]], ul = len(up), blade = toGame(rotate(s.q, ax), this.heading);
+    const face = toGame(rotate(s.q, up.map(x => x / ul)), this.heading);
     const f = { t: s.t, blade, face, gyro: s.gyro, acc: s.acc, v: [0, 0, 0], fwd: 0, speed: 0,
       lift: Math.acos(Math.max(-1, Math.min(1, -blade[1]))) / D, tm: s.t };
     const p = this.h[this.h.length - 1];

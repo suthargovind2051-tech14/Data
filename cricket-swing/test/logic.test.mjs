@@ -2,7 +2,8 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { quatFromEuler, rotate, headingFrom, toGame, SwingTracker, Dejitter, ClockSync, REACH, squareUp, turnAbout, rotate as rot, restHands } from '../public/js/motion.js';
 import { makeDelivery, strike, block, onPads, bounceOff, HELP, DEEP, OUT, flight, fly, CONTACT_Z, MOVE_MAX, fullSwing, timingWord, BALLS, SPEEDS, BOUNDARY, PITCH_MID, DT } from '../public/js/play.js';
 import { newMatch, addBall, batting, target, chase, result, oversText } from '../public/js/match.js'; import { release } from '../public/js/aim.js';
-import { Feet, toWorld } from '../public/js/feet.js'; import { run as phone, shot, sm } from './phone.mjs';
+import { Feet, toWorld } from '../public/js/feet.js'; import { Setup } from '../public/js/setup.js'; import { locate, Steps } from '../public/js/cam.js';
+import { run as phone, shot, sm } from './phone.mjs';
 import { fieldBall, lineUp, preset, PRESETS, SPOTS, nameOf, clampSpot, ran } from '../public/js/field.js';
 const D = Math.PI / 180, near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
 export const mul = (a, b) => [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1], a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0], a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3], a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
@@ -130,6 +131,18 @@ test('a mistimed swing glances the ball and loses power', () => { const ex = o =
 test('a hard swing goes further than a soft one, and one freak reading does not set the scale', () => {
   const far = o => mid(many(o).filter(s => s.hit.contact).map(s => s.hit.exit)); assert.ok(far({ power: 1 }) > far({ power: .6 }) + 4, `${far({ power: 1 })} ${far({ power: .6 })}`);
   assert.equal(fullSwing([]), 11); near(fullSwing([9, 9, 9, 2, 1]), 8.28, 1e-9); near(fullSwing([30, 5, 6, 5]), 7, 1e-9); assert.equal(fullSwing([30, 30, 30]), 18);
+});
+test('bat setup learns the grip and where the bowler is, then checks itself', () => {
+  const tilt = ax([1, 0, 0], 14), skew = 11, q = (th) => mul(ax([0, 0, 1], -skew), mul(pose(th), tilt)), tr = new SwingTracker(); tr.setHeading(Math.PI / 2); const S = new Setup({ hand: 1, camera: false }); let t = 0, last;
+  const hold = (th, secs, off) => { for (let k = 0; k < secs * 60; k++) { t += 1000 / 60; const r = tr.push({ t, q: q(th), gyro: 0, acc: 0, a: [0, 0, 0] }); if (!r) continue; if (off) tr.hands.nudge(off); last = r.frame; S.update({ dt: 1 / 60, q: q(th), blade: [-last.blade[2], last.blade[1], last.blade[0]], off: tr.hands.off, still: k > 24, tracker: tr }); } };
+  assert.equal(S.step.id, 'point'); hold(90, 2); assert.equal(S.step.id, 'stand'); hold(0, 2.4); assert.equal(S.step.id, 'off'); assert.ok(last.blade[1] < -.999, 'hangs straight ' + last.blade); hold(90, .3); assert.ok(last.blade[2] < -.995 && Math.abs(last.blade[0]) < .05, 'points at the bowler ' + last.blade.map(x => x.toFixed(2)));
+  assert.match(S.hint, /floor/); hold(0, .1, [0, 0, 0]); assert.match(S.hint, /30 cm right/); hold(0, 1.6, [0, .02, .28]); assert.equal(S.step.id, 'leg'); hold(0, 6, [0, .02, -.13]); assert.equal(S.step.id, 'up'); assert.ok(tr.hands.gain[2] > 1.2 && tr.hands.gain[2] <= 1.8, 'learned a longer reach ' + tr.hands.gain[2]);
+  hold(0, 2, [0, .30, 0]); assert.equal(S.step.id, 'back'); hold(0, 2, [0, .29, 0]); assert.equal(S.step.id, 'back', 'must really come back'); hold(0, 1.5, [0, .05, .02]); assert.ok(S.done); near(S.drift, Math.hypot(.05, .02), .02);
+});
+test('the camera turns the player\'s steps into the batter\'s', () => {
+  const man = (x, z, lean = 0) => { const J = { 0: [0, 1.6], 11: [.2 * 1, 1.4], 12: [-.2, 1.4], 15: [.1, .9], 16: [-.1, .9], 23: [.12, .95], 24: [-.12, .95], 25: [.12, .5], 26: [-.12, .5], 27: [.12, .08], 28: [-.12, .08] }, lm = [], world = []; for (let i = 0; i < 33; i++) { const [a, b] = J[i] || [0, 1], bend = b > .95 ? (b - .95) * lean : 0; world.push([a + bend, .95 - b + bend * .3, 0]); lm.push([.5 + (a + bend - x) * .74 / z, .5 + (1.0 - b + bend * .3) * .74 / z * 4 / 3, 1]); } return locate({ lm, world }, 4 / 3); };
+  const b = man(.3, 2.5); near(b.x, .3, .02); near(b.z, 2.5, .05); assert.ok(b.whole); near(man(0, 2.5, .8).z, 2.5, .1); assert.equal(locate({ lm: Array(33).fill([.5, .5, .1]), world: Array(33).fill([0, 0, 0]) }, 1.33), null);
+  const s = new Steps(), go = (x, z, n) => { for (let i = 0; i < n; i++) s.push(man(x + (i % 2 ? .01 : -.01), z), .05); return s.out; }; go(0, 2.5, 40); assert.ok(s.home); assert.ok(Math.hypot(s.out.x, s.out.z) < .02, 'swaying is not a step'); near(go(.4, 2.5, 40).x, .4, .05); const f = go(0, 1.9, 60); assert.ok(f.z > .45 && f.z < .7 && Math.abs(f.x) < .03); s.center(); go(0, 1.9, 40); near(s.out.z, 0, .02);
 });
 test('timing words', () => assert.deepEqual([0, -40, 80, -140, 300].map(timingWord), ['Perfect timing', 'Slightly early', 'Late', 'Very early', 'Far too late']));
 test('fast swings are measured by the gyroscope too, within reason', () => {

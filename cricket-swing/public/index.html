@@ -28,13 +28,21 @@
       <label class="pick">Speed<select id="speed"><option value="easy">Easy</option><option value="medium">Medium</option><option value="fast">Fast</option><option value="real">Match speed</option></select></label>
       <button id="matchBtn" aria-expanded="false" aria-controls="matchBox">2 players</button>
       <button id="fieldBtn" aria-expanded="false" aria-controls="fieldBox">Set field</button>
+      <button id="setupBtn" disabled>Set up bat</button>
       <button id="optBtn" aria-expanded="false" aria-controls="optBox">Options</button>
       <button id="statsBtn" aria-expanded="false" aria-controls="tracker">Stats</button>
     </div>
     <div id="meter" role="status" hidden><p id="meterText"></p><div class="track"><i id="meterDot"></i></div><div class="ends"><span>Early</span><span id="meterTip"></span><span>Late</span></div></div>
     <div id="replay" hidden><header><h2>Replay</h2><div class="seg" role="group" aria-label="Replay camera"><button data-angle="side">Side</button><button data-angle="front">Bowler</button><button data-angle="stumps">Stumps</button><button data-angle="top">Above</button></div><button id="skip">Skip</button></header><div class="body"><figure id="touch"><canvas id="cBat" width="150" height="330"></canvas><figcaption id="touchText"></figcaption></figure><div id="stats"></div></div></div>
     <div id="banner" hidden><div class="card col"><h1 id="bannerBig"></h1><p id="bannerSub"></p><button id="bannerGo" class="go"></button></div></div>
-    <div id="tips"><p><b>Bat</b>Move the phone and the bat goes with it, any way you like</p><p><b>Feet</b>Use the arrows here or the big buttons on the phone</p><p><b>Block</b>Hold the bat still in the ball's way</p></div>
+    <div id="camBox" hidden><div class="pic"><video id="camVideo" muted playsinline></video><canvas id="camDraw" width="320" height="240"></canvas></div><p id="camNote" role="status"></p></div>
+    <div id="setupBox" hidden>
+      <p id="suStep"></p><h2 id="suTitle"></h2><p id="suText"></p><p id="suHint" role="status"></p>
+      <canvas id="suMap" width="440" height="236" aria-label="Plan of the space around you, showing where your bat is"></canvas>
+      <div class="track"><i id="suBar"></i></div>
+      <div class="acts"><button id="suGo" class="go" hidden>Play</button><button id="suAgain" hidden>Do it again</button><button id="suSkip">Skip this step</button><button id="suStop">Stop</button></div>
+    </div>
+    <div id="tips"><p><b>Bat</b>Move the phone and the bat goes with it, any way you like</p><p><b>Feet</b>Use the arrows, the phone buttons, or the camera (in Options)</p><p><b>Block</b>Hold the bat still in the ball's way</p></div>
     <div id="move" role="group" aria-label="Move in the crease">
       <button data-depth="1" class="u" aria-label="Go forward"><svg viewBox="0 0 24 24"><path d="M12 19V6m-6 6 6-6 6 6"/></svg></button>
       <button data-move="-1" class="l" aria-label="Move left"><svg viewBox="0 0 24 24"><path d="M19 12H6m6-6-6 6 6 6"/></svg></button>
@@ -44,6 +52,7 @@
     </div>
     <div id="optBox" class="pop" hidden>
       <p>Batting hand</p><div class="seg" role="group" aria-label="Batting hand"><button data-hand="1">Right-handed</button><button data-hand="-1">Left-handed</button></div>
+      <p>Move the batter with your own steps</p><div class="seg" role="group" aria-label="Move with the camera"><button data-cam="on">Camera on</button><button data-cam="off">Off</button></div><p class="small" id="camHelp">This laptop's camera watches where you stand. Step left, right, forward or back and the batter does too. The video stays on this laptop: it isn't recorded or sent anywhere.</p>
       <p>Graphics</p><div class="seg" role="group" aria-label="Graphics"><button data-gfx="high">High</button><button data-gfx="fast">Fast</button></div>
       <p>Help with hitting</p><div class="seg" role="group" aria-label="Help with hitting"><button data-help="easy">Easy</button><button data-help="normal">Normal</button><button data-help="pro">Pro</button></div><p class="small">On Easy the bat is guided to the ball. On Pro only your own timing and reach count.</p>
       <p>Replay after each ball</p><div class="seg" role="group" aria-label="Replay"><button data-replay="on">On</button><button data-replay="off">Off</button></div>
