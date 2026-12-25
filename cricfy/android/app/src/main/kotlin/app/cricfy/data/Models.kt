@@ -44,7 +44,7 @@ typealias Time = @Serializable(InstantSerializer::class) Instant
     @SerialName("start_at") val startAt: Time, @SerialName("end_at") val endAt: Time, @SerialName("rate_per_hour") val ratePerHour: Int? = null, @SerialName("box_total") val boxTotal: Int,
     val extras: List<Extra> = emptyList(), val total: Int, @SerialName("host_upi_id") val hostUpiId: String? = null, @SerialName("upi_changed_at") val upiChangedAt: Time? = null,
 )
-@Serializable data class Part(val name: String, val own: Boolean, val amount: Int)
+@Serializable data class SharePart(val name: String, val own: Boolean, val amount: Int)
 @Serializable data class Proof(
     val id: String, val method: String, val amount: Int, @SerialName("has_image") val hasImage: Boolean, @SerialName("reference_no") val referenceNo: String? = null, @SerialName("submitted_at") val submittedAt: Time,
     val decision: String? = null, val reason: String? = null, @SerialName("undo_until") val undoUntil: Time? = null,
@@ -52,7 +52,7 @@ typealias Time = @Serializable(InstantSerializer::class) Instant
 @Serializable data class Due(
     val id: String, @SerialName("match_id") val matchId: String, @SerialName("person_id") val personId: String, val name: String, val amount: Int, val outstanding: Int,
     @SerialName("confirmed_amount") val confirmed: Int, @SerialName("returned_amount") val returned: Int, val status: String, @SerialName("reminders_paused") val paused: Boolean = false,
-    val parts: List<Part> = emptyList(), val proofs: List<Proof> = emptyList(),
+    val parts: List<SharePart> = emptyList(), val proofs: List<Proof> = emptyList(),
 ) {
     val needsPaying get() = status == "due" || status == "rejected"
     val openProof get() = proofs.lastOrNull { it.decision == null }

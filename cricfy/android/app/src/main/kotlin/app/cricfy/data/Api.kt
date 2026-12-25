@@ -75,10 +75,12 @@ fun serverBase(typed: String, allowPlain: Boolean): String? {
 }
 
 class Net(private val token: () -> String?, private val str: (Int) -> String) {
+    @Volatile private var home: String? = null
     /** One key for each change. A retry inside OkHttp or by hand never does it twice. */
     private val headers = Interceptor { chain ->
         val r = chain.request().newBuilder()
-        token()?.let { r.header("Authorization", "Bearer $it") }
+        // The token goes to our own server and nowhere else.
+        if (chain.request().url.host == home) token()?.let { r.header("Authorization", "Bearer $it") }
         if (chain.request().method != "GET" && chain.request().header("Idempotency-Key") == null) r.header("Idempotency-Key", UUID.randomUUID().toString())
         chain.proceed(r.build())
     }
@@ -94,6 +96,7 @@ class Net(private val token: () -> String?, private val str: (Int) -> String) {
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS)
         .addInterceptor(errors).addInterceptor(headers).build()
 
+    fun use(base: String) { home = java.net.URI(base).host }
     fun api(base: String): Api = Retrofit.Builder().baseUrl(base).client(http)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(Api::class.java)
 }

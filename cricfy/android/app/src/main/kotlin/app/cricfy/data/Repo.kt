@@ -81,7 +81,7 @@ class Repo(private val c: Context, val settings: Settings, private val dao: Save
         started = true
     }
 
-    private fun use(base: String) { _server.value = base; api = net.api(base) }
+    private fun use(base: String) { _server.value = base; net.use(base); api = net.api(base) }
     private fun api(): Api = api ?: throw ApiError(0, "no_server", c.getString(R.string.error_no_server))
 
     /** Checks that a CricFy server really answers there, then keeps the address. */

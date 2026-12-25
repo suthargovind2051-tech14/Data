@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash">#1D3FD8</color>
+    <style name="Theme.CricFy" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.CricFy.Start" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.CricFy</item>
+    </style>
+</resources>
