@@ -84,8 +84,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -188,7 +190,7 @@ fun Modifier.panel(shape: Shape = CardShape, color: Color? = null): Modifier = c
 /** A choice that can be on or off, with a tick as well as a colour. */
 @Composable fun Pick(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = pal
-    Row(modifier.heightIn(min = 48.dp).tap(ButtonShape, role = Role.RadioButton, onClick = onClick).background(if (on) p.primary else p.raised).padding(horizontal = 14.dp, vertical = 8.dp).semantics { stateDescription = if (on) "✓" else "" },
+    Row(modifier.heightIn(min = 48.dp).tap(ButtonShape, role = Role.RadioButton, onClick = onClick).background(if (on) p.primary else p.raised).padding(horizontal = 14.dp, vertical = 8.dp).semantics { selected = on },
         Arrangement.Center, Alignment.CenterVertically) {
         if (on) { Ico(Ic.check, null, size = 18.dp, tint = p.onPrimary); Spacer(Modifier.width(6.dp)) }
         Text(text, color = if (on) p.onPrimary else p.ink, style = Type.button, textAlign = TextAlign.Center)
@@ -199,11 +201,11 @@ fun Modifier.panel(shape: Shape = CardShape, color: Color? = null): Modifier = c
     Box(modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(if (on) p.primary else Color.Transparent).border(2.dp, if (on) p.primary else p.ink2, RoundedCornerShape(8.dp)), Alignment.Center) { if (on) Ico(Ic.check, null, size = 18.dp, tint = p.onPrimary) }
 }
 @Composable fun SwitchRow(title: String, text: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 56.dp).tap(ButtonShape, role = Role.Switch, shrink = false) { onChange(!on) }.padding(vertical = 8.dp).semantics { stateDescription = "" }, verticalAlignment = Alignment.CenterVertically,
+    Modifier.fillMaxWidth().heightIn(min = 56.dp).tap(ButtonShape, role = Role.Switch, shrink = false) { onChange(!on) }.padding(vertical = 8.dp).semantics(mergeDescendants = true) { toggleableState = androidx.compose.ui.state.ToggleableState(on) }, verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) { Text(title, style = Type.strong); if (text != null) Text(text, style = Type.small, color = pal.ink2) }
     Spacer(Modifier.width(12.dp))
-    Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = pal.primary, checkedThumbColor = pal.onPrimary, uncheckedTrackColor = pal.raised, uncheckedThumbColor = pal.ink2, uncheckedBorderColor = pal.ink2))
+    Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = pal.primary, checkedThumbColor = pal.onPrimary, uncheckedTrackColor = pal.raised, uncheckedThumbColor = pal.ink2, uncheckedBorderColor = pal.ink2))
 }
 @Composable fun LinkRow(icon: ImageVector, title: String, text: String? = null, color: Color = pal.ink, trailing: @Composable (() -> Unit)? = null, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 56.dp).tap(ButtonShape, shrink = false, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
