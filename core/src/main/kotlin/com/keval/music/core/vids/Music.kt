@@ -151,6 +151,20 @@ open class MusicCatalog(
     /** The same search as nobody: the whole country's answer, not one bent by what you heard before. */
     open fun searchPlain(query: String): MusicPage = MusicParse.page(anonymous("search", buildJsonObject { put("query", query) }, ""))
 
+    /** The search as YouTube Music's app on a phone gets it: its cards, its order, its labels. */
+    open fun searchPhone(query: String): MusicPage {
+        val body = buildJsonObject {
+            putJsonObject("context") { putJsonObject("client") { put("clientName", "ANDROID_MUSIC"); put("clientVersion", PHONE); put("osName", "Android"); put("osVersion", "16"); put("androidSdkVersion", 36); put("platform", "MOBILE"); put("hl", hl); put("gl", gl) } }
+            put("query", query)
+        }
+        val req = Request.Builder().url("$base/youtubei/v1/search?prettyPrint=false").post(body.toString().toRequestBody("application/json".toMediaType()))
+            .header("User-Agent", "com.google.android.apps.youtube.music/$PHONE (Linux; U; Android 16) gzip").build()
+        http.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) throw IOException("YouTube Music: ${res.code}")
+            return MusicParse.phone(Json.parseToJsonElement(res.body?.string().orEmpty()) as? JsonObject ?: throw IOException("YouTube Music sent something unexpected."))
+        }
+    }
+
     /** Shows and episodes. */
     open fun podcasts(): MusicPage = MusicParse.page(ask("browse", buildJsonObject { put("browseId", PODCASTS) }), podcasts = true)
 
@@ -225,6 +239,7 @@ open class MusicCatalog(
         const val HOME = "FEmusic_home"
         const val CHARTS = "FEmusic_charts"
         const val EXPLORE = "FEmusic_explore"
+        private const val PHONE = "8.45.52"
         const val PODCASTS = "FEmusic_non_music_audio"
         /** Your liked songs, as a playlist. */
         val LIKED = MusicItem.Group("VLLM", "Liked songs")
@@ -312,6 +327,48 @@ object MusicParse {
             }
         }
         return MusicPage(shelves, title, sub, about, art, moods, YtParse.continuation(r), meant)
+    }
+
+    /** The phone app's answer to a search: other names for the same things. */
+    fun phone(r: JsonObject): MusicPage {
+        val items = ArrayList<MusicItem>(); var meant = ""
+        fun words(e: JsonElement?): String = (e as? kotlinx.serialization.json.JsonPrimitive)?.content ?: (e as? JsonObject)?.str("content") ?: YtParse.text(e)
+        fun one(o: JsonObject, place: MusicItem.Place): MusicItem? {
+            val title = words(o["title"]).ifBlank { return null }
+            val sub = words(o["subtitle"]); val parts = sub.split(" • ").map { it.trim() }
+            val art = picture((o["thumbnail"] as? JsonObject)?.get("image"))
+            val tap = o.obj("onTap") ?: return null
+            val watch = YtParse.firstObject(tap, "watchEndpoint")?.str("videoId")
+            val id = watch ?: if ("Episode" in parts) o.obj("nowPlayingItem")?.str("videoId") else null
+            if (id == null) return group(YtParse.firstObject(tap, "browseEndpoint"), title, sub, art)
+            val made = if ("Episode" in parts) MusicItem.Made.EPISODE else made(tap, parts.first())
+            val by = parts.filter { it !in KINDS && it != "Episode" && it.isNotBlank() && !TIME.matches(it) && !PLAYS.matches(it) && !DATE.containsMatchIn(it) }.firstOrNull().orEmpty()
+            val badge = words(o.obj("subcategoryBadge")?.get("textContent")).lowercase().replaceFirstChar { it.uppercase() }
+            return MusicItem.Song(Video(id, title, by, thumb = art, durationSec = YtParse.seconds(parts.lastOrNull { TIME.matches(it) }.orEmpty())), made = made, place = place, label = if (place == MusicItem.Place.MORE) badge.ifBlank { version(title) } else "", plays = parts.lastOrNull { PLAYS.matches(it) }.orEmpty())
+        }
+        YtParse.walk(r) { key, value ->
+            val o = value as? JsonObject ?: return@walk true
+            when (key) {
+                "didYouMeanRenderer", "showingResultsForRenderer" -> { meant = YtParse.text(o["correctedQuery"]).trim(); false }
+                "musicTopResultCardShelfModel" -> {
+                    val all = (o.obj("shelfData")?.get("cardItems") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                    val top = all.firstNotNullOfOrNull { it.obj("headerData") }?.let { one(it, MusicItem.Place.CARD) }
+                    top?.let { items += it }
+                    all.mapNotNull { it.obj("listItemData") }.forEach { d ->
+                        one(d, if (top is MusicItem.Song) MusicItem.Place.MORE else MusicItem.Place.LIST)?.let { i ->
+                            // Beside a singer their songs come without a name.
+                            items += if (i is MusicItem.Song && i.video.channel.isBlank() && top is MusicItem.Group && top.kind == MusicItem.Kind.ARTIST) i.copy(video = i.video.copy(channel = top.title)) else i
+                        }
+                    }
+                    false
+                }
+                "musicListItemWrapperModel" -> { o.obj("musicListItemData")?.let { one(it, MusicItem.Place.LIST) }?.let { items += it }; false }
+                // Older ways of saying the same, and the way to more of it.
+                "musicResponsiveListItemRenderer", "menuEndpoint", "menuRenderer" -> false
+                else -> true
+            }
+        }
+        return MusicPage(if (items.isEmpty()) emptyList() else listOf(MusicShelf("", items.distinctBy { it.key }, rows = true)), meant = meant)
     }
 
     /** Where "More" beside a row leads. */
@@ -417,59 +474,48 @@ object MusicParse {
     private fun name(title: String) = title.replace(ASIDE, " ").lowercase().filter { it.isLetterOrDigit() }
 
     /**
-     * A search as YouTube Music lists it, with a song on top: when it puts the music video there,
-     * the song itself takes the card and the video comes right after it.
+     * What YouTube Music's own app shows for [query], from its own answer [phone]. When a video, an
+     * episode, an album or another singer stands in its card, the song that was asked for takes it:
+     * of all the songs with that name the one people play, never just the one spelt the same.
+     * [others] are more answers ("Songs", the website's) to find it in and to know the plays from.
+     * [meant] is the query as YouTube Music would write it.
      */
-    fun found(all: List<MusicItem>): List<MusicItem> {
-        val items = all.distinctBy { it.key }
-        val top = items.firstOrNull() as? MusicItem.Song ?: return items
-        if (top.place != MusicItem.Place.CARD || top.made == MusicItem.Made.SONG) return items
-        val wanted = name(top.title)
-        val song = items.firstOrNull { it is MusicItem.Song && it.made == MusicItem.Made.SONG && version(it.title) == version(top.title) && name(it.title).let { n -> n.isNotEmpty() && (n == wanted || wanted.startsWith(n)) } } as? MusicItem.Song ?: return items
-        val more = items.filter { it is MusicItem.Song && it.place == MusicItem.Place.MORE && it !== song }
-        val rest = items.filter { it !== top && it !== song && it !in more }
-        return listOf(song.copy(place = MusicItem.Place.CARD)) + more + top.copy(place = MusicItem.Place.LIST) + rest
-    }
-
-    /**
-     * What YouTube Music's own app shows for [query]: the song with that name in the card. [mine] is
-     * the answer for the account, [plain] the one everybody gets, which often knows the song when the
-     * account's has a singer or another song on top. [songs] is what stands under "Songs". [meant] is the query as YouTube Music writes it.
-     */
-    fun found(mine: List<MusicItem>, query: String, meant: String = "", plain: List<MusicItem> = emptyList(), songs: List<MusicItem> = emptyList()): List<MusicItem> {
-        val a = found(mine); val b = found(plain)
-        val top = a.firstOrNull()
+    fun found(phone: List<MusicItem>, query: String, meant: String = "", others: List<MusicItem> = emptyList()): List<MusicItem> {
+        val l = phone.distinctBy { it.key }.ifEmpty { others.distinctBy { it.key } }
+        val top = l.firstOrNull() ?: return l
         val asked = listOf(query, meant).filter { it.isNotBlank() }
         // Somebody looking for a singer gets the singer.
-        if (top is MusicItem.Group && top.kind == MusicItem.Kind.ARTIST && asked.any { name(it) == name(top.title) }) return a
-        val pick = named(a, b, songs, asked) ?: return a.ifEmpty { b }
-        val rest = a.filter { it.key != pick.key }.map { if (it is MusicItem.Song && it.place == MusicItem.Place.CARD) it.copy(place = MusicItem.Place.LIST) else it }
-        val under = (rest + b).filter { it is MusicItem.Song && it.place == MusicItem.Place.MORE && it.key != pick.key && name(it.title).contains(name(pick.title)) }.distinctBy { it.key }
-        val list = rest.filter { i -> under.none { it.key == i.key } }.map { if (it is MusicItem.Song && it.place == MusicItem.Place.MORE) it.copy(place = MusicItem.Place.LIST) else it }
-        // The song's own videos, when only everybody's answer has them, come near the top as well.
-        val own = b.filterIsInstance<MusicItem.Song>().filter { v -> v.made != MusicItem.Made.SONG && v.place != MusicItem.Place.MORE && name(v.title).contains(name(pick.title)) && shares(v.video.channel + " " + v.title, pick.video.channel) && list.none { it.key == v.key } }.map { it.copy(place = MusicItem.Place.LIST) }.take(2)
-        val lines = list.take(1) + own + list.drop(1)
-        val more = b.filter { i -> i.key != pick.key && !(i is MusicItem.Song && i.place == MusicItem.Place.MORE) && lines.none { it.key == i.key } }.map { if (it is MusicItem.Song) it.copy(place = MusicItem.Place.LIST) else it }
-        return (listOf(pick.copy(place = MusicItem.Place.CARD, label = "")) + under + lines + more).distinctBy { it.key }
+        if (top is MusicItem.Group && top.kind == MusicItem.Kind.ARTIST && asked.any { name(it) == name(top.title) }) return l
+        val same = l + others
+        fun plays(s: MusicItem.Song) = same.filterIsInstance<MusicItem.Song>().filter { it.key == s.key }.maxOf { count(it.plays) }
+        val card = (top as? MusicItem.Song)?.takeIf { it.place == MusicItem.Place.CARD }
+        val named = same.filterIsInstance<MusicItem.Song>().filter { fits(it, asked) }.distinctBy { it.key }
+        val most = named.maxByOrNull(::plays)
+        val pick = when {
+            // YouTube Music's own pick, unless hardly anybody plays it and everybody the other.
+            card?.made == MusicItem.Made.SONG -> if (most != null && most.key != card.key && fits(card, asked) && plays(card).let { it > 0 && plays(most) > it * 1_000 }) most else return l
+            // "... slowed", "... live": only one that people know, or YouTube Music's own order.
+            asked.any { version(it).isNotEmpty() } -> most?.takeIf { plays(it) >= 1e5 }
+            // The song of the video that stands there, by the same singer, as long as people play it.
+            card != null && named.any { shares(it.video.channel, card.video.channel) } ->
+                named.filter { shares(it.video.channel, card.video.channel) }.maxByOrNull(::plays)!!.takeIf { plays(it) * 20 >= plays(most!!) } ?: most
+            else -> most?.takeIf { plays(it) >= 1e5 } ?: named.firstOrNull { n -> l.take(8).any { it.key == n.key } }
+        } ?: return l
+        val best = same.filterIsInstance<MusicItem.Song>().filter { it.key == pick.key }.let { a -> pick.copy(plays = a.firstOrNull { it.plays.isNotBlank() }?.plays.orEmpty(), video = pick.video.copy(durationSec = a.maxOf { it.video.durationSec })) }
+        val rest = l.filter { it.key != pick.key }
+        val under = rest.filter { it is MusicItem.Song && it.place == MusicItem.Place.MORE && name(it.title).contains(name(pick.title)) }
+        val list = rest.filter { i -> under.none { it.key == i.key } && i !== top }.map { if (it is MusicItem.Song) it.copy(place = MusicItem.Place.LIST) else it }
+        val was = listOf(top).filter { it.key != pick.key }.map { if (it is MusicItem.Song) it.copy(place = MusicItem.Place.LIST) else it }
+        // An album or singer that stood there comes first, a video after the first line, as in the app.
+        val lines = if (top is MusicItem.Group) was + list else list.take(1) + was + list.drop(1)
+        return listOf(best.copy(place = MusicItem.Place.CARD, label = "")) + under + lines
     }
 
-    /** The released song that's called what was asked for: the one everybody's best match is about, else the most played. */
-    private fun named(a: List<MusicItem>, b: List<MusicItem>, songs: List<MusicItem>, asked: List<String>): MusicItem.Song? {
-        fun fits(s: MusicItem.Song) = fits(s, asked)
-        val all = (a + b + songs).filterIsInstance<MusicItem.Song>().filter(::fits)
-        (a.firstOrNull() as? MusicItem.Song)?.takeIf { it.place == MusicItem.Place.CARD && fits(it) }?.let { return it }
-        // "... slowed", "... live": only one that people know, or YouTube Music's own order.
-        if (asked.any { version(it).isNotEmpty() }) return all.maxByOrNull { count(it.plays) }?.takeIf { count(it.plays) >= 1e5 }
-        songs.filterIsInstance<MusicItem.Song>().firstOrNull(::fits)?.let { s -> return all.first { it.key == s.key }.let { if (it.plays.isBlank()) s else it } }
-        val best = (b.firstOrNull() as? MusicItem.Song)?.takeIf { it.place == MusicItem.Place.CARD }
-        return best?.let { t -> all.firstOrNull { it.key == t.key || shares(it.video.channel, t.video.channel) } } ?: all.maxByOrNull { count(it.plays) }
-    }
-
-    /** The account's own answer already has what was asked for in its card, or the singer. */
-    fun sure(mine: List<MusicItem>, query: String, meant: String = ""): Boolean = when (val t = found(mine).firstOrNull()) {
-        is MusicItem.Song -> t.place == MusicItem.Place.CARD && fits(t, listOf(query, meant).filter { it.isNotBlank() })
+    /** The card already is a song, or the singer that was asked for: nothing more to look up. */
+    fun sure(phone: List<MusicItem>, query: String, meant: String = ""): Boolean = when (val t = phone.firstOrNull()) {
+        is MusicItem.Song -> t.place == MusicItem.Place.CARD && t.made == MusicItem.Made.SONG
         is MusicItem.Group -> t.kind == MusicItem.Kind.ARTIST && name(t.title) in listOf(name(query), name(meant))
-        null -> true
+        null -> false
     }
 
     private fun fits(s: MusicItem.Song, asked: List<String>) = s.made == MusicItem.Made.SONG && asked.any { q ->

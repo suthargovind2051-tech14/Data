@@ -168,6 +168,7 @@ class FakeMusic : com.keval.music.core.vids.MusicCatalog(OkHttpClient()) {
     override fun search(query: String, filter: com.keval.music.core.vids.MusicFilter): MusicPage { net(); asked += query; if (query == "nothing at all") return MusicPage(emptyList()); if (query == "gehra hua") return gehra(); return MusicPage(listOf(MusicShelf("", listOf(MusicItem.Song(song(0, "found").copy(title = "$query song")), MusicItem.Group("MPREf", "$query album", "Album", "x"), MusicItem.Group("UCf", "$query singer", "Artist", "x"), MusicItem.Group("VLf", "$query list", "Playlist", "x")), rows = true))) }
     @Volatile var plain: MusicPage? = null
     override fun searchPlain(query: String): MusicPage = plain ?: search(query, com.keval.music.core.vids.MusicFilter.ALL)
+    override fun searchPhone(query: String): MusicPage = plain ?: search(query, com.keval.music.core.vids.MusicFilter.ALL)
     override fun podcasts(): MusicPage { net(); return MusicPage(listOf(
         MusicShelf("Popular shows", listOf("Morning stories", "The long talk", "Cricket today", "Science at night").mapIndexed { i, t -> MusicItem.Group("MPSPshow$i", t, "Somebody", "https://lh3.googleusercontent.com/show$i=w544-h544") }),
         MusicShelf("Popular episodes", (1..3).map { MusicItem.Song(Video("episode$it".padEnd(11, '_'), "Episode $it: how rivers find their way to the sea", thumb = "https://i.ytimg.com/vi/e$it/hq.jpg"), made = MusicItem.Made.EPISODE, plays = "257K views · 1 hr") }))) }

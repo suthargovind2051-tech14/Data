@@ -62,11 +62,12 @@ class ExtrasTest {
     @Test fun `the search as YouTube Music answers today`() {
         assumeTrue(System.getenv("LIVE_TESTS") == "1")
         val m = MusicCatalog(OkHttpClient())
-        for (q in listOf("cigarette", "tum hi ho", "kal ho na ho", "arijit singh", "gehra hua", "tum hi ho slowed")) {
-            val p = m.searchPlain(q)
-            println("LIVE == $q" + if (p.meant.isNotBlank()) " (did you mean ${p.meant})" else "")
-            MusicParse.found(p.shelves.flatMap { it.items }, q, p.meant, songs = if (MusicParse.version(q).isEmpty()) m.search(q, MusicFilter.SONGS).shelves.flatMap { it.items } else emptyList()).take(5).forEach { i -> println("LIVE   " + if (i is MusicItem.Song) "${i.place} ${i.made} ${i.title} | ${i.sub} | ${i.video.durationSec}s ${i.plays} ${i.label}" else "${i.title} | ${i.sub}") }
-            Thread.sleep(700)
+        for (q in listOf("tum hi ho", "kal ho na ho", "cigarette", "arijit singh", "gehra hua", "tum hi ho slowed", "barsaat", "main na main raha", "kesariya", "blinding lights", "channa mereya", "sad songs hindi")) {
+            val p = m.searchPhone(q); val w = m.searchPlain(q); val items = p.shelves.flatMap { it.items }
+            val sure = MusicParse.sure(items, q, p.meant)
+            val songs = if (sure) emptyList() else m.search(p.meant.ifBlank { q }, MusicFilter.SONGS).shelves.flatMap { it.items }
+            println("LIVE == $q" + (if (p.meant.isNotBlank()) " (did you mean ${p.meant})" else "") + " ${items.size} things, was: ${items.firstOrNull()?.let { it.title + " / " + it.sub + " / " + ((it as? MusicItem.Song)?.made ?: "") }}")
+            MusicParse.found(items, q, p.meant, w.shelves.flatMap { it.items } + songs).take(8).forEach { i -> println("LIVE   " + if (i is MusicItem.Song) "${i.place} ${i.made} ${i.title} | ${i.sub} | ${i.video.durationSec}s ${i.plays} ${i.label}" else "${i.title} | ${i.sub}") }
         }
         m.podcasts().let { println("LIVE podcasts " + it.shelves.take(4).map { s -> s.title + " " + s.items.size }) ; val show = it.shelves.flatMap { s -> s.items }.filterIsInstance<MusicItem.Group>().first { g -> g.kind == MusicItem.Kind.PODCAST }; val o = m.open(show); println("LIVE show ${show.title}: ${o.title}, ${o.shelves.map { s -> s.title + " " + s.items.size }}, first ${o.songs.firstOrNull()?.title} ${o.songs.firstOrNull()?.durationSec}s") }
     }

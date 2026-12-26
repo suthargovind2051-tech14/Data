@@ -75,20 +75,27 @@ class Songs(val catalog: MusicCatalog, private val library: Library, private val
     fun search(q: String, filter: MusicFilter): Feed<MusicItem> {
         fun feed(p: MusicPage): Feed<MusicItem> = Feed(p.shelves.flatMap { it.items }.distinctBy { it.key }, p.next?.let { n -> { feed(catalog.searchMore(n)) } })
         if (filter != MusicFilter.ALL) return feed(catalog.search(q, filter))
-        // Signed in, the account's answer sometimes has a singer or another song on top and misses the
-        // song everybody means, so everybody's answer is asked for beside it.
-        val plain = if (account.state.value.signedIn) java.util.concurrent.CompletableFuture.supplyAsync({ runCatching { catalog.searchPlain(q) }.getOrNull() }, beside) else null
-        val mine = runCatching { catalog.search(q, filter) }
-        // The right song is on top already: nobody waits for the other answer.
-        val sure = mine.getOrNull()?.let { m -> MusicParse.sure(m.shelves.flatMap { it.items }, q, m.meant) } == true
-        val everybody = runCatching { plain?.get(if (sure) 0 else if (mine.isSuccess) 4 else 15, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()
-        val p = mine.getOrElse { e -> everybody ?: throw e }
-        val f = feed(p)
-        val say = p.meant.ifBlank { everybody?.meant.orEmpty() }
+        fun <T> aside(f: () -> T) = java.util.concurrent.CompletableFuture.supplyAsync({ runCatching(f) }, beside)
+        fun <T> java.util.concurrent.CompletableFuture<Result<T>>.within(sec: Long): Result<T> = runCatching { get(sec, java.util.concurrent.TimeUnit.SECONDS).getOrThrow() }
+        // The list is the phone app's own. The account's search runs beside it, so that it's in the
+        // history there; the website's knows how often songs are played.
+        val signedIn = account.state.value.signedIn
+        val phone = aside { catalog.searchPhone(q) }
+        val web = aside { catalog.searchPlain(q) }
+        val mine = if (signedIn) aside { catalog.search(q, filter) } else null
+        val p = phone.within(12).getOrNull()?.takeIf { !it.empty }
+        val items = p?.shelves.orEmpty().flatMap { it.items }
+        val sure = MusicParse.sure(items, q, p?.meant.orEmpty())
+        val w = web.within(if (sure) 3 else if (p != null) 6 else 15)
+        val page = p ?: w.getOrNull()?.takeIf { !it.empty } ?: mine?.within(12)?.getOrThrow() ?: w.getOrThrow()
+        val say = page.meant.ifBlank { w.getOrNull()?.meant.orEmpty() }
         if (say.isNotBlank() && !say.equals(q, ignoreCase = true)) meant[q] = say
-        // Still not on top: the list of songs alone knows it.
-        val songs = if (MusicParse.sure(f.items, q, say) || MusicParse.version(q).isNotEmpty()) emptyList() else runCatching { catalog.search(q, MusicFilter.SONGS).shelves.flatMap { it.items } }.getOrDefault(emptyList())
-        return Feed(MusicParse.found(f.items, q, say, everybody?.shelves?.flatMap { it.items }.orEmpty(), songs), if (f.hasMore) { { f.more() } } else null)
+        val others = w.getOrNull()?.shelves.orEmpty().flatMap { it.items }
+        val songs = if (sure) emptyList() else runCatching { catalog.search(say.ifBlank { q }, MusicFilter.SONGS).shelves.flatMap { it.items } }.getOrDefault(emptyList())
+        val list = MusicParse.found(if (p != null) items else page.shelves.flatMap { it.items }, q, say, others + songs)
+        // Further down it goes on as on the website.
+        val more = w.getOrNull()?.next
+        return Feed(list, more?.let { n -> { feed(catalog.searchMore(n)) } })
     }
     /** "Did you mean", by what was searched for. */
     val meant = java.util.concurrent.ConcurrentHashMap<String, String>()
