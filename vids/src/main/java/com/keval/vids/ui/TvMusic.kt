@@ -370,7 +370,7 @@ fun TvSong(nav: Nav) {
         val tall by animateDpAsState(if (words) 256.dp else 316.dp, tween(300, easing = Motion.IN), label = "cover size")
         Row(Modifier.padding(start = 56.dp, end = 48.dp, top = 44.dp).height(tall)) {
             Crossfade(v, animationSpec = tween(360), label = "cover") { s ->
-                Box(Modifier.size(tall).clip(RoundedCornerShape(28.dp)).background(TvColors.card)) { AsyncImage(s.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                Box(Modifier.size(tall).clip(RoundedCornerShape(28.dp)).background(TvColors.card)) { AsyncImage(s.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()); LargePicture(s) }
             }
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 34.dp), verticalArrangement = Arrangement.Center) {
                 Text(v.title.ifBlank { "Loading" }, color = TvColors.strong, fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold, maxLines = if (words) 1 else 2, overflow = TextOverflow.Ellipsis)

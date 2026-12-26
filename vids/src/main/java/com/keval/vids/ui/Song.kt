@@ -277,7 +277,7 @@ private fun Cover(v: Video, size: Dp) {
             song,
             Modifier.size(size).onPlaced { if (song.id == v.id) PictureAt.set(it.boundsInWindow(), round) }
                 .graphicsLayer { translationX = aside.value; rotationZ = aside.value / this.size.width.coerceAtLeast(1f) * 5f; scaleX = rest.value; scaleY = rest.value },
-            round,
+            round, large = true,
         )
     }
 }

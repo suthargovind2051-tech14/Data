@@ -110,11 +110,16 @@ import kotlinx.coroutines.withContext
 
 /** A square cover (or the wide picture of a music video, cut square). */
 @Composable
-fun SongCover(v: Video, modifier: Modifier, corner: Dp, flies: Boolean = false) {
+fun SongCover(v: Video, modifier: Modifier, corner: Dp, flies: Boolean = false, large: Boolean = false) {
     Box((if (flies) modifier.flies(v.id, v.image, corner) else modifier).clip(RoundedCornerShape(corner)).background(V.chip)) {
         AsyncImage(v.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (large) LargePicture(v)
     }
 }
+
+/** The picture as large as there is, over the usual one that's there already; without one that stays. */
+@Composable
+fun LargePicture(v: Video) = AsyncImage(v.largeImage, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
 
 /** Three bars that move while the song plays. */
 @Composable

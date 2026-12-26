@@ -25,7 +25,9 @@ data class Video(
 ) {
     val url: String get() = "https://www.youtube.com/watch?v=$id"
     /** The thumbnail, or YouTube's standard one for the id. */
-    val image: String get() = thumb.ifBlank { "https://i.ytimg.com/vi/$id/hqdefault.jpg" }
+    val image: String get() = if (thumb.isBlank()) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else Covers.atLeast(thumb, 544)
+    /** The same picture as large as there is, for a whole screen. A video may not have one: [image] is there then. */
+    val largeImage: String get() = Covers.large(image, id)
 }
 
 @Serializable
