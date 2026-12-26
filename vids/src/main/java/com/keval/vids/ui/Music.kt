@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import androidx.compose.runtime.DisposableEffect
 import com.keval.vids.data.local
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Bedtime
@@ -280,6 +281,9 @@ fun MusicHome(model: AppModel, nav: Nav) {
     val hero = remember(top) { top?.items?.take(HEROES).orEmpty().map { i -> HeroItem((i as? MusicItem.Song)?.video?.id ?: i.key, i.title, i.sub, i.art, wide = false, label = top?.title.orEmpty()) { nav.openMusic(i) } } }
     val rest = remember(all, top) { all.mapNotNull { s -> if (s !== top || s.rows) s else s.copy(items = s.items.drop(HEROES)).takeIf { it.items.size > 1 } } }
     val cards = rememberHero(hero.size)
+    val pictures = hero.map { it.image }
+    val shine = remember(pictures, cards) { if (pictures.isEmpty()) null else HeroLight(pictures, cards) }
+    DisposableEffect(shine) { nav.heroLight = shine; onDispose { if (nav.heroLight === shine) nav.heroLight = null } }
     Column(Modifier.fillMaxSize()) {
         HomeBar(nav)
         PullToRefreshBox(isRefreshing = pager.refreshing, onRefresh = { pager.load(refresh = true) }, modifier = Modifier.weight(1f)) {

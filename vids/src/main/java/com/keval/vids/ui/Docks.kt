@@ -268,9 +268,9 @@ private fun Modifier.floating(corner: Dp): Modifier = shadow(14.dp, RoundedCorne
 /** The bar's own colour, with a breath of what's playing. Solid, so no words of the page come through. */
 @Composable
 private fun dockColor(image: String?, much: Float = 0.3f): Color {
-    val tint = rememberTint(image)?.deep
+    val tint = rememberSteadyTint(image)?.deep
     val base = V.sheet
-    return animateColorAsState(if (tint == null) base else lerp(base, tint, if (V.dark) much else 0.1f), tween(500), label = "dock").value
+    return animateColorAsState(if (tint == null) base else lerp(base, tint, if (V.dark) much else 0.1f), tween(MELT_MS), label = "dock").value
 }
 
 @Composable
@@ -353,7 +353,7 @@ internal fun MusicDock(nav: Nav, look: DockLook, docked: Boolean, wide: Boolean,
 
         DockLook.ISLANDS -> Column(low.calm(!wide)) {
             comes { n ->
-                val deep = rememberTint(n.v.image)?.deep ?: Color(0xFF3A2F42)
+                val deep = rememberSteadyTint(n.v.image)?.deep ?: Color(0xFF3A2F42)
                 val a by animateColorAsState(lerp(deep, Color.White, 0.07f), tween(500), label = "island")
                 val b by animateColorAsState(lerp(deep, Color.Black, 0.42f), tween(500), label = "island")
                 Row(
@@ -489,7 +489,7 @@ private fun Wings(n: Now, color: Color, onOpen: () -> Unit, onClose: () -> Unit)
 
 /** A light colour of the cover on a dark bar, a deep one on a white bar. */
 @Composable
-private fun light(n: Now): Color { val d = rememberTint(n.v.image)?.deep ?: return V.red; return if (V.dark) lerp(d, Color.White, 0.6f) else d }
+private fun light(n: Now): Color { val d = rememberSteadyTint(n.v.image)?.deep ?: return V.red; return if (V.dark) lerp(d, Color.White, 0.6f) else d }
 
 /** The round cover in the middle: tap for pause, a swipe for the next or the last song, up for the player. */
 @Composable

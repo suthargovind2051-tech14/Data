@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -90,7 +89,7 @@ import kotlin.math.sin
 // ---- The colours of a picture ---------------------------------------------------------------------
 
 /** What's left of a picture when only its light is kept: [soft] is tiny and spread out when drawn, [deep] carries white words. */
-class Tint(val soft: ImageBitmap, val deep: Color)
+class Tint(val soft: ImageBitmap, val deep: Color, internal val points: IntArray)
 
 /**
  * The backdrop takes its colours from the picture you're looking at. The picture is softened once,
@@ -98,7 +97,7 @@ class Tint(val soft: ImageBitmap, val deep: Color)
  * draw, and works on every Android and on slow screens.
  */
 object Tints {
-    private const val SIDE = 24
+    internal const val SIDE = 24
     private val known = LruCache<String, Tint>(80)
 
     fun ready(url: String): Tint? = known.get(url)
@@ -140,7 +139,7 @@ object Tints {
         android.graphics.Color.RGBToHSV((sum[0] / weight).toInt().coerceIn(0, 255), (sum[1] / weight).toInt().coerceIn(0, 255), (sum[2] / weight).toInt().coerceIn(0, 255), hsv)
         if (hsv[1] > 0.12f) hsv[1] = (hsv[1] * 1.3f).coerceIn(0.4f, 0.8f)
         hsv[2] = 0.38f
-        return Tint(Bitmap.createBitmap(px, SIDE, SIDE, Bitmap.Config.ARGB_8888).asImageBitmap(), Color(android.graphics.Color.HSVToColor(hsv)))
+        return Tint(Bitmap.createBitmap(px, SIDE, SIDE, Bitmap.Config.ARGB_8888).asImageBitmap(), Color(android.graphics.Color.HSVToColor(hsv)), px)
     }
 
     /** One pass sideways and one down, each point becoming the mean of those around it. */
@@ -162,33 +161,106 @@ fun rememberTint(url: String?): Tint? {
     return tint
 }
 
-private fun DrawScope.soft(t: Tint, alpha: Float) {
+/** The tint of [url]; until it's known, the one before, so a bar doesn't fall back to grey in between. */
+@Composable
+fun rememberSteadyTint(url: String?): Tint? {
+    val now = rememberTint(url)
+    var last by remember { mutableStateOf(now) }
+    if (now != null) last = now
+    return if (url == null) null else now ?: last
+}
+
+/** The big cards of Home as light: between two of them the page has the colours of both, as far as the finger is. */
+class HeroLight(val images: List<String>, val state: PagerState)
+
+private class Going(val one: Tint? = null, val hero: HeroLight? = null, val tints: List<Tint?> = emptyList())
+
+/**
+ * What the page shows now, on its way to what it's going to. The colours themselves are mixed, a
+ * few hundred points in all, rather than one picture laid over the other: so there's nothing to take
+ * away at the end, and a new colour may come at any moment and starts from exactly what's there.
+ */
+internal class Melt {
+    private var from: IntArray? = null
+    private val now = IntArray(Tints.SIDE * Tints.SIDE)
+    private var drawn = false
+    // More than one, as the screen may still be drawing the last.
+    private val ring = Array(3) { Bitmap.createBitmap(Tints.SIDE, Tints.SIDE, Bitmap.Config.ARGB_8888) }
+    private val shown = Array(3) { ring[it].asImageBitmap() }
+    private var at = 0
+    private var last: Any? = null
+
+    /** From here on it goes from what's there now. */
+    fun hold() { if (drawn) from = now.copyOf() }
+    val first: Boolean get() = from == null
+
+    /** [a] and, as far as [part], [b]; and all of that as far as [f]. */
+    fun mix(a: IntArray, b: IntArray, part: Float, f: Float): ImageBitmap {
+        val key = listOf(System.identityHashCode(a), System.identityHashCode(b), part, f)
+        if (key == last) return shown[at]
+        last = key
+        val start = from
+        for (i in now.indices) {
+            val to = blend(a[i], b[i], part)
+            now[i] = if (start == null) to else blend(start[i], to, f)
+        }
+        drawn = true
+        at = (at + 1) % ring.size
+        ring[at].setPixels(now, 0, Tints.SIDE, 0, 0, Tints.SIDE, Tints.SIDE)
+        return shown[at]
+    }
+
+    companion object {
+        fun blend(a: Int, b: Int, f: Float): Int {
+            if (f <= 0f || a == b) return a
+            if (f >= 1f) return b
+            fun c(s: Int): Int { val x = a shr s and 0xff; val y = b shr s and 0xff; return (x + (y - x) * f + 0.5f).toInt() }
+            return (0xff shl 24) or (c(16) shl 16) or (c(8) shl 8) or c(0)
+        }
+    }
+}
+
+private fun DrawScope.soft(b: ImageBitmap, alpha: Float) {
     // A little larger than the page, so its own edges never show.
     val over = 0.04f
     val w = size.width * (1 + 2 * over); val h = size.height * (1 + 2 * over)
-    drawImage(t.soft, dstOffset = androidx.compose.ui.unit.IntOffset((-size.width * over).toInt(), (-size.height * over).toInt()), dstSize = IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1)), alpha = alpha, filterQuality = FilterQuality.High)
+    drawImage(b, dstOffset = androidx.compose.ui.unit.IntOffset((-size.width * over).toInt(), (-size.height * over).toInt()), dstSize = IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1)), alpha = alpha, filterQuality = FilterQuality.High)
 }
 
-/** The page's backdrop: the light of the picture at [url], melting into the page's own colour. A new picture comes in over the one before. */
-fun Modifier.aura(url: String?, reach: Float = 0.9f): Modifier = composed {
+/** How long a new colour takes. */
+internal const val MELT_MS = 900
+
+/** The page's backdrop: the light of the picture at [url], melting into the page's own colour. With [along] it follows the cards under the finger instead. */
+fun Modifier.aura(url: String?, reach: Float = 0.9f, along: HeroLight? = null): Modifier = composed {
     val c = V
     if (c.clean) return@composed background(c.bg)
-    val next = rememberTint(url)
-    var under by remember { mutableStateOf<Tint?>(null) }
-    var over by remember { mutableStateOf(next) }
+    val context = LocalContext.current
+    val one = rememberTint(if (along == null) url else null)
+    var many by remember(along) { mutableStateOf(along?.images?.map(Tints::ready).orEmpty()) }
+    LaunchedEffect(along) { along?.images?.forEachIndexed { i, u -> if (many[i] == null) Tints.of(context, u)?.let { t -> many = many.toMutableList().also { it[i] = t } } } }
+    val melt = remember { Melt() }
     val t = remember { Animatable(1f) }
+    var going by remember { mutableStateOf(Going()) }
+    val next = remember(one, along, many) { if (along != null && many.any { it != null }) Going(hero = along, tints = many) else Going(one) }
     LaunchedEffect(next) {
-        if (next == null || next === over) return@LaunchedEffect
-        under = over; over = next
-        t.snapTo(0f); t.animateTo(1f, tween(650, easing = LinearEasing))
-        under = null
+        if (next.one == null && next.hero == null || next.one != null && next.one === going.one) return@LaunchedEffect
+        // First what's there is held, then the way to the new one begins: no frame shows it early.
+        melt.hold(); t.snapTo(0f); going = next
+        t.animateTo(1f, tween(MELT_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
     drawBehind {
         drawRect(c.bg)
         val strength = if (c.dark) 0.66f else 0.5f
         val f = t.value
-        under?.let { soft(it, strength) }
-        over?.let { soft(it, if (under == null) strength * (if (f < 1f) f else 1f) else f * strength) }
+        val g = going
+        val picture = if (g.hero != null) {
+            val p = (g.hero.state.currentPage + g.hero.state.currentPageOffsetFraction).coerceIn(0f, (g.tints.size - 1).coerceAtLeast(0).toFloat())
+            val i = p.toInt()
+            val a = g.tints.getOrNull(i); val b = g.tints.getOrNull(i + 1)
+            val x = p - i
+            (a ?: b)?.let { melt.mix(it.points, (b ?: it).points, x * x * (3 - 2 * x), f) }
+        } else g.one?.let { melt.mix(it.points, it.points, 0f, f) }
+        if (picture != null) soft(picture, if (melt.first) strength * f else strength)
         drawRect(Brush.verticalGradient(0f to c.bg.copy(alpha = if (c.dark) 0.08f else 0.1f), reach to c.bg.copy(alpha = 0.94f), 1f to c.bg.copy(alpha = 0.94f)))
     }
 }

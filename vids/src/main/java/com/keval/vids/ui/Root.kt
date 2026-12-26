@@ -216,6 +216,8 @@ class Nav(start: Int = 0) {
     var flew by mutableStateOf(false)
     /** The picture of the big card you're on, which lights the Home pages. */
     var seen by mutableStateOf<String?>(null)
+    /** Music Home's cards while they're there: the page's light goes along with them. */
+    var heroLight by mutableStateOf<HeroLight?>(null)
     /** How far the player is pulled down by a finger, 0 to 1. */
     var pull by mutableFloatStateOf(0f)
 
@@ -477,7 +479,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
         else low + (if (docked) BAR_MINI else 0.dp) + (if (!wide) BAR else 0.dp) + 8.dp
     Box(Modifier.fillMaxSize()) {
         Box(if (nav.music && look == DockLook.GLASS && Behind.can) Modifier.fillMaxSize().keptFor(nav.behind) else Modifier.fillMaxSize()) {
-        BothSides(nav) { music -> Box(Modifier.fillMaxSize().ofSide(nav, music, still = true).aura(light)) }
+        BothSides(nav) { music -> Box(Modifier.fillMaxSize().ofSide(nav, music, still = true).aura(light, along = if (music && atHome) nav.heroLight else null)) }
         Row(
             Modifier.fillMaxSize().drawWithContent { if (covered() < 1f) { drawContent(); drawRect(Color.Black, alpha = covered() * 0.55f) } }
                 .graphicsLayer {
