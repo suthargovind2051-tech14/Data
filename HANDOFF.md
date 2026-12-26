@@ -32,8 +32,20 @@ It started inside the Vibe Music project and shares that project's `core` engine
 ## 3. What it does today
 
 **The owner's list (nothing here is built yet, 26 December 2026)**
+
+**Confirmed** ("Add to list"; ask before building, the owner says "build"):
+- **Skip sponsor parts:** SponsorBlock's public list (`sponsor.ajay.app`, asked by the first letters of the id's hash, so it never learns the video), a short "Skipped" with Undo, marks on the red line, a switch. Videos only.
+- **Home screen widget:** cover, name, pause, next, in the cover's colours.
+- **Private mode:** nothing watched, played or searched is kept here or told to YouTube, until it's switched off; always clear to see that it's on.
+- **Smooth mixing:** songs fade into each other, length to choose; off for albums that run on. ExoPlayer has one player, so this needs a second one for the overlap.
+- **Equaliser:** Android's own (`android.media.audiofx`), bass, ready-made sounds, equal loudness. Not every phone has it.
+- **Your month in music:** counted on the device only.
+- **Previews while seeking:** YouTube's storyboard pictures.
+- **Play on TV:** from Duet on the phone to Duet on the TV over the same Wi-Fi, the phone as remote. By far the biggest; a version of its own.
+
+**Others**
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening" (greeting, Continue watching with red lines, big videos, Shorts). "i dont want rounded corners i want suqare and stick to edges no gaps": square pictures from edge to edge, Continue watching and Shorts side by side with a hairline between, topics as words with a red line, a flat bar with words along the bottom that slides away as you scroll, the small player flush with the edge, square boxes on the video's page. Picture: `docs/design/video-evening-edge.jpg`. The owner hasn't said yes to it yet.
-2. **Offered, not chosen yet:** videos that play silently in the list, skipping sponsor parts, sleep timer, widget, private mode, songs that fade into each other, equaliser, full screen lyrics, month in music, previews while seeking, play on TV, drive mode.
+2. **Offered, not chosen:** videos that play silently in the list, sleep timer, full screen lyrics, drive mode.
 
 **1.0.120: music on your own account, and sharp covers (26 December 2026)**
 - **No channel any more.** The owner: "I dont want to add channel also i dont want it to affect my video history or feed and i want it to be completely in sync with yotube music", then confirmed the plan and said "Build". `MusicSide` has three places for songs (`MusicTo`): MAIN (the standard, also for everyone coming from 1.0.119 or older), CHANNEL and NOWHERE; "Where your songs go" in Music settings.
