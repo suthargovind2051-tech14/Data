@@ -32,7 +32,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 ## 3. What it does today
 
 **The owner's list (nothing here is built yet, 26 December 2026)**
-1. **Being chosen:** how the song's name looks in the bar "Cover in the middle". The owner loves that bar, "but the name above is not looking good". Offered: Words only, Curved around the cover, Inside the bar, Shows then hides, Big title, Slim wings.
+1. **Confirmed, to build next:** in the bar "Cover in the middle" the song's name goes from the pill above into "Slim wings": two thin strips that grow out of the cover, level with its upper half, fading out at their ends; the title on the left, the singer on the right. Long names need care (each side has about 100 dp). Picture: `docs/design/music-slim-wings.jpg`. The owner: "6 slim wings is good put in list".
 2. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening" (greeting, Continue watching with red lines, big videos, Shorts). "i dont want rounded corners i want suqare and stick to edges no gaps": square pictures from edge to edge, Continue watching and Shorts side by side with a hairline between, topics as words with a red line, a flat bar with words along the bottom that slides away as you scroll, the small player flush with the edge, square boxes on the video's page. Picture: `docs/design/video-evening-edge.jpg`. The owner hasn't said yes to it yet.
 3. **Offered, not chosen yet:** videos that play silently in the list, skipping sponsor parts, sleep timer, widget, private mode, songs that fade into each other, equaliser, full screen lyrics, month in music, previews while seeking, play on TV, drive mode.
 
