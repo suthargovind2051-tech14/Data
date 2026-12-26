@@ -864,7 +864,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
         if (up.song) item(key = "song") { Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) { SongOrVideo(true, nav) } }
         item(key = "title") {
             Column(Modifier.fillMaxWidth().clickable { onSheet("description") }.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)) {
-                Text(v.title.ifBlank { "Loading" }, style = Type.watchTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(v.title.ifBlank { up.queue.firstOrNull { it.id == v.id }?.title.orEmpty() }.ifBlank { if (player.error.collectAsState().value == null) "Loading" else "This video didn't open" }, style = Type.watchTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     val bits = listOfNotNull(
                         if (v.live) VidsText.watching(v.views).ifBlank { null } else VidsText.views(v.views).ifBlank { null },

@@ -108,7 +108,17 @@ data class ChannelPage(val channel: Channel, val banner: String, val description
     internal var handlers: Map<String, ListLinkHandler> = emptyMap()
 }
 
-class VidsException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class VidsException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** YouTube gives this connection no videos for a while ("Sign in to confirm you're not a bot"): asking on only makes it longer. */
+class RefusedException(cause: Throwable? = null) : VidsException(WORDS, cause) {
+    companion object {
+        const val WORDS = "YouTube isn't giving videos to this connection right now, because of too many requests. It usually passes by itself. Try again later, or on another connection."
+        private val SAID = Regex("(?i)not a bot|blocked anonymous|captcha")
+        fun means(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(6).any { it is RefusedException || it is ReCaptchaException || SAID.containsMatchIn(it.message.orEmpty()) }
+        fun means(answer: String): Boolean = SAID.containsMatchIn(answer.take(4_000))
+    }
+}
 
 /** The tab names a channel can have, in the order they show. */
 object ChannelTab {
@@ -216,8 +226,10 @@ open class VideoCatalog(http: OkHttpClient, private val country: String = "IN", 
             { org.schabi.newpipe.extractor.services.youtube.YoutubeStreamHelper.getAndroidReelPlayerResponse(where, how, id, cpn) },
             { org.schabi.newpipe.extractor.services.youtube.YoutubeStreamHelper.getVisionOsPlayerResponse(where, how, id, cpn) },
         )
-        ways.firstNotNullOfOrNull { ask -> runCatching { Links.read(id, com.grack.nanojson.JsonWriter.string(ask()), System.currentTimeMillis()) }.getOrNull() }
-            ?: throw VidsException("YouTube gave no quick links for this video.")
+        ways.firstNotNullOfOrNull { ask ->
+            val said = runCatching { com.grack.nanojson.JsonWriter.string(ask()) }.getOrElse { e -> if (RefusedException.means(e)) throw e; null } ?: return@firstNotNullOfOrNull null
+            runCatching { Links.read(id, said, System.currentTimeMillis()) }.getOrNull().also { if (it == null && RefusedException.means(said)) throw RefusedException() }
+        } ?: throw VidsException("YouTube gave no quick links for this video.")
     }
 
     open fun comments(id: String): Feed<Comment> = wrap("Couldn't load comments") {
@@ -314,10 +326,9 @@ open class VideoCatalog(http: OkHttpClient, private val country: String = "IN", 
         block()
     } catch (e: VidsException) {
         throw e
-    } catch (e: ReCaptchaException) {
-        throw VidsException("YouTube is asking for a captcha. Try again in a while.", e)
     } catch (e: Throwable) {
         if (e is InterruptedException) throw e
+        if (RefusedException.means(e)) throw RefusedException(e)
         throw VidsException("$what. ${VidsText.reason(e)}", e)
     }
 

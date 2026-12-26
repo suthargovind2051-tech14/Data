@@ -281,11 +281,26 @@ class NewThingsTest {
         assertEquals("o", com.keval.vids.ui.spoken(listOf(en, hi, own))!!.url); assertEquals("the spoken language", "h", com.keval.vids.ui.spoken(listOf(en, hi))!!.url); assertEquals("e", com.keval.vids.ui.spoken(listOf(en))!!.url); assertNull(com.keval.vids.ui.spoken(emptyList()))
     }
 
-    @Test fun theNextPreviewIsReadyBeforeYouStopOnIt() {
+    /** Too many requests and YouTube refuses the whole connection, as it did on 26 December 2026. */
+    @Test fun previewsAskForLittle() {
         app.settings.preview.value = true; open(); waitFor("Home") { model.home("All").items.isNotEmpty() }
-        val v = model.home("All").items.filterIsInstance<com.keval.music.core.vids.Hit.V>().map { it.video.id }
-        waitFor("links for it and the next three") { app.videos.linked.containsAll(v.take(4)) }
-        assertEquals("each asked for once", app.videos.linked.toSet().size, app.videos.linked.size)
+        waitFor("the first") { app.videos.linked.isNotEmpty() }; settle(9_000); repeat(20) { settle(500); Thread.sleep(10) }
+        assertTrue("it and at most the next one: ${app.videos.linked}", app.videos.linked.size <= 2); assertEquals("nothing the long way", 0, app.videos.opened.size)
+    }
+
+    @Test fun whenYouTubeRefusesItIsLeftAlone() {
+        var now = 0L; val asked = ArrayList<String>(); var refuse = false; val videos = app.videos; fun w(id: String) = videos.watch(id)
+        val c = object : com.keval.music.core.vids.VideoCatalog(okhttp3.OkHttpClient()) {
+            private fun go(id: String): com.keval.music.core.vids.Watch { asked += id; if (refuse) throw com.keval.music.core.vids.RefusedException(); return w(id) }
+            override fun links(id: String) = go(id); override fun watch(id: String) = go(id)
+        }
+        val d = com.keval.vids.player.Details(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined), c) { now }
+        fun links(id: String) = kotlinx.coroutines.runBlocking { d.links(id) }
+        val names = (1..40).map { "v$it" }; names.forEach { links(it); links(it) }; assertEquals("30 in half an hour, each once", 30, asked.size)
+        now += 31 * 60_000L; asked.clear(); refuse = true; assertNull(links("a")); assertEquals(1, asked.size); assertTrue(d.resting)
+        links("b"); d.ahead("c"); assertEquals("nothing more by itself", 1, asked.size)
+        assertTrue("what you tap is still tried", kotlinx.coroutines.runBlocking { runCatching { d.get("mine") } }.exceptionOrNull() is com.keval.music.core.vids.RefusedException); assertEquals(2, asked.size)
+        now += 61 * 60_000L; refuse = false; assertFalse(d.resting); assertTrue(links("a") != null)
     }
 
     @Test fun whatIsSaidWhen() {

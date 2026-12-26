@@ -691,7 +691,7 @@ class VidsPlayer(
                 throw e
             } catch (e: Exception) {
                 _error.value = com.keval.music.core.vids.VidsText.problem(e, "Couldn't play this video.")
-                if (!waitForNetwork(e)) passOver()
+                if (!waitForNetwork(e) && !com.keval.music.core.vids.RefusedException.means(e)) passOver()
                 if (!account.state.value.signedIn) _side.value = Side()
             } finally {
                 _loading.value = false
@@ -1207,7 +1207,7 @@ class VidsPlayer(
             } catch (e: Exception) {
                 if (_video.value?.id != id) return@launch
                 _error.value = com.keval.music.core.vids.VidsText.problem(e, "Couldn't play this video.")
-                if (!waitForNetwork(e)) passOver()
+                if (!waitForNetwork(e) && !com.keval.music.core.vids.RefusedException.means(e)) passOver()
             } finally {
                 if (_video.value?.id == id && freshJob === coroutineContext[Job]) _loading.value = false
             }

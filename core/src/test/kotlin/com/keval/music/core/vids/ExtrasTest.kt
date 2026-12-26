@@ -89,4 +89,10 @@ class ExtrasTest {
             fun <T> t(n: String, f: () -> T) { val a = System.nanoTime(); val r = runCatching(f); println("LIVE $id $n ${(System.nanoTime() - a) / 1_000_000}ms " + r.fold({ x -> (x as Watch).let { w -> "${w.sources.size} sizes, sound ${w.audioUrl.isNotBlank()}, ${w.captions.size} captions" } }, { it.message })) }
             t("short") { c.links(id) }; t("long") { c.watch(id) } }
     }
+
+    @Test fun `YouTube's refusal is told apart from a video that needs a sign in`() {
+        assertTrue(RefusedException.means(Exception("Couldn't open", Exception("YouTube probably temporarily blocked anonymous watch access with this IP, got error LOGIN_REQUIRED"))))
+        assertTrue(RefusedException.means("""{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you’re not a bot"}}"""))
+        assertEquals(false, RefusedException.means("""{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm your age"}}""")); assertEquals(false, RefusedException.means(java.io.IOException("timeout")))
+    }
 }

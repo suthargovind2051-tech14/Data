@@ -22,7 +22,7 @@ Duet plays YouTube videos without ads, on phones, tablets, rear seat screens tha
 |---|---|
 | App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.127, versionCode 127 |
+| This version | 1.0.128, versionCode 128 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -41,6 +41,11 @@ It started inside the Vibe Music project and shares that project's `core` engine
 **Others**
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening": square pictures from edge to edge, no gaps, no rounded corners; Continue watching with red lines, big videos, Shorts, topics as words with a red line, a flat bar along the bottom. Picture: `docs/design/video-evening-edge.jpg`. No yes to the last preview yet.
 2. **Offered, not chosen:** the features that need a test with the account or real playback (Not interested, liking comments, chat writing, playlist editing, dubbed sound, translated captions, 360, the bell, skipping silence).
+
+**1.0.128: far fewer requests to YouTube (27 December 2026)**
+- The owner's screenshot: "Sign in to confirm you're not a bot". YouTube had refused videos to their connection. Previews since 1.0.125 sent about 15 requests for every stop in the list (links for four videos, and the whole of `watch` for the one playing).
+- Now: nothing while scrolling or within 0.3 s of stopping, then two requests, and two more for the next one once the preview is being looked at. At most 30 of these look-ups in half an hour (`Details.links`). `watch` runs only for videos somebody opens, and for the one that plays next.
+- **When YouTube refuses** (`RefusedException`): for an hour nothing is fetched that nobody tapped (`Details.resting`), lists don't run on to the next video, and the message says what it is. Don't try to get round the check; fewer requests is the answer. Whether playing with the owner's sign-in would help isn't known, and it could put their account at risk: only with their yes.
 
 **1.0.127: Music's search is the phone app's own (26 December 2026)**
 - The owner's screenshots: "tum hi ho" had a cover on top, "kal ho na ho" a song with 237 plays. 1.0.123 built on the account's answer from the website, and took the song spelt exactly as typed.
@@ -123,7 +128,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
 - Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.127, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.128, on 27 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 

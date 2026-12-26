@@ -166,8 +166,9 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
                     }
                     app.library.watched(w.video.copy(short = true))
                 }
-                // The next two are ready before you swipe to them.
-                listOfNotNull(pager.items.getOrNull(page + 1), pager.items.getOrNull(page + 2)).forEach { n ->
+                // The next one is ready before you swipe to it, once you stay on this one.
+                delay(700)
+                if (!app.player.details.resting) listOfNotNull(pager.items.getOrNull(page + 1)).forEach { n ->
                     if (cache[n.id] == null) launch { runCatching { app.player.details.get(n.id) }.getOrNull()?.let { cache[n.id] = it } }
                 }
             }

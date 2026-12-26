@@ -192,29 +192,24 @@ internal fun WithSilent(list: LazyListState, nav: Nav, order: List<Video>, conte
             try {
                 snapshotFlow { list.isScrollInProgress to list.layoutInfo.totalItemsCount }.collectLatest { (moves, _) ->
                     if (moves) {
-                        var seen = emptySet<String>()
                         while (true) {
                             delay(120)
                             // It plays on until it leaves the screen.
                             val r = stage.at[stage.on]?.second
                             if (stage.on != null && (r == null || r.bottom < head + r.height * 0.4f || r.top > view.height - foot - r.height * 0.4f)) stop(stage)
-                            // Links for what stays in sight, not for all that flies past.
-                            val now = stage.at.values.filter { (v, _) -> fits(v) }.mapTo(HashSet()) { it.first.id }
-                            if (allowed()) now.filter { it in seen }.forEach(details::linksAhead)
-                            seen = now
                         }
                     }
-                    delay(90)
+                    // Whoever only scrolls past asks YouTube for nothing.
+                    delay(300)
                     if (!allowed()) { stop(stage); return@collectLatest }
                     val v = stage.first(head * (1f - nav.bars.away), view.height - foot) ?: return@collectLatest
-                    details.linksAhead(v.id); after(v.id, 3).forEach { details.linksAhead(it.id) }
                     try {
                         if (v.id != stage.on) {
                             stop(stage)
                             val ready = stage.spare?.takeIf { stage.spareId == v.id }
                             if (ready != null) { stage.spare = stage.exo; stage.exo = ready; stage.spareId = null }
                             else {
-                                val w = details.links(v.id)
+                                val w = details.links(v.id) ?: return@collectLatest
                                 val p = silentPicture(w.sources) ?: return@collectLatest
                                 val e = stage.exo ?: player().also { stage.exo = it }
                                 load(e, v, w, p)
@@ -230,22 +225,14 @@ internal fun WithSilent(list: LazyListState, nav: Nav, order: List<Video>, conte
                         // Once it runs: the next one is made ready, and this one's page, should you tap it.
                         suspend fun shown() { var waited = 0; while (!stage.shows && stage.on == v.id && waited < 5_000) { delay(100); waited += 100 } }
                         shown()
-                        if (!stage.shows) {
-                            // The quick links led nowhere: once more, the long way.
-                            stop(stage); details.forgetLinks(v.id)
-                            val w = details.get(v.id); val p = silentPicture(w.sources) ?: return@collectLatest
-                            val e = stage.exo ?: player().also { stage.exo = it }
-                            load(e, v, w, p); stage.on = v.id; e.play()
-                            shown()
-                            if (!stage.shows) { stop(stage); return@collectLatest }
-                        }
-                        delay(400)
+                        if (!stage.shows) { if (stage.on == v.id) stop(stage); details.forgetLinks(v.id); return@collectLatest }
+                        delay(1_200)
                         val next = after(v.id, 1).firstOrNull()
                         if (next != null && stage.spareId != next.id) {
+                            // Only the next one, and only once this one is being looked at.
                             val w = details.links(next.id)
-                            silentPicture(w.sources)?.let { p -> val s = stage.spare ?: player().also { stage.spare = it }; s.playWhenReady = false; stage.spareId = next.id; load(s, next, w, p) }
+                            w?.let { silentPicture(it.sources) }?.let { p -> val s = stage.spare ?: player().also { stage.spare = it }; s.playWhenReady = false; stage.spareId = next.id; load(s, next, w!!, p) }
                         }
-                        delay(600); details.ahead(v.id)
                     } catch (e: CancellationException) { throw e } catch (e: Exception) { if (stage.on == null) stop(stage) }
                 }
             } finally { stop(stage); stage.spareId = null; stage.spare?.run { stop(); clearMediaItems() } }
