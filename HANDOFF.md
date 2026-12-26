@@ -33,7 +33,8 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 **The owner's list (nothing here is built yet, 26 December 2026)**
 
-**Confirmed:** nothing left; all of it is in 1.0.122.
+**Confirmed, for 1.0.123:**
+1. **Private mode only on the Video side:** gone from the Music settings, and songs are never held back by it. In the Video settings a new switch, off by default: show the private mode button. When it's shown, a button at the top of the Video side turns private mode on (closed eye, highlighted) and off (normal). Icon and position: waiting for the owner's pick from the pictures shown (icons 1 closed eye, 2 crossed eye, 3 hat and glasses, 4 ghost; positions A beside the bell, B end of the topics row, C start of the topics row).
 
 **Others**
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening": square pictures from edge to edge, no gaps, no rounded corners; Continue watching with red lines, big videos, Shorts, topics as words with a red line, a flat bar along the bottom. Picture: `docs/design/video-evening-edge.jpg`. No yes to the last preview yet.
