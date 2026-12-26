@@ -461,7 +461,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
             if (music) {
                 item { Group("Playing") }
                 item { SwitchRow("Autoplay similar songs", "When your list ends, songs like it go on", songAutoplay) { s.musicAutoplay.value = it } }
-                item { SwitchRow("Don't play music videos", "Music videos open with their cover and play only their sound", songsOnly) { s.songsOnly.value = it } }
+                item { SwitchRow("Always open as a song", "Music videos open with their cover. Tap Video on the player to watch them", songsOnly) { s.songsOnly.value = it } }
                 item { SwitchRow("Lyrics in the player", "The line being sung shows under the cover", songWords) { s.songWords.value = it } }
                 item { SwitchRow("Background play", "Keep the music playing with the screen off or in other apps", songBackground) { s.musicBackground.value = it } }
                 item { Group("Sound quality") }

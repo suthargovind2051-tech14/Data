@@ -107,6 +107,32 @@ class RoadTest {
         assertEquals("the same link all along", 1, road.links.get())
     }
 
+    /** YouTube turns down the first links it gives for a video: it goes on asking, says it's loading, and shows no error. */
+    @Test fun linksTurnedDownFromTheStart() {
+        (1..4).forEach { road.dead += it }
+        play("long1")
+        soon("the first is turned down") { road.asked.isNotEmpty() }
+        soon("it plays") {
+            assertNull(app.player.error.value)
+            assertTrue("never just standing there", app.player.loading.value || exo.playbackState == Player.STATE_BUFFERING || exo.playbackState == Player.STATE_READY || app.player.watch.value == null || exo.playerError != null || road.links.get() < 5)
+            exo.playbackState == Player.STATE_READY
+        }
+        assertEquals(5, road.links.get())
+        assertEquals(false, app.player.loading.value)
+    }
+
+    /** Another video picked while new links are on their way stays the one that plays. */
+    @Test fun newLinksNeverBringBackTheVideoBefore() {
+        (1..3).forEach { road.dead += it }
+        play("long1")
+        soon("new links are asked for") { road.links.get() >= 2 }
+        play("other")
+        soon("it plays") { exo.playbackState == Player.STATE_READY }
+        repeat(100) { later(1); Thread.sleep(5) }
+        assertEquals("other______", app.player.video.value!!.id)
+        assertEquals("other______", app.player.watch.value!!.video.id)
+    }
+
     /** YouTube's links are made for the phone's address, which changes between masts: more than once on a long video. */
     @Test fun linksThatStopWorkingAreReplacedEveryTime() {
         play("long1")

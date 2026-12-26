@@ -244,6 +244,9 @@ class VidsPlayer(
     /** The video whose details were already asked for again, because a link stopped working. */
     private var renewed: String? = null
     private var steady = 0
+    /** Tries after those, with a pause before each. */
+    private var again = 0
+    private var freshJob: Job? = null
     /** Opened because it was next, not because you picked it. */
     private var followed = false
     private var skipped = 0
@@ -268,7 +271,7 @@ class VidsPlayer(
     /** What was asked for by voice and is being looked for, so that the car can say so. */
     val finding: StateFlow<String?> = _finding.asStateFlow()
     private var calls: Job? = null
-    internal fun playedWell() { refetches = 0; renewed = null; stuck.well() }
+    internal fun playedWell() { refetches = 0; again = 0; renewed = null; stuck.well() }
     private var hot = false
 
     init {
@@ -383,7 +386,12 @@ class VidsPlayer(
         val v = _video.value ?: return
         val other = if (on) clipFor(v) else songOf[v.id]
         _picture.value = on && (other != null || v.id in songOf || ownVideo(v))
-        if (other == null || !_upNext.value.song) { pictureTrack(); besideSong(); return }
+        if (other == null || !_upNext.value.song) {
+            // The same one with or without its picture: only what shows is loaded.
+            if (_error.value != null) retry() else if (_upNext.value.song && _watch.value != null && coverOnly != (_source.value == null)) reload() else pictureTrack()
+            besideSong()
+            return
+        }
         val at = exo.currentPosition.coerceAtLeast(0)
         val on2 = exo.playWhenReady || _playing.value
         _upNext.value = _upNext.value.swap(v.id, other)
@@ -425,7 +433,7 @@ class VidsPlayer(
 
     /** A song from the Music side, in [queue] or by itself; YouTube Music's radio goes on after it. */
     fun openSong(v: Video, queue: List<Video>? = null, title: String = "", radio: Boolean = false, from: String = "", startMs: Long? = null) {
-        // Music videos have a wide picture of the video; songs have a cover.
+        // What you pick on the Music side opens as music. A music video shows its picture only when you asked for that.
         wantPicture = ownVideo(v) && !settings.songsOnly.value
         asked = radio
         open(v, startMs, queue, from, title, true)
@@ -485,6 +493,8 @@ class VidsPlayer(
         renewed = null
         steady = 0
         if (!same) { tries = 0; waitUntil = 0 }
+        again = 0
+        freshJob?.cancel()
         decoderFallbacks = 0
         moreRelated = null
         slow = 0
@@ -779,7 +789,8 @@ class VidsPlayer(
     }
 
     private fun play(w: Watch, startMs: Long, playNow: Boolean) {
-        val picture = if (w.hls.isNotBlank()) null else choose(w)
+        // Behind a cover only the sound is asked for, so a picture that won't load can't stop a song.
+        val picture = if (w.hls.isNotBlank() || coverOnly && w.audioUrl.isNotBlank()) null else choose(w)
         _source.value = picture
         exo.setMediaSource(Sources.build(dataSources, sound(w), picture, _caption.value), startMs)
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
@@ -880,6 +891,7 @@ class VidsPlayer(
         exo.clearMediaItems()
         relatedJob?.cancel()
         mixJob?.cancel()
+        freshJob?.cancel()
         waitingForNext = false
         dropComing()
         _side.value = Side()
@@ -977,22 +989,47 @@ class VidsPlayer(
         if (w != null && refetches < 2 && (code == 403 || code == 410 || e.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)) {
             // The links expired: fetch fresh ones and carry on from here.
             refetches++
-            steady = 0
-            scope.launch {
-                if (renewed != w.video.id) details.forget(w.video.id)
-                renewed = null
-                runCatching { details.get(w.video.id) }
-                    .onSuccess { fresh -> _watch.value = fresh; play(fresh, at, true) }
-                    .onFailure { _error.value = com.keval.music.core.vids.VidsText.problem(it, "Couldn't play this video."); if (!waitForNetwork(it)) passOver() }
-            }
+            fresh(w, at, 0)
             return
         }
+        // YouTube sometimes turns down links it has only just given: a moment later others work.
+        val network = e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+        if (w != null && !network && again < AGAIN.size) { fresh(w, at, AGAIN[again++]); return }
         _error.value = when (e.errorCode) {
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> { startWaiting(); "The connection was lost. The video goes on once it's back." }
-            else -> "Couldn't play this video. Tap to try again."
+            else -> if (_upNext.value.song) "Couldn't play this song. Tap to try again." else "Couldn't play this video. Tap to try again."
         }
         if (!_waiting.value) passOver()
+    }
+
+    /** New links for what's playing, after [wait]; it says it's loading meanwhile. */
+    private fun fresh(w: Watch, at: Long, wait: Long) {
+        val id = w.video.id
+        steady = 0
+        _loading.value = true
+        freshJob?.cancel()
+        freshJob = scope.launch {
+            try {
+                delay(wait)
+                if (wait > 0 || renewed != id) details.forget(id)
+                renewed = null
+                val new = details.get(id)
+                // Something else may have been picked meanwhile.
+                if (_video.value?.id != id) return@launch
+                val same = new.copy(video = w.video)
+                _watch.value = same
+                play(same, at, exo.playWhenReady)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (_video.value?.id != id) return@launch
+                _error.value = com.keval.music.core.vids.VidsText.problem(e, "Couldn't play this video.")
+                if (!waitForNetwork(e)) passOver()
+            } finally {
+                if (_video.value?.id == id && freshJob === coroutineContext[Job]) _loading.value = false
+            }
+        }
     }
 
     // ---- On the road ----
@@ -1087,5 +1124,7 @@ class VidsPlayer(
     companion object {
         /** How long the next video is counted down to. */
         const val COMING_MS = 5_000L
+        /** The pauses before new links are asked for again. */
+        internal var AGAIN = longArrayOf(700, 1_800, 4_000)
     }
 }

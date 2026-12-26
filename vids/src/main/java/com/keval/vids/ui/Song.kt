@@ -298,7 +298,7 @@ private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false,
         }
     }
     val problem = error?.takeIf { it != "retry" }
-    if (problem != null) Row(Modifier.fillMaxWidth().padding(top = gap), verticalAlignment = Alignment.CenterVertically) {
+    if (problem != null) Row(Modifier.fillMaxWidth().padding(top = gap).clickable { player.retry() }, verticalAlignment = Alignment.CenterVertically) {
         Text(problem, style = Type.body, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 10.dp))
         OutlinePill("Try again") { player.retry() }
     } else Row(Modifier.padding(top = gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

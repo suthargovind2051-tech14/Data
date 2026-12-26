@@ -113,7 +113,7 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
                 if (music) {
                     item { TvSetting("Autoplay similar songs", "When your list ends, songs like it go on", on = songAutoplay) { s.musicAutoplay.value = !songAutoplay } }
                     item { TvSetting("Sound quality", SOUND_MODES[sound.coerceIn(0, 2)].second) { back = it; choice = Choice("Sound quality", "", SOUND_MODES, sound) { m -> s.musicWifi.value = m; app.player.soundChanged() } } }
-                    item { TvSetting("Don't play music videos", "They open with their cover and play only their sound", on = songsOnly) { s.songsOnly.value = !songsOnly } }
+                    item { TvSetting("Always open as a song", "Music videos open with their cover", on = songsOnly) { s.songsOnly.value = !songsOnly } }
                     item { TvSetting("Lyrics in the player", "The line being sung shows beside the cover", on = songWords) { s.songWords.value = !songWords } }
                 } else {
                     item { TvSetting("Autoplay next video", "When a video ends, the next one starts after 5 seconds", on = autoplay) { s.autoplay.value = !autoplay } }

@@ -229,6 +229,32 @@ class MusicScreensTest {
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun circleInTheLight() = circle("circle-light", false)
     @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi") fun circleOnATablet() = circle("circle-tablet", true)
 
+    /** A mood has no big cards while it loads: going there and back, from any card, must not end the app (it did up to 1.0.118). */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun fromMoodToMood() {
+        rule.runOnUiThread { (0 until 6).forEach { app.library.played(app.music.song(it, "old")) }; nav.tab = Nav.MUSIC }
+        start(true); waitFor("Music") { seen("Quick picks") }
+        listOf("Romance", "All", "Party time", "Romance", "All").forEachIndexed { n, mood ->
+            if (n == 2) { rule.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(width * 0.8f, height * 0.25f)); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(-width * 0.07f, 0f)) }; up() }; rule.waitForIdle() }
+            rule.onAllNodesWithText(mood).onFirst().performClick(); rule.waitForIdle()
+            waitFor(mood) { model.mood == mood && model.music(mood).loaded && !model.music(mood).loading }
+            rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        }
+        assertTrue(seen("Quick picks"))
+    }
+
+    /** Pulling Home down for new picks, however the answer turns out. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun pullingHomeDown() {
+        rule.runOnUiThread { (0 until 6).forEach { app.library.played(app.music.song(it, "old")) }; nav.tab = Nav.MUSIC }
+        start(true); waitFor("Music") { seen("Quick picks") }
+        repeat(6) { n ->
+            app.music.empty = n == 2; app.music.offline = n == 3
+            rule.onRoot().performTouchInput { down(center); repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(0f, 60f)) }; up() }
+            repeat(20) { rule.mainClock.advanceTimeBy(50); Thread.sleep(15); rule.waitForIdle() }
+            waitFor("the answer") { !model.music("All").refreshing }
+        }
+        assertTrue(seen("Quick picks"))
+    }
+
     /** The cover in the middle: right for the next song, left for the one before, also far into a song. */
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun swipingTheCover() {
         rule.runOnUiThread { nav.tab = Nav.MUSIC }
@@ -319,6 +345,27 @@ class MusicScreensTest {
         assertEquals(DockLook.WAVE.ordinal, app.settings.musicDock.value)
         rule.runOnUiThread { nav.goSide(false); nav.openSettings() }; rule.waitForIdle()
         assertFalse("the Video side has no such choice", seen("Sound wave"))
+    }
+
+    /** A music video picked on the Music side stays music; it shows its picture only when you ask, and the next pick is music again. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun musicStaysMusic() {
+        rule.runOnUiThread { nav.tab = Nav.MUSIC }
+        start(true)
+        val clips = listOf("clipone", "cliptwo", "clipthree").map { video(it) }
+        rule.runOnUiThread { nav.openSong(clips[0], clips) }
+        waitFor("the song") { player.watch.value != null && !player.loading.value }
+        assertTrue(player.upNext.value.song && player.coverOnly); assertTrue(player.hasVideo.value)
+        assertEquals("only its sound is loaded", null, player.source.value)
+        rule.onAllNodesWithText("Up next").onFirst().assertIsDisplayed()
+        rule.runOnUiThread { player.showPicture(true) }; rule.waitForIdle()
+        assertFalse(player.coverOnly); waitFor("its picture too") { player.source.value != null }
+        rule.runOnUiThread { player.showPicture(false) }; rule.waitForIdle(); assertTrue(player.coverOnly); waitFor("only sound again") { player.source.value == null && player.watch.value != null }
+        rule.runOnUiThread { player.showPicture(true); nav.openSong(clips[1], clips) }
+        waitFor("the next pick") { player.watch.value?.video?.id == clips[1].id }
+        assertTrue("music again", player.coverOnly)
+        rule.runOnUiThread { app.settings.songsOnly.value = false; nav.openSong(clips[2], clips) }
+        waitFor("the third") { player.watch.value?.video?.id == clips[2].id }
+        assertFalse("unless you set it so", player.coverOnly)
     }
 
     /** The four logos: the corner changes at once, the home screen's entry once you've left. */

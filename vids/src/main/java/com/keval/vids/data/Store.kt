@@ -288,8 +288,8 @@ class Settings(context: Context) {
     val musicBackground = BoolPref("musicBackground", from("musicBackground", "background"))
     /** Songs like yours go on when your list ends. */
     val musicAutoplay = BoolPref("musicAutoplay", true)
-    /** Music videos open with their cover, and only their sound. */
-    val songsOnly = BoolPref("songsOnly", false)
+    /** Music videos open with their cover, and only their sound. The owner wants music to stay music; the old "songsOnly" was off at first. */
+    val songsOnly = BoolPref("musicStaysMusic", true)
     /** The line being sung, on the player. */
     val songWords = BoolPref("songWords", true)
     /** Which bar lies at the bottom of the Music side: its place in [com.keval.vids.ui.DockLook]. */

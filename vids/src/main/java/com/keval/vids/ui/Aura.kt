@@ -236,7 +236,8 @@ fun Hero(items: List<HeroItem>, state: PagerState, onSee: (String) -> Unit) {
         ) { i ->
             val item = items.getOrNull(i) ?: return@HorizontalPager
             val turn = if (roomy) Modifier else Modifier.graphicsLayer {
-                val d = state.getOffsetDistanceInPages(i).coerceIn(-1f, 1f)
+                // Not getOffsetDistanceInPages: that throws for a card that has just gone, as when you pick a mood.
+                val d = (state.currentPage + state.currentPageOffsetFraction - i).coerceIn(-1f, 1f)
                 scaleX = 1f - 0.08f * abs(d); scaleY = scaleX
                 rotationZ = -d * 1.6f
             }

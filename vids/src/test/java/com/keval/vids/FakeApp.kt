@@ -116,6 +116,7 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
 /** YouTube Music's pages, made up. */
 class FakeMusic : com.keval.music.core.vids.MusicCatalog(OkHttpClient()) {
     @Volatile var offline = false
+    @Volatile var empty = false
     val radios = CopyOnWriteArrayList<String>()
     private val names = listOf("Kal Ho Naa Ho" to "Sonu Nigam", "Evening on the Ghats" to "Mira and the Hills", "Slow Train Home" to "Open Road", "Monsoon Letters" to "Curious Atlas", "Paper Boats" to "The Workshop", "City of Lamps" to "Boundary Line", "Night Bus" to "Slow Trains", "First Rain" to "Mira and the Hills")
     private val lists = listOf("Old Hindi favourites", "Long drive", "Rainy evening", "New this week", "Party", "Unplugged", "Dance hits")
@@ -125,6 +126,7 @@ class FakeMusic : com.keval.music.core.vids.MusicCatalog(OkHttpClient()) {
     private fun cards(title: String, id: String, sub: String = "Playlist") = MusicShelf(title, lists.mapIndexed { i, t -> MusicItem.Group("$id$i", t, sub, "https://lh3.googleusercontent.com/$id$i=w544-h544") })
     override fun home(mood: MusicItem.Group?): MusicPage {
         net()
+        if (empty) return MusicPage(emptyList())
         if (mood != null) return MusicPage(listOf(cards("${mood.title} playlists", "VLmood")))
         return MusicPage(listOf(cards("Mixed for you", "VLmix"), cards("New albums", "MPREnew", "Album")), moods = listOf("Romance", "Party time", "Commute", "Relax", "Workout", "Sad", "Focus").map { MusicItem.Group("FEmusic_home", it, params = it) }, next = "more")
     }
