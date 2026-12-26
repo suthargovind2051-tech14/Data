@@ -1,6 +1,7 @@
 package com.keval.vids.ui
 
 import android.os.Build
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -113,7 +114,7 @@ enum class DockLook(val title: String, val line: String, val song: Dp, val tabs:
     GLASS("Clear glass", "One softly blurred bar", 68.dp, 58.dp, 14.dp),
     ISLANDS("Two islands", "The song in its cover's colours, the tabs apart", 73.dp, 58.dp, 23.dp),
     LINE("One line", "The tabs fold away while you scroll", 62.dp, 0.dp, 20.dp),
-    MIDDLE("Cover in the middle", "Tap the cover to pause, swipe it for another song", 70.dp, 64.dp, 36.dp),
+    MIDDLE("Cover in the middle", "Tap the cover to pause, swipe it for another song", 32.dp, 64.dp, 36.dp),
     WAVE("Sound wave", "A moving wave you can pull to jump", 108.dp, 52.dp, 15.dp),
     EDGE("Quiet edge", "No box, just the end of the page", 78.dp, 50.dp, 10.dp);
 
@@ -394,13 +395,10 @@ internal fun MusicDock(nav: Nav, look: DockLook, docked: Boolean, wide: Boolean,
         DockLook.MIDDLE -> {
             val color = dockColor(image)
             Column(low.calm(!wide), horizontalAlignment = Alignment.CenterHorizontally) {
-                comes { n ->
-                    Row(Modifier.widthIn(max = 300.dp).height(38.dp).songGestures(onOpen, onClose).solid(19.dp, color).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(n.v.title.ifBlank { "Loading" }, style = Type.meta.copy(fontWeight = Type.button.fontWeight), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        Text(n.v.channel, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.7f, fill = false).padding(start = 8.dp))
-                    }
-                }
                 Box(contentAlignment = Alignment.BottomCenter) {
+                    androidx.compose.animation.AnimatedVisibility(song, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(200, 80)) + expandHorizontally(spring(dampingRatio = 0.8f, stiffness = 380f), Alignment.CenterHorizontally), exit = fadeOut(tween(120)) + shrinkHorizontally(tween(160), Alignment.CenterHorizontally)) {
+                        now?.let { n -> Wings(n, color, onOpen, onClose) }
+                    }
                     // The cover stands out over the bar, so it isn't clipped by it.
                     Row(Modifier.padding(top = if (song) 32.dp else 0.dp).then(if (wide) Modifier.width(260.dp) else Modifier.fillMaxWidth()).height(look.tabs).solid(32.dp, color), verticalAlignment = Alignment.CenterVertically) {
                         if (wide) {
@@ -462,6 +460,30 @@ internal fun MusicDock(nav: Nav, look: DockLook, docked: Boolean, wide: Boolean,
                 }
             }
         }
+    }
+}
+
+/** What's cut off at the sides fades instead. */
+private fun Modifier.softEnds(): Modifier = graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val f = (12.dp.toPx() / size.width.coerceAtLeast(1f)).coerceAtMost(0.4f)
+    drawRect(Brush.horizontalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+}
+
+/** The song's name on one side of the cover and the singer on the other, on two thin strips that grow out of it. Long names slide by. */
+@Composable
+private fun Wings(n: Now, color: Color, onOpen: () -> Unit, onClose: () -> Unit) {
+    val strip = lerp(color, V.ink, 0.07f)
+    Row(
+        Modifier.padding(horizontal = 10.dp).widthIn(max = 420.dp).fillMaxWidth().height(29.dp).songGestures(onOpen, onClose)
+            .drawBehind { drawRoundRect(Brush.horizontalGradient(0f to strip.copy(alpha = 0f), 0.16f to strip, 0.84f to strip, 1f to strip.copy(alpha = 0f)), cornerRadius = CornerRadius(size.height / 2)) }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val slides = Modifier.basicMarquee(iterations = 3, initialDelayMillis = 1_600, repeatDelayMillis = 1_600, velocity = 28.dp).padding(horizontal = 8.dp)
+        Box(Modifier.weight(1f).softEnds(), contentAlignment = Alignment.CenterEnd) { Text(n.v.title.ifBlank { "Loading" }, style = Type.meta.copy(fontWeight = Type.button.fontWeight, fontSize = Type.button.fontSize), color = V.ink, maxLines = 1, softWrap = false, modifier = slides) }
+        Spacer(Modifier.width(76.dp))
+        Box(Modifier.weight(1f).softEnds(), contentAlignment = Alignment.CenterStart) { Text(n.v.channel, style = Type.meta, color = V.ink2, maxLines = 1, softWrap = false, modifier = slides) }
     }
 }
 

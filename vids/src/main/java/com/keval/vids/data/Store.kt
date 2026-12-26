@@ -328,6 +328,8 @@ class Settings(context: Context) {
     val laterDay = IntPref("laterDay", 0)
     /** 0 follows the phone, 1 white, 2 dark. */
     val theme = IntPref("theme", 0)
+    /** Links you share start at the moment the video was at. */
+    val shareMoment = BoolPref("shareMoment", false)
     /** The app's logo: its place in [Logo]. */
     val logo = IntPref("logo", 0)
     /** The side of the app you were on: Video or Music. */

@@ -658,13 +658,14 @@ fun SheetRow(icon: ImageVector, text: String, onClick: () -> Unit) {
 /** The ⋮ menu of a video. */
 @Composable
 fun VideoMenu(video: Video, onDismiss: () -> Unit, onChannel: (() -> Unit)?, extra: (@Composable () -> Unit)? = null) {
-    val ctx = LocalContext.current
     val lib = VidsApp.app.library
+    var sharing by remember { mutableStateOf(false) }
+    if (sharing) { ShareSheet(video, 0, onDismiss); return }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = V.sheet) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 18.dp)) {
             val later = lib.isLater(video.id)
             SheetRow(Icons.Outlined.WatchLater, if (later) "Remove from Watch later" else "Save to Watch later") { lib.toggleLater(video); onDismiss() }
-            SheetRow(Icons.Outlined.Share, "Share") { share(ctx, video.title, video.url); onDismiss() }
+            SheetRow(Icons.Outlined.Share, "Share") { sharing = true }
             if (onChannel != null && video.channelUrl.isNotBlank()) SheetRow(Icons.Outlined.AccountCircle, "Go to channel") { onDismiss(); onChannel() }
             extra?.invoke()
         }

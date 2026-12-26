@@ -171,7 +171,7 @@ class AppActivity : ComponentActivity(), Host {
         val id = YouTubeLinks.videoId(url) ?: Regex("(?:v=|/shorts/|youtu\\.be/|/live/)([A-Za-z0-9_-]{11})").find(url)?.groupValues?.get(1)
         val list = Regex("[?&]list=([A-Za-z0-9_-]+)").find(url)?.groupValues?.get(1)
         when {
-            id != null -> nav.openVideo(Video(id, ""))
+            id != null -> nav.openVideo(Video(id, ""), startMs = com.keval.music.core.vids.LinkTime.of(url)?.let { it * 1000 })
             list != null -> nav.push(Page.PlaylistOf(PlaylistItem("https://www.youtube.com/playlist?list=$list", "Playlist")))
             Regex("youtube\\.com/(@|channel/|c/|user/)").containsMatchIn(url) -> nav.openChannel(url.substringBefore('?'), "Channel")
         }

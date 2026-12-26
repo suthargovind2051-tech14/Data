@@ -1,5 +1,10 @@
 package com.keval.vids
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.keval.vids.ui.PictureAt
 import org.junit.Assert.assertNull
 import androidx.compose.ui.test.onRoot
@@ -188,6 +193,50 @@ class TouchScreensTest {
 
     @Test @Config(qualifiers = "w1280dp-h752dp-land-notnight-mdpi") fun tabletInTheLightTheme() = tour("light-tablet", dark = false)
     @Test @Config(qualifiers = "w1280dp-h480dp-land-notnight-mdpi") fun lowAndWide() = tour("low-1280x480")
+
+    /** The jump is written on the red line: it counts on, stays inside the screen, and goes away. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun theJumpOnTheRedLine() {
+        var side by androidx.compose.runtime.mutableStateOf(0); var total by androidx.compose.runtime.mutableStateOf(0); var at by androidx.compose.runtime.mutableStateOf(0f)
+        rule.setContent {
+            VidsTheme(dark = true, clean = true) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().height(231.dp).background(androidx.compose.ui.graphics.Color(0xFF35506B))) {
+                    com.keval.vids.ui.SeekBar((at * 600_000).toLong(), 600_000, 0, emptyList(), false, {}, androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomStart).fillMaxWidth().offset(y = 6.dp))
+                    com.keval.vids.ui.JumpPill(side, total, at, false, androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(bottom = 1.dp))
+                }
+            }
+        }
+        assertEquals(0, rule.onAllNodesWithText("+10").fetchSemanticsNodes().size)
+        side = 1; total = 10; at = 0f; rule.waitForIdle(); rule.onNodeWithText("+10").assertIsDisplayed(); shot("jump-1-start")
+        total = 80; at = 0.4f; rule.waitForIdle(); rule.onNodeWithText("+80").assertIsDisplayed(); rule.onNodeWithContentDescription("80 seconds ahead").assertIsDisplayed(); shot("jump-2-middle")
+        total = 130; at = 1f; rule.waitForIdle(); rule.onNodeWithText("+2:10").assertIsDisplayed(); shot("jump-3-end")
+        side = -1; total = 20; at = 0.7f; rule.waitForIdle(); rule.onNodeWithText("\u221220").assertIsDisplayed(); shot("jump-4-back")
+        side = 0; rule.waitForIdle(); rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        assertEquals(0, rule.onAllNodesWithText("\u221220").fetchSemanticsNodes().size)
+    }
+
+    /** Share: from the start, or from the moment the video was at. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun sharingFromAMoment() {
+        val pm = org.robolectric.Shadows.shadowOf(app.packageManager)
+        listOf("com.example.other" to "Notes", "com.whatsapp" to "WhatsApp").forEach { (p, n) ->
+            pm.addResolveInfoForIntent(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain"), android.content.pm.ResolveInfo().apply {
+                activityInfo = android.content.pm.ActivityInfo().apply { packageName = p; name = "$p.Send"; exported = true; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = p; nonLocalizedLabel = n } }
+            })
+        }
+        var open by androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent { VidsTheme(dark = true, clean = true) { if (open) com.keval.vids.ui.ShareSheet(video("dQw4w9WgXcQ"), 211) { open = false } } }
+        fun clip() = rule.activity.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+        waitFor("the apps") { rule.onAllNodesWithText("WhatsApp").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Start at 3:31").assertIsDisplayed()
+        rule.onNodeWithText("Copy link").performClick(); rule.waitForIdle()
+        assertEquals("https://youtu.be/dQw4w9WgXcQ", clip()); assertEquals(false, open)
+        open = true; rule.waitForIdle(); rule.onNodeWithContentDescription("Start at 3:31").performClick(); rule.waitForIdle(); shot("share")
+        rule.onNodeWithText("Copy link").performClick(); rule.waitForIdle()
+        assertEquals("https://youtu.be/dQw4w9WgXcQ?t=211", clip())
+        open = true; waitFor("the apps") { rule.onAllNodesWithText("WhatsApp").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("WhatsApp").performClick(); rule.waitForIdle()
+        val sent = org.robolectric.Shadows.shadowOf(app as android.app.Application).nextStartedActivity ?: org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity
+        assertEquals("com.whatsapp", sent.component!!.packageName); assertEquals("https://youtu.be/dQw4w9WgXcQ?t=211", sent.getStringExtra(android.content.Intent.EXTRA_TEXT))
+    }
 
     /** A video that ended counts down to the next one: it can be stopped, started at once, or left to start. */
     private fun ending(name: String) {

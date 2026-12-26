@@ -187,6 +187,7 @@ fun TvWatch(nav: Nav) {
         if (held % 4 != 0) return
         val step = skipSec * if (held > 60) 6 else if (held > 20) 3 else 1
         player.seekBy(side * step * 1000L)
+        pos = exo.currentPosition.coerceAtLeast(0)
         seekTotal = if (seekSide == side) seekTotal + step else step
         seekSide = side
         seekKey++
@@ -237,14 +238,17 @@ fun TvWatch(nav: Nav) {
         if ((loading || buffering) && error == null) {
             CircularProgressIndicator(color = Color.White, strokeWidth = 4.dp, modifier = Modifier.align(Alignment.Center).offset(y = if (controls) (-90).dp else 0.dp).size(56.dp))
         }
-        if (seekSide != 0) {
-            Row(
-                Modifier.align(if (seekSide < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 80.dp)
-                    .clip(RoundedCornerShape(50)).background(Color(0x99000000)).padding(horizontal = 22.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(if (seekSide < 0) Icons.Rounded.FastRewind else Icons.Rounded.FastForward, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                Text("  " + if (seekTotal >= 120) VidsText.duration(seekTotal.toLong()) else "$seekTotal seconds", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        // Skipping with the controls hidden: the red line comes up with the jump on it.
+        AnimatedVisibility(seekSide != 0 && !controls && dur > 0, enter = fadeIn(tween(90)), exit = fadeOut(tween(260)), modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+            val red = V.red
+            Box(Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000)))).padding(start = 56.dp, end = 56.dp, top = 60.dp, bottom = 44.dp).height(36.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val h = 6.dp.toPx(); val y = (size.height - h) / 2
+                    drawRect(Color(0x4DFFFFFF), Offset(0f, y), Size(size.width, h))
+                    drawRect(Color(0x80FFFFFF), Offset(0f, y), Size(size.width * (buffered.toFloat() / dur).coerceIn(0f, 1f), h))
+                    drawRect(red, Offset(0f, y), Size(size.width * (pos.toFloat() / dur).coerceIn(0f, 1f), h))
+                }
+                JumpPill(seekSide, seekTotal, pos.toFloat() / dur, big = true, Modifier)
             }
         }
         if (error != null && error != "retry") {

@@ -1,6 +1,7 @@
 package com.keval.vids
 
 import android.content.ComponentName
+import androidx.compose.ui.test.click
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.swipeUp
@@ -262,6 +263,10 @@ class MusicScreensTest {
         rule.runOnUiThread { nav.openSong(app.music.song(2)) }
         waitFor("the song") { player.watch.value != null && player.upNext.value.queue.size > 5 }
         back(); waitFor("the bar") { !nav.watchOpen }; rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+        rule.runOnUiThread { app.settings.theme.value = 2; player.openSong(app.music.song(2).copy(id = "longname___", title = "Tere Liye, Lyrical, from the film about a prince", channel = "Atif Aslam and Shreya Ghoshal, Sachin Gupta")) }
+        waitFor("a long name") { seen("Tere Liye, Lyrical, from the film about a prince") }; shot("wings-long")
+        rule.runOnUiThread { nav.openSong(app.music.song(2)) }; waitFor("the song") { player.watch.value != null && player.upNext.value.queue.size > 5 }
+        back(); waitFor("the bar") { !nav.watchOpen }; rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
         fun knob() = rule.onNode(androidx.compose.ui.test.hasContentDescription("Pause") or androidx.compose.ui.test.hasContentDescription("Play"))
         val first = player.video.value!!.id
         knob().performTouchInput { swipeRight(startX = centerX, endX = centerX + 260f) }
@@ -301,7 +306,8 @@ class MusicScreensTest {
                 rule.onNodeWithContentDescription("Library").performClick(); rule.waitForIdle(); assertEquals("$look", 12, nav.tab)
                 rule.onNodeWithContentDescription("Home").performClick(); rule.waitForIdle(); assertEquals("$look", 10, nav.tab)
             }
-            rule.onAllNodesWithText(player.video.value!!.title).onLast().performClick(); rule.waitForIdle()
+            // With the cover in the middle the name is beside it.
+            rule.onAllNodesWithText(player.video.value!!.title).onLast().performTouchInput { click(if (look == DockLook.MIDDLE) androidx.compose.ui.geometry.Offset(width * 0.3f, height / 2f) else center) }; rule.waitForIdle()
             assertTrue("$look opens the player", nav.watchOpen)
             back(); waitFor("the bar") { !nav.watchOpen }
             rule.runOnUiThread { player.close() }; rule.waitForIdle()

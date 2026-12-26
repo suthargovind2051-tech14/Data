@@ -19,6 +19,11 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <queries>
+        <!-- The apps a link can be sent to, for the row in Share. -->
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
         <!-- To tell whether this device can have Google accounts on it, for picking one when signing in. -->
         <package android:name="com.google.android.gms" />
         <!-- To check that whoever browses your library really is Android Auto or Google's assistant. -->

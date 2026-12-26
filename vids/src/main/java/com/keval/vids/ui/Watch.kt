@@ -1,5 +1,8 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -433,6 +436,7 @@ private fun PlayerBox(
 
     fun seek(side: Int) {
         player.seekBy(side * skipSec * 1000L)
+        pos = exo.currentPosition.coerceAtLeast(0)
         seekTotal = if (seekSide == side) seekTotal + skipSec else skipSec
         seekSide = side
         seekKey++
@@ -469,29 +473,6 @@ private fun PlayerBox(
         }
         if ((loading || buffering) && error == null && !controls) {
             CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.align(Alignment.Center).size(44.dp))
-        }
-
-        // Double tap: a soft half circle on that side with how far it skipped.
-        listOf(-1, 1).forEach { side ->
-            val left = side < 0
-            var told by remember { mutableIntStateOf(0) }
-            if (seekSide == side) told = seekTotal
-            AnimatedVisibility(
-                seekSide == side, enter = fadeIn(tween(90)), exit = fadeOut(tween(260)),
-                modifier = Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.42f),
-            ) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .clip(if (left) RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50) else RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50))
-                        .background(Color(0x26FFFFFF)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.arrive(key = told, x = if (left) 14.dp else (-14).dp, ms = 220)) {
-                        Icon(if (left) Icons.Rounded.FastRewind else Icons.Rounded.FastForward, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                        Text("$told seconds", color = Color.White, style = Type.meta.copy(fontWeight = FontWeight.Medium))
-                    }
-                }
-            }
         }
 
         AnimatedVisibility(zoomShown, enter = fadeIn(tween(90)), exit = fadeOut(tween(220)), modifier = Modifier.align(Alignment.TopCenter).padding(top = if (fullscreen) 24.dp else 14.dp)) {
@@ -574,7 +555,48 @@ private fun PlayerBox(
                     .padding(bottom = if (fullscreen) 22.dp else 0.dp).offset(y = if (fullscreen) 0.dp else 6.dp),
             )
         }
+        if (dur > 0) JumpPill(
+            seekSide, seekTotal, pos.toFloat() / dur, big = false,
+            Modifier.align(Alignment.BottomStart).padding(horizontal = if (fullscreen) 14.dp else 0.dp).padding(bottom = if (fullscreen) 17.dp else 1.dp),
+        )
         Coming(coming, Modifier.fillMaxSize())
+    }
+}
+
+/**
+ * How far you jumped, on the red line itself: its dot swells into a pill that counts on with every
+ * tap and slides along, and nothing covers the picture. [side] is 0 when there's no jump.
+ */
+@Composable
+internal fun JumpPill(side: Int, total: Int, frac: Float, big: Boolean, modifier: Modifier) {
+    val red = V.red
+    var told by remember { mutableStateOf(1 to 0) }
+    if (side != 0) told = side to total
+    val shown = animateFloatAsState(if (side != 0) 1f else 0f, if (side != 0) spring(dampingRatio = 0.62f, stiffness = 620f) else tween(150), label = "jump")
+    val at = animateFloatAsState(frac.coerceIn(0f, 1f), tween(200, easing = Motion.ACROSS), label = "place")
+    val beat = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(total, side) { if (side != 0) { beat.snapTo(1.16f); beat.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 700f)) } }
+    val here by remember { androidx.compose.runtime.derivedStateOf { shown.value > 0.01f } }
+    if (!here) return
+    Box(modifier.fillMaxWidth()) {
+        val (way, sec) = told
+        val text = (if (way < 0) "\u2212" else "+") + if (sec >= 120) time(sec * 1000L) else "$sec"
+        Box(
+            Modifier.layout { m, c ->
+                val p = m.measure(c.copy(minWidth = 0))
+                // Inside the screen at both ends of the line.
+                val x = (c.maxWidth * at.value - p.width / 2f).toInt().coerceIn(0, (c.maxWidth - p.width).coerceAtLeast(0))
+                layout(c.maxWidth, p.height) {
+                    p.placeWithLayer(x, 0) {
+                        val s = shown.value * beat.value
+                        scaleX = s; scaleY = s; alpha = (shown.value * 2f).coerceIn(0f, 1f)
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(((c.maxWidth * at.value - x) / p.width).coerceIn(0f, 1f), if (big) 0.5f else 1f)
+                    }
+                }
+            }.height(if (big) 36.dp else 23.dp).clip(RoundedCornerShape(50)).background(red).padding(horizontal = if (big) 18.dp else 11.dp)
+                .semantics(mergeDescendants = true) { contentDescription = "$sec seconds ${if (way < 0) "back" else "ahead"}" },
+            contentAlignment = Alignment.Center,
+        ) { Text(text, color = Color.White, style = Type.button.copy(fontWeight = FontWeight.Bold, fontSize = if (big) 20.sp else 13.5.sp)) }
     }
 }
 
@@ -695,6 +717,8 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
     val dislikedSet by account.disliked.collectAsState()
     val disliked = v.id in dislikedSet
     var saving by remember { mutableStateOf(false) }
+    var shareAt by remember(v.id) { mutableStateOf<Long?>(null) }
+    shareAt?.let { at -> ShareSheet(v, at) { shareAt = null } }
     LaunchedEffect(v.id, accountState.signedIn) { account.checkRating(v) }
     var upNext by remember(v.id) { mutableStateOf("All") }
     val scope = rememberCoroutineScope()
@@ -761,7 +785,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
                     }
                 }
                 item {
-                    Pill(Icons.AutoMirrored.Outlined.Reply, "Share", mirror = true) { share(ctx, v.title, v.url) }
+                    Pill(Icons.AutoMirrored.Outlined.Reply, "Share", mirror = true) { shareAt = player.exo.currentPosition.coerceAtLeast(0) / 1000 }
                 }
                 item {
                     Pill(if (later) Icons.AutoMirrored.Filled.PlaylistAddCheck else Icons.AutoMirrored.Outlined.PlaylistAdd, if (later) "Saved" else "Save") { if (accountState.signedIn) saving = true else lib.toggleLater(v) }

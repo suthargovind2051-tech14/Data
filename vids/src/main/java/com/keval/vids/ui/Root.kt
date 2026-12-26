@@ -201,10 +201,10 @@ class Nav(start: Int = 0) {
     var pull by mutableFloatStateOf(0f)
 
     /** [queue] is a playlist to play through; without one YouTube's own pick follows. */
-    fun openVideo(v: Video, queue: List<Video>? = null, title: String = "") {
+    fun openVideo(v: Video, queue: List<Video>? = null, title: String = "", startMs: Long? = null) {
         flight = if (watchOpen) null else Flights.of(v.id)
         if (!watchOpen) flew = flight != null
-        VidsApp.app.player.open(v, queue = queue, title = title)
+        VidsApp.app.player.open(v, startMs, queue = queue, title = title)
         watchOpen = true
     }
 

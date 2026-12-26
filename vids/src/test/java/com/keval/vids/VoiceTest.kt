@@ -48,6 +48,12 @@ class VoiceTest {
     private fun seen(t: String) = rule.onAllNodesWithText(t).fetchSemanticsNodes().isNotEmpty()
     private val now get() = app.player.video.value?.id.orEmpty()
 
+    /** A link that names a moment starts there. */
+    @Test fun aLinkWithATime() {
+        open(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://youtu.be/dQw4w9WgXcQ?si=abc&t=95")))
+        settle { app.player.watch.value?.video?.id == "dQw4w9WgXcQ" && app.player.exo.currentPosition == 95_000L }
+    }
+
     @Test fun theMicrophonePlaysFindsAndSteers() {
         open()
         hear("Kesariya chalao")
