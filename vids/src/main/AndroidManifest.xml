@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Looking for a new version now and then goes on after a restart. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Updates from inside the app: opens Android's installer, which asks before it installs. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -192,6 +194,9 @@
 
         <!-- Sends what you watched to your YouTube history once there's a connection again. -->
         <service android:name=".data.HistoryJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Looks for a new version while the app is closed, and tells you. -->
+        <service android:name=".data.NewsJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Hands a downloaded update to Android's installer, and nothing else. -->
         <provider

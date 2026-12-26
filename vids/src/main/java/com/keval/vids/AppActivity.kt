@@ -121,8 +121,8 @@ class AppActivity : ComponentActivity(), Host {
                 }
             }
         }
-        // New versions of the app: looked for when it opens, never while it's in the background.
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { delay(2_500); app.updater.check() } }
+        // New versions of the app: looked for when it opens and every hour while it's open. While it's closed, News does.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { delay(2_000); while (true) { app.updater.check(); delay(com.keval.vids.data.Updater.EVERY_MS + 1_000) } } }
         // A video picked in the car or by voice shows its picture here too, when the app is open.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -155,6 +155,11 @@ class AppActivity : ComponentActivity(), Host {
         }
         if (intent.action == Intent.ACTION_SEARCH || intent.action == GOOGLE_SEARCH) {
             nav.look(CarVoice.clean(intent.getStringExtra(SearchManager.QUERY), BuildConfig.APP_NAME))
+            return
+        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_UPDATE, false)) {
+            nav.watchOpen = false
+            if (nav.stack.lastOrNull() != Page.Update) nav.push(Page.Update)
             return
         }
         if (intent.getBooleanExtra(EXTRA_OPEN_WATCH, false) && app.player.video.value != null) {
@@ -409,6 +414,8 @@ class AppActivity : ComponentActivity(), Host {
 
     companion object {
         const val EXTRA_OPEN_WATCH = "openWatch"
+        /** From the notification about a new version. */
+        const val EXTRA_OPEN_UPDATE = "openUpdate"
         /** "Search ... on the app", from the assistant. */
         private const val GOOGLE_SEARCH = "com.google.android.gms.actions.SEARCH_ACTION"
     }

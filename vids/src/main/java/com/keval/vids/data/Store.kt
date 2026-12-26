@@ -308,6 +308,10 @@ class Settings(context: Context) {
     val voiceLang = IntPref("voiceLang", 0)
     /** Says what it plays after you asked with the app's microphone. */
     val speak = BoolPref("speak", true)
+    /** Tells you about new versions: a notification, and a message in the app. */
+    val updateNews = BoolPref("updateNews", true)
+    /** The version the last notification was about. */
+    val toldVersion = IntPref("toldVersion", 0)
     /** The update you put off, and when. */
     val laterVersion = IntPref("laterVersion", 0)
     val laterDay = IntPref("laterDay", 0)

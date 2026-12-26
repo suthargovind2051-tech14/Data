@@ -80,6 +80,33 @@ class UpdaterTest {
         assertEquals("content://com.keval.vids.files/updates/103/update.apk", i!!.data.toString())
     }
 
+    /** One notification for each new version while the app is closed; with it open, its own message does. */
+    @Test fun tellsAboutANewVersionOnce() {
+        val notes = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        fun look() = kotlinx.coroutines.runBlocking { com.keval.vids.data.News.look(app) }
+        look(); assertEquals("nothing new", 0, notes.size())
+        app.drive.publish(103, apk, notes = listOf("A sleep timer"))
+        app.screens = 1; look(); assertEquals("the app is open", 0, notes.size()); app.screens = 0
+        look(); assertEquals(1, notes.size())
+        val n = notes.allNotifications.single()
+        assertEquals("Duet 1.0.103 is here", n.extras.getString("android.title"))
+        assertEquals("A sleep timer", n.extras.getCharSequence("android.bigText").toString())
+        val open = shadowOf(n.contentIntent).savedIntent
+        assertEquals(AppActivity::class.java.name, open.component!!.className); assertTrue(open.getBooleanExtra(AppActivity.EXTRA_OPEN_UPDATE, false))
+        com.keval.vids.data.News.clear(app); look(); assertEquals("only once", 0, notes.size())
+        app.drive.publish(104, apk); app.settings.updateNews.value = false; look(); assertEquals("switched off", 0, notes.size())
+        check(); assertFalse("no message either", up.offer.value)
+        app.settings.updateNews.value = true; look(); assertEquals(1, notes.size())
+    }
+
+    @Test fun looksNowAndThenUnlessSwitchedOff() {
+        val jobs = app.getSystemService(android.app.job.JobScheduler::class.java)
+        fun job() = jobs.allPendingJobs.firstOrNull { it.service.className.endsWith("NewsJob") }
+        assertTrue(job()!!.isPeriodic && job()!!.isPersisted)
+        com.keval.vids.data.News.plan(app, false); assertNull(job())
+        com.keval.vids.data.News.plan(app, true); assertTrue(job() != null)
+    }
+
     @Test fun carriesOnAfterTheLineIsCut() {
         app.drive.publish(103, apk)
         check()

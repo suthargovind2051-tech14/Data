@@ -145,7 +145,7 @@ fun UpdateScreen(nav: Nav) {
     val s by updater.state.collectAsState()
     val may = rememberMayInstall()
     val from = LocalContext.current.activity()
-    LaunchedEffect(Unit) { updater.seen(); if (s.phase == UpdatePhase.IDLE) updater.check(byHand = true) }
+    LaunchedEffect(Unit) { com.keval.vids.data.News.clear(VidsApp.app); updater.seen(); if (s.phase == UpdatePhase.IDLE) updater.check(byHand = true) }
     val w = updateWords(s, updater.versionName, may)
     Column(Modifier.fillMaxSize()) {
         TopBar("App update", onBack = { nav.pop() })

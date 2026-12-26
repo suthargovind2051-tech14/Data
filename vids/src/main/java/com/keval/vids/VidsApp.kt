@@ -92,6 +92,7 @@ open class VidsApp : Application() {
         // Asking Android which videos it can decode takes a moment the first time: done before the first video needs it.
         kotlin.concurrent.thread(name = "warm-up", priority = Thread.MIN_PRIORITY) { com.keval.vids.player.Codecs.warm() }
         updater = Updater(this, settings, http)
+        com.keval.vids.data.News.plan(this, settings.updateNews.value)
         val beside = java.util.concurrent.Executors.newFixedThreadPool(3) { r -> Thread(r, "car").apply { isDaemon = true } }
         videoMenus = CarTree(LibrarySource(catalog, library, account, feeds), beside = { work -> beside.execute(work) })
         car = CarSongs(SongsSource(songs, library, account), beside = { work -> beside.execute(work) })

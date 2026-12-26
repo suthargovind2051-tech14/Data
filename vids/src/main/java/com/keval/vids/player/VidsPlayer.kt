@@ -219,6 +219,14 @@ class VidsPlayer(
     private val time = WatchTime(exo, account)
     /** The video ended or Next was pressed before YouTube said what follows: play it once it's known. */
     private var waitingForNext = false
+    /** The video ended by itself, so what follows is counted down to. */
+    private var atEnd = false
+    /** The video YouTube was asked about a second time, because it named nothing to follow it. */
+    private var askedAgain: String? = null
+    private val _coming = MutableStateFlow<Video?>(null)
+    /** What starts in a few seconds, once a video has ended: you can start it now or stop it. */
+    val coming: StateFlow<Video?> = _coming.asStateFlow()
+    private var comingJob: Job? = null
     private var mixJob: Job? = null
     private val _picks = MutableStateFlow(0)
     /** Goes up when a video is picked away from the app's own screens (the car, a voice request). */
@@ -275,7 +283,7 @@ class VidsPlayer(
                 _buffering.value = state == Player.STATE_BUFFERING
                 pace.state(state, exo.playWhenReady)
                 if (state == Player.STATE_READY) { _error.value = null; tries = 0; waitUntil = 0; skipped = 0 }
-                if (state == Player.STATE_ENDED) ended()
+                if (state == Player.STATE_ENDED) ended() else if (state == Player.STATE_READY) dropComing()
             }
 
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) pace.jumped() }
@@ -447,6 +455,7 @@ class VidsPlayer(
         if (_video.value?.id != v.id) stuck.well()
         helpJob?.cancel()
         waitingForNext = false
+        dropComing()
         mixJob?.cancel()
         growMix()
         waitJob?.cancel()
@@ -556,7 +565,7 @@ class VidsPlayer(
         goOn()
     }
 
-    private fun goOn() { if (waitingForNext) next() }
+    private fun goOn() { if (waitingForNext) { if (atEnd) follows() else next() } }
 
     /** Asks YouTube again for your own suggestions beside this video. */
     fun reloadSide() { _video.value?.let { suggest(it.id, fresh = true) } }
@@ -872,6 +881,7 @@ class VidsPlayer(
         relatedJob?.cancel()
         mixJob?.cancel()
         waitingForNext = false
+        dropComing()
         _side.value = Side()
         _video.value = null
         _watch.value = null
@@ -899,12 +909,44 @@ class VidsPlayer(
         library.savePosition(w.video.id, exo.currentPosition)
     }
 
-    private fun ended() {
+    @androidx.annotation.VisibleForTesting
+    internal fun ended() {
         val w = _watch.value ?: return
         // Watched to the end: its red bar is full, and it starts from the beginning next time.
         library.savePosition(w.video.id, w.video.durationSec * 1000)
-        if ((settings.autoplay.value || _upNext.value.song) && !_loop.value) next()
+        if ((settings.autoplay.value || _upNext.value.song) && !_loop.value) follows()
     }
+
+    /**
+     * What comes after a video that ended. On the screen a suggestion is counted down to, so you can
+     * say no; a song, a list you started, and anything nobody is looking at goes straight on.
+     */
+    private fun follows() {
+        val up = _upNext.value
+        val coming = if (up.mix.isNotBlank()) mixJob?.isActive == true else _side.value.loading && _video.value != null
+        if (up.left.isEmpty() && coming) { waitingForNext = true; atEnd = true; return }
+        waitingForNext = false; atEnd = false
+        val v = up.next()
+        when {
+            v != null && (up.song || up.left.isNotEmpty() || !visible || inCar) -> follow(v)
+            v != null -> {
+                _coming.value = v
+                details.ahead(v.id)
+                comingJob?.cancel()
+                comingJob = scope.launch { delay(COMING_MS); if (settings.autoplay.value) playComing() else dropComing() }
+            }
+            up.song -> Unit
+            // YouTube named nothing: it's asked once more before giving up.
+            account.state.value.signedIn && askedAgain != _video.value?.id -> { askedAgain = _video.value?.id; waitingForNext = true; atEnd = true; reloadSide() }
+            visible -> android.widget.Toast.makeText(context, "YouTube didn't say what comes next. Pick another video.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Starts what's coming without waiting. */
+    fun playComing() { val v = _coming.value ?: return; dropComing(); follow(v) }
+
+    /** The video stays where it ended. */
+    fun dropComing() { comingJob?.cancel(); comingJob = null; _coming.value = null }
 
     private fun failed(e: PlaybackException) {
         val w = _watch.value
@@ -1028,15 +1070,22 @@ class VidsPlayer(
         visible = false
         val goesOn = if (_upNext.value.song) settings.musicBackground.value else settings.background.value
         if (!goesOn && !inCar && !carConnected()) {
+            dropComing()
             exo.pause()
         } else {
             // Only the sound keeps loading while nobody sees the picture.
             exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+            playComing()
         }
     }
 
     fun onForeground() {
         visible = true
         pictureTrack()
+    }
+
+    companion object {
+        /** How long the next video is counted down to. */
+        const val COMING_MS = 5_000L
     }
 }

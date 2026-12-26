@@ -141,6 +141,8 @@ fun TvWatch(nav: Nav) {
     val source by player.source.collectAsState()
     val skipSec by app.settings.skipSec.flow.collectAsState()
     val v = video ?: return
+    val coming by player.coming.collectAsState()
+    val comingBtn = remember { FocusRequester() }
     var controls by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf<String?>(null) }
     var poke by remember { mutableIntStateOf(0) }
@@ -164,11 +166,13 @@ fun TvWatch(nav: Nav) {
             delay(250)
         }
     }
-    LaunchedEffect(controls, panel, error) {
+    LaunchedEffect(coming?.id) { if (coming != null) { controls = false; panel = null } }
+    LaunchedEffect(controls, panel, error, coming?.id) {
         delay(60)
         runCatching {
             when {
                 error != null && error != "retry" -> retryBtn.requestFocus()
+                coming != null -> comingBtn.requestFocus()
                 panel != null -> Unit
                 controls -> playBtn.requestFocus()
                 else -> root.requestFocus()
@@ -190,6 +194,7 @@ fun TvWatch(nav: Nav) {
 
     BackHandler {
         when {
+            coming != null -> { player.dropComing(); controls = true }
             panel != null -> panel = null
             controls && error == null -> controls = false
             // Music goes on while you look for more; its button is in the left menu.
@@ -212,7 +217,7 @@ fun TvWatch(nav: Nav) {
                     Key.MediaNext -> { player.next(); return@onPreviewKeyEvent true }
                     Key.MediaPrevious -> { player.previous(); return@onPreviewKeyEvent true }
                 }
-                if (controls || panel != null || (error != null && error != "retry")) return@onPreviewKeyEvent false
+                if (controls || coming != null || panel != null || (error != null && error != "retry")) return@onPreviewKeyEvent false
                 when {
                     isOk(e.key) -> { if (e.nativeKeyEvent.repeatCount == 0) { player.toggle(); controls = true }; true }
                     e.key == Key.DirectionLeft -> { seek(-1, e.nativeKeyEvent.repeatCount); true }
@@ -258,6 +263,24 @@ fun TvWatch(nav: Nav) {
                 onChannel = { nav.watchOpen = false; nav.openChannel(v.channelUrl, v.channel) },
                 poke = { poke++ },
             )
+        }
+        coming?.let { next ->
+            Box(Modifier.fillMaxSize().background(Color(0xCC000000)))
+            Row(Modifier.align(Alignment.Center).width(760.dp).arrive(key = next.id, y = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(320.dp).height(180.dp).clip(RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                    AsyncImage(next.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    ComingRing(next.id, 72.dp)
+                }
+                Column(Modifier.padding(start = 28.dp)) {
+                    Text("Up next", color = Color(0xCCFFFFFF), fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                    Text(next.title, color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    Text(next.channel, color = Color(0xFFDADADA), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TvButton("Play now", fr = comingBtn) { player.playComing() }
+                        TvButton("Cancel") { player.dropComing(); controls = true }
+                    }
+                }
+            }
         }
         if (panel != null) TvPanel(panel!!, onPanel = { panel = it })
     }

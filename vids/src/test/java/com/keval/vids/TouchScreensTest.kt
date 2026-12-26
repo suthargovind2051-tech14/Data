@@ -189,6 +189,36 @@ class TouchScreensTest {
     @Test @Config(qualifiers = "w1280dp-h752dp-land-notnight-mdpi") fun tabletInTheLightTheme() = tour("light-tablet", dark = false)
     @Test @Config(qualifiers = "w1280dp-h480dp-land-notnight-mdpi") fun lowAndWide() = tour("low-1280x480")
 
+    /** A video that ended counts down to the next one: it can be stopped, started at once, or left to start. */
+    private fun ending(name: String) {
+        start()
+        rule.runOnUiThread { app.player.onForeground(); nav.openVideo(video("start")) }
+        waitFor("the video and what's next") { app.player.watch.value != null && app.player.upNext.value.next() != null && !app.player.side.value.loading }
+        rule.runOnUiThread { app.player.ended() }; rule.waitForIdle()
+        val next = app.player.coming.value!!
+        assertEquals("not started yet", "start______", app.player.video.value!!.id)
+        rule.onNodeWithText("Up next").assertIsDisplayed(); rule.mainClock.advanceTimeBy(1_600); shot("$name-ending")
+        rule.onNodeWithText("Cancel").performClick(); rule.waitForIdle()
+        assertEquals(null, app.player.coming.value); assertEquals("start______", app.player.video.value!!.id)
+        rule.runOnUiThread { app.player.ended() }; rule.waitForIdle()
+        rule.onNodeWithText("Play now").performClick()
+        waitFor("the next one") { app.player.video.value?.id == next.id }
+        // Left alone it starts by itself.
+        waitFor("what follows that") { app.player.watch.value?.video?.id == next.id && app.player.upNext.value.next() != null && !app.player.side.value.loading }
+        rule.runOnUiThread { app.player.ended() }
+        val third = app.player.coming.value!!
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(5_200))
+        waitFor("it starts") { app.player.video.value?.id == third.id }
+        // Switched off, nothing follows; out of sight there's no waiting.
+        waitFor("what follows that") { app.player.watch.value?.video?.id == third.id && app.player.upNext.value.next() != null && !app.player.side.value.loading }
+        rule.runOnUiThread { app.settings.autoplay.value = false; app.player.ended() }; rule.waitForIdle()
+        assertEquals(null, app.player.coming.value); assertEquals(third.id, app.player.video.value!!.id)
+        rule.runOnUiThread { app.settings.autoplay.value = true; app.player.onBackground(); app.player.ended() }; rule.waitForIdle()
+        assertTrue(app.player.video.value!!.id != third.id)
+    }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun aVideoEndsOnAPhone() = ending("phone")
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-notnight-mdpi") fun aVideoEndsOnAHeadrest() = ending("headrest")
+
     @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun phoneInTheLightTheme() {
         start(dark = false)
         shot("light-phone-1-home")

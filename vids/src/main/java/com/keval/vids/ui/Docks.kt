@@ -481,7 +481,7 @@ private fun CoverKnob(n: Now, look: DockLook, color: Color) {
             .pointerInput(Unit) {
                 val far = 44.dp.toPx()
                 detectHorizontalDragGestures(
-                    onDragEnd = { val d = x.value; if (d < -far) player.next() else if (d > far) player.previous(); scope.launch { x.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f)) } },
+                    onDragEnd = { val d = x.value; if (d > far) player.next() else if (d < -far) player.back(); scope.launch { x.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f)) } },
                     onDragCancel = { scope.launch { x.animateTo(0f) } },
                 ) { c, dx -> c.consume(); scope.launch { x.snapTo((x.value + dx).coerceIn(-far * 1.8f, far * 1.8f)) } }
             },

@@ -1,7 +1,7 @@
 # Duet (was Vidzy, Vidzee, Unskip, and Play Pro before): handoff
 
 Read this first in the new chat. It says what the app is, how to build it, where things are, and what is known to be unfinished.
-Prepared 25 December 2026, for version 1.0.118.
+Prepared 25 December 2026, for version 1.0.119.
 
 ## 1. What to attach to the new chat
 
@@ -22,7 +22,7 @@ Duet plays YouTube videos without ads, on phones, tablets, rear seat screens tha
 |---|---|
 | App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.118, versionCode 118 |
+| This version | 1.0.118, versionCode 118 (1.0.119 is written but not built) |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -32,10 +32,16 @@ It started inside the Vibe Music project and shares that project's `core` engine
 ## 3. What it does today
 
 **The owner's list (nothing here is built yet, 26 December 2026)**
-1. **Asked for:** "Whenever new version is published it should send an notification and also popup in app". Today `Updater.check()` runs only when the app comes to the front, and `UpdateSheet` waits until nothing plays and stays away for days after "Later". Needed: a periodic `JobScheduler` check that works with the app closed (there's no server, so it can be hours late), one notification per version that opens the update page, a switch in both settings, and the pop-up for every new version.
-2. **Asked for:** "In video autoplay is missing? If missing need to add and give option in setting to turn on or off by default on". It exists: `settings.autoplay`, on by default, in the Video settings ("Autoplay next video") and as a switch at the top of the player. Still to do: find out why the owner didn't notice it or it didn't go on (when YouTube names no next video, `next()` does nothing and says nothing), show "Up next" with a 5 second countdown and Cancel at the end of a video, and move the setting near the top. Not known: whether the owner meant videos that play silently in the list ("playback in feeds" on YouTube), which the app doesn't have.
-3. **Chosen, waiting for a yes to the updated preview:** the Video side's new design "Good evening" (greeting, Continue watching with red lines, big videos, Shorts). The owner (26 December 2026): "i dont want rounded corners i want suqare and stick to edges no gaps". So: square pictures from edge to edge, Continue watching and Shorts side by side with a hairline between, topics as words with a red line, a flat bar with words along the bottom that slides away as you scroll, the small player flush with the edge, square boxes on the video's page, a breath of the picture's colour at the top. Picture: `docs/design/video-evening-edge.jpg`.
-4. **Offered, not chosen yet:** skipping sponsor parts, sleep timer, widget, private mode, songs that fade into each other, equaliser, full screen lyrics, month in music, previews while seeking, play on TV, drive mode.
+1. **Being chosen:** how the song's name looks in the bar "Cover in the middle". The owner loves that bar, "but the name above is not looking good". Offered: Words only, Curved around the cover, Inside the bar, Shows then hides, Big title, Slim wings.
+2. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening" (greeting, Continue watching with red lines, big videos, Shorts). "i dont want rounded corners i want suqare and stick to edges no gaps": square pictures from edge to edge, Continue watching and Shorts side by side with a hairline between, topics as words with a red line, a flat bar with words along the bottom that slides away as you scroll, the small player flush with the edge, square boxes on the video's page. Picture: `docs/design/video-evening-edge.jpg`. The owner hasn't said yes to it yet.
+3. **Offered, not chosen yet:** videos that play silently in the list, skipping sponsor parts, sleep timer, widget, private mode, songs that fade into each other, equaliser, full screen lyrics, month in music, previews while seeking, play on TV, drive mode.
+
+**1.0.119, not built or published: word of new versions, and a countdown to the next video (26 December 2026)**
+The code is finished and its 199 app tests pass. The owner said "Stop the build" before the APK was made; ask before building it.
+- `data/News.kt`: with the app closed Android runs `NewsJob` about every 3 hours (it decides when; there's no server that could send word). One notification for each version, with its notes; a tap opens the update page (`EXTRA_OPEN_UPDATE`). With the app open it's looked for every hour and `UpdateSheet` tells. "Tell me about new versions" in both settings (`updateNews`, on). When Android blocks notifications the settings say so. TVs often don't show an app's notifications: there the message in the app does it.
+- `VidsPlayer.follows()`: a video that ended counts down 5 seconds to a suggestion (`coming`, `playComing`, `dropComing`), with Play now and Cancel, on touch and TV. A song, a list you started, and anything out of sight or in a car goes straight on. When YouTube names nothing it's asked once more, then a message says so. "Autoplay next video" is near the top of the Video settings, on by default.
+- The cover in the middle of the Music bar: a swipe to the right is the next song and to the left the one before, as the owner described it; before, a swipe back only started the song again.
+- Not testable here: when real phones let the job run, and real playback.
 
 **1.0.118: four logos to choose from (25 December 2026).** The owner wanted logos 2 to 5 of the 3D set as options, and no white tile round the mark inside the app.
 - `data/Logo.kt`: Two as one, Layers, Glass twins, Dawn; the setting is `logo`, in both sides' settings and on TV. Each logo is an `activity-alias` in the manifest and exactly one is on. The activity itself is now `AppActivity`; the first alias keeps the old name `.MainActivity`, so icons already on a home screen stay. Never rename it.

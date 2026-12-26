@@ -125,6 +125,23 @@ class TvScreensTest {
         assertTrue("looked for '$text', at '${focusedText()}'", focusedText().startsWith(text))
     }
 
+    /** At the end of a video the remote is on Play now, and Back says no. */
+    @Test
+    fun aVideoEndsOnATv() {
+        start()
+        rule.runOnUiThread { app.player.onForeground(); nav.openVideo(video("start")) }
+        waitFor("what's next") { app.player.watch.value != null && app.player.upNext.value.next() != null && !app.player.side.value.loading }
+        settle(900)
+        rule.runOnUiThread { app.player.ended() }; settle(400)
+        assertEquals("Play now", focusedText()); shot("ending")
+        back()
+        assertEquals(null, app.player.coming.value); assertTrue(nav.watchOpen)
+        rule.runOnUiThread { app.player.ended() }; settle(400)
+        val next = app.player.coming.value!!.id
+        press(Key.DirectionCenter); settle(200)
+        waitFor("the next one") { app.player.video.value?.id == next }
+    }
+
     @Test
     fun homeMenuAndPlayerWorkWithTheRemote() {
         start(signedIn = false)

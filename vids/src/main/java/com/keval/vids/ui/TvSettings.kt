@@ -59,6 +59,7 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
     val skip by s.skipSec.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
     val logo by s.logo.flow.collectAsState()
+    val news by s.updateNews.flow.collectAsState()
     val voice by s.voiceLang.flow.collectAsState()
     val speak by s.speak.flow.collectAsState()
     val ytHistory by s.ytHistory.flow.collectAsState()
@@ -115,7 +116,7 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
                     item { TvSetting("Don't play music videos", "They open with their cover and play only their sound", on = songsOnly) { s.songsOnly.value = !songsOnly } }
                     item { TvSetting("Lyrics in the player", "The line being sung shows beside the cover", on = songWords) { s.songWords.value = !songWords } }
                 } else {
-                    item { TvSetting("Autoplay next video", "When a video ends, play the next one", on = autoplay) { s.autoplay.value = !autoplay } }
+                    item { TvSetting("Autoplay next video", "When a video ends, the next one starts after 5 seconds", on = autoplay) { s.autoplay.value = !autoplay } }
                     item { TvSetting("Video quality", MODES[wifi.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality", "", MODES, wifi) { m -> s.wifiMode.value = m } } }
                     item { TvSetting("Video quality on mobile networks", MODES[mobile.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality on mobile networks", "", MODES, mobile) { m -> s.mobileMode.value = m } } }
                     item { TvSetting("Skip with left and right", "$skip seconds") { back = it; choice = Choice("Skip with left and right", "", listOf(5, 10, 15, 20, 30, 60).map { n -> Triple(n, "$n seconds", "") }, skip) { n -> s.skipSec.value = n } } }
@@ -127,6 +128,7 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
                 item { TvSetting("Voice search language", VOICE_LANGUAGES[voice.coerceIn(0, 2)].second) { back = it; choice = Choice("Voice search language", "", VOICE_LANGUAGES, voice) { l -> s.voiceLang.value = l } } }
                 item { TvSetting("Spoken replies", "Says what it plays when you ask", on = speak) { s.speak.value = !speak } }
                 item { TvSetting("App update", updateSetting(update, version), dot = update.phase == UpdatePhase.AVAILABLE || update.phase == UpdatePhase.READY) { nav.push(Page.Update) } }
+                item { TvSetting("Tell me about new versions", "A message when you open the app", on = news) { s.updateNews.value = !news; com.keval.vids.data.News.plan(app, !news) } }
                 item { TvGroup("History") }
                 if (music) {
                     item { TvSetting("Clear played songs", data.songs.size.let { n -> if (n == 1) "1 song" else "$n songs" }) { back = it; choice = Choice("Clear played songs?", "Your history on YouTube Music stays.", listOf(Triple(0, "Cancel", ""), Triple(1, "Clear in $APP_NAME", "")), 0) { n -> if (n == 1) app.library.clearSongs() } } }

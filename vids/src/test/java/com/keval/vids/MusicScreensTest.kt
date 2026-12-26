@@ -4,6 +4,7 @@ import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -228,6 +229,22 @@ class MusicScreensTest {
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun circleInTheLight() = circle("circle-light", false)
     @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi") fun circleOnATablet() = circle("circle-tablet", true)
 
+    /** The cover in the middle: right for the next song, left for the one before, also far into a song. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun swipingTheCover() {
+        rule.runOnUiThread { nav.tab = Nav.MUSIC }
+        start(true); pick(DockLook.MIDDLE)
+        rule.runOnUiThread { nav.openSong(app.music.song(2)) }
+        waitFor("the song") { player.watch.value != null && player.upNext.value.queue.size > 5 }
+        back(); waitFor("the bar") { !nav.watchOpen }; rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+        fun knob() = rule.onNode(androidx.compose.ui.test.hasContentDescription("Pause") or androidx.compose.ui.test.hasContentDescription("Play"))
+        val first = player.video.value!!.id
+        knob().performTouchInput { swipeRight(startX = centerX, endX = centerX + 260f) }
+        waitFor("the next song") { player.upNext.value.place == 2 }
+        rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        knob().performTouchInput { swipeLeft(startX = centerX, endX = centerX - 260f) }
+        waitFor("the one before") { player.video.value?.id == first }
+    }
+
     private fun pick(look: DockLook) { rule.runOnUiThread { app.settings.musicDock.value = look.ordinal }; rule.waitForIdle() }
 
     /** Every bar shows the song, pauses it, goes on to the next one, opens the player and changes the tab. */
@@ -251,7 +268,7 @@ class MusicScreensTest {
             rule.onAllNodesWithContentDescription("Play").onLast().performClick(); rule.waitForIdle()
             assertTrue("$look plays", player.exo.playWhenReady)
             val place = player.upNext.value.place
-            if (look == DockLook.MIDDLE && !wide) rule.onAllNodesWithContentDescription("Pause").let { p -> (if (p.fetchSemanticsNodes().isEmpty()) rule.onAllNodesWithContentDescription("Play") else p).onLast().performTouchInput { swipeLeft(startX = centerX, endX = centerX - 260f) } }
+            if (look == DockLook.MIDDLE && !wide) rule.onAllNodesWithContentDescription("Pause").let { p -> (if (p.fetchSemanticsNodes().isEmpty()) rule.onAllNodesWithContentDescription("Play") else p).onLast().performTouchInput { swipeRight(startX = centerX, endX = centerX + 260f) } }
             else rule.onNodeWithContentDescription("Next").performClick()
             waitFor("$look: the next song") { player.upNext.value.place == place + 1 }
             if (!wide) {

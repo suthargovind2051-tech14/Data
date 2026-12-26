@@ -1,5 +1,7 @@
 package com.keval.vids.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -389,6 +391,7 @@ private fun PlayerBox(
     val error by player.error.collectAsState()
     val source by player.source.collectAsState()
     val caption by player.caption.collectAsState()
+    val coming by player.coming.collectAsState()
     // A song's music video goes on as the Music side is set.
     val asSong = player.upNext.collectAsState().value.song
     val goesOn = if (asSong) app.settings.musicAutoplay else app.settings.autoplay
@@ -509,7 +512,7 @@ private fun PlayerBox(
             }
         }
 
-        AnimatedVisibility(controls && error == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(200)), modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(controls && error == null && coming == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(200)), modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(Color(0x66000000))) {
                 // Top: minimise, then autoplay, captions, settings.
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = if (fullscreen) 10.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -563,7 +566,7 @@ private fun PlayerBox(
             }
         }
         // The red bar along the bottom edge: a scrubber while the controls show, a thin line otherwise.
-        if (dur > 0 && watch?.hls.isNullOrBlank()) {
+        if (dur > 0 && watch?.hls.isNullOrBlank() && coming == null) {
             SeekBar(
                 pos, dur, buffered, watch?.chapters.orEmpty().map { it.startSec }, active = controls,
                 onSeek = { exo.seekTo(it); poke++ },
@@ -571,7 +574,61 @@ private fun PlayerBox(
                     .padding(bottom = if (fullscreen) 22.dp else 0.dp).offset(y = if (fullscreen) 0.dp else 6.dp),
             )
         }
+        Coming(coming, Modifier.fillMaxSize())
     }
+}
+
+/** At the end of a video: what's next, and five seconds to say no. */
+@Composable
+private fun Coming(v: Video?, modifier: Modifier) {
+    val player = VidsApp.app.player
+    // It keeps its last video while it fades.
+    var last by remember { mutableStateOf(v) }
+    if (v != null) last = v
+    AnimatedVisibility(v != null, enter = fadeIn(tween(240)), exit = fadeOut(tween(160)), modifier = modifier) {
+        val next = last ?: return@AnimatedVisibility
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+            AsyncImage(next.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Color(0xD6000000)))
+            Column(Modifier.widthIn(max = 460.dp).padding(horizontal = 18.dp).arrive(key = next.id, y = 14.dp)) {
+                Text("Up next", color = Color(0xCCFFFFFF), style = Type.button)
+                Row(Modifier.padding(top = 9.dp).clickable { player.playComing() }, verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                        AsyncImage(next.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        ComingRing(next.id, 44.dp)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 13.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(next.title, color = Color.White, style = Type.cardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(next.channel, color = Color(0xB3FFFFFF), style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Row(Modifier.padding(top = 13.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f).press { player.dropComing() }.height(40.dp).clip(RoundedCornerShape(50)).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) { Text("Cancel", color = Color.White, style = Type.button) }
+                    Box(Modifier.weight(1f).press { player.playComing() }.height(40.dp).clip(RoundedCornerShape(50)).background(Color.White), contentAlignment = Alignment.Center) { Text("Play now", color = Color.Black, style = Type.button) }
+                }
+            }
+        }
+    }
+}
+
+/** The seconds left until the next video, with a ring that fills. */
+@Composable
+internal fun ComingRing(id: String, size: androidx.compose.ui.unit.Dp) {
+    val all = com.keval.vids.player.VidsPlayer.COMING_MS
+    val t = remember(id) { androidx.compose.animation.core.Animatable(0f) }
+    var left by remember(id) { mutableIntStateOf((all / 1000).toInt()) }
+    LaunchedEffect(id) { t.animateTo(1f, tween(all.toInt(), easing = androidx.compose.animation.core.LinearEasing)) }
+    LaunchedEffect(id) { while (left > 1) { delay(1_000); left-- } }
+    Box(
+        Modifier.size(size).clip(CircleShape).background(Color(0x99000000)).drawBehind {
+            val w = 3.dp.toPx()
+            val s = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val o = androidx.compose.ui.geometry.Offset(w, w); val z = Size(this.size.width - 2 * w, this.size.height - 2 * w)
+            drawArc(Color(0x4DFFFFFF), 0f, 360f, false, o, z, style = s)
+            drawArc(Color.White, -90f, 360f * t.value, false, o, z, style = s)
+        },
+        contentAlignment = Alignment.Center,
+    ) { Text("$left", color = Color.White, style = Type.header.copy(fontSize = (size.value * 0.42f).sp)) }
 }
 
 /** The autoplay switch at the top of the player. */

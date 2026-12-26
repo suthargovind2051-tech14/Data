@@ -393,6 +393,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     val songWifi by s.musicWifi.flow.collectAsState()
     val songMobile by s.musicMobile.flow.collectAsState()
     val logo by s.logo.flow.collectAsState()
+    val news by s.updateNews.flow.collectAsState()
     val dock by s.musicDock.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
     val voice by s.voiceLang.flow.collectAsState()
@@ -440,6 +441,10 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                 }
             }
             if (st.error != null) item { AccountProblem(st, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) }
+            if (!music) {
+                item { Group("Autoplay") }
+                item { SwitchRow("Autoplay next video", "When a video ends, the next one starts after 5 seconds", autoplay) { s.autoplay.value = it } }
+            }
             item { Group("App logo") }
             item { LogoChoice(logo) { s.logo.value = it } }
             item { Group("General") }
@@ -467,8 +472,6 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                 item { ValueRow("Clear music searches", data.songSearches.size.let { n -> if (n == 1) "1 search" else "$n searches" }) { app.library.clearSearches(song = true) } }
             } else {
                 item { SwitchRow("Picture-in-picture", "Keep watching in a small window when you leave the app", pip) { s.pip.value = it } }
-                item { Group("Autoplay") }
-                item { SwitchRow("Autoplay next video", "When a video ends, play the next one", autoplay) { s.autoplay.value = it } }
                 item { Group("Video quality preferences") }
                 item { ValueRow("On mobile networks", QUALITY_MODES[mobile.coerceIn(0, 2)].second) { pick = "mobile" } }
                 item { ValueRow("On Wi-Fi", QUALITY_MODES[wifi.coerceIn(0, 2)].second) { pick = "wifi" } }
@@ -480,6 +483,12 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
             }
             item { Group("About") }
             item { ValueRow("App update", updateSetting(update, version)) { nav.push(Page.Update) } }
+            item { SwitchRow("Tell me about new versions", "A notification, and a message when you open the app", news) { s.updateNews.value = it; com.keval.vids.data.News.plan(app, it) } }
+            if (news && !com.keval.vids.data.News.allowed(ctx)) item {
+                ValueRow("Notifications are off", "Android doesn't let $APP_NAME show any. Tap to allow them") {
+                    runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }
+                }
+            }
             item {
                 Text(
                     "$APP_NAME plays videos from YouTube without ads. It isn't made by YouTube or Google. If you sign in, your sign-in stays on this device and is only sent to YouTube.",

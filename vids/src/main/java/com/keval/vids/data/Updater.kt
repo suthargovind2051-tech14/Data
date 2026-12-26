@@ -104,7 +104,8 @@ class Updater(private val app: Context, private val settings: Settings, http: Ok
     fun check(byHand: Boolean = false) {
         val now = System.currentTimeMillis()
         if (job?.isActive == true || folder.isBlank()) return
-        if (!byHand && (now - checkedAt < EVERY_MS || _state.value.phase == UpdatePhase.READY)) return
+        // Not again while you're being told, or when a download waits for you.
+        if (!byHand && (now - checkedAt < EVERY_MS || _offer.value || _state.value.phase == UpdatePhase.READY || _state.value.phase == UpdatePhase.FAILED)) return
         val before = _state.value
         _state.value = before.copy(phase = UpdatePhase.CHECKING, message = null)
         job = scope.launch {
@@ -115,7 +116,7 @@ class Updater(private val app: Context, private val settings: Settings, http: Ok
                     update == null || !isNewer(update) -> _state.value = UpdateState(UpdatePhase.LATEST, update?.takeIf { it.versionCode.toLong() == own().versionCode })
                     else -> {
                         _state.value = UpdateState(if (ready) UpdatePhase.READY else UpdatePhase.AVAILABLE, update, if (ready) update.size else 0)
-                        _offer.value = !byHand && (ready || !putOff(update))
+                        _offer.value = !byHand && settings.updateNews.value && (ready || !putOff(update))
                     }
                 }
             } catch (e: CancellationException) {
@@ -125,6 +126,9 @@ class Updater(private val app: Context, private val settings: Settings, http: Ok
             }
         }
     }
+
+    /** The newest version when it's newer than this one, for the notification. The app itself then looks again as soon as it opens. */
+    suspend fun fresh(): AppUpdate? = withContext(Dispatchers.IO) { newest()?.takeIf(::isNewer) }?.also { checkedAt = 0 }
 
     private fun isNewer(u: AppUpdate) = u.versionCode > own().versionCode && (u.minSdk <= 0 || u.minSdk <= Build.VERSION.SDK_INT)
 
@@ -321,7 +325,7 @@ class Updater(private val app: Context, private val settings: Settings, http: Ok
     }
 
     companion object {
-        private const val EVERY_MS = 6 * 60 * 60_000L
+        internal const val EVERY_MS = 60 * 60_000L
         private const val LATER_DAYS = 3
         private const val SPARE = 20L * 1024 * 1024
         internal var RETRY_MS = 2_000L
