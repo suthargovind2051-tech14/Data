@@ -119,6 +119,7 @@ class PlaybackService : MediaLibraryService() {
         if (app.player.carThere) return
         app.player.stopForGood()
         app.library.saveNow()
+        app.months.save()
         session?.release()
         session = null
         stopForeground(STOP_FOREGROUND_REMOVE)

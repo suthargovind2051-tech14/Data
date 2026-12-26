@@ -38,7 +38,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - **Equaliser:** Android's own (`android.media.audiofx`), bass, ready-made sounds, equal loudness. Not every phone has it.
 - **Your month in music:** counted on the device only.
 
-**Confirmed, for 1.0.123:** **Play on TV:** from Duet on the phone to Duet on the TV over the same Wi-Fi, the phone as remote.
+- **Play on TV** ("Move that in 122", 26 December 2026): from Duet on the phone to Duet on the TV over the same Wi-Fi, the phone as remote.
 
 **Others**
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening": square pictures from edge to edge, no gaps, no rounded corners; Continue watching with red lines, big videos, Shorts, topics as words with a red line, a flat bar along the bottom. Picture: `docs/design/video-evening-edge.jpg`. No yes to the last preview yet.

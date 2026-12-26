@@ -277,6 +277,13 @@ class Settings(context: Context) {
             set(v) { flow.value = v; prefs.edit().putInt(key, v).apply() }
     }
 
+    inner class StringPref(private val key: String, def: String) {
+        val flow = MutableStateFlow(prefs.getString(key, null) ?: def)
+        var value: String
+            get() = flow.value
+            set(v) { flow.value = v; prefs.edit().putString(key, v).apply() }
+    }
+
     inner class BoolPref(private val key: String, def: Boolean) {
         val flow = MutableStateFlow(prefs.getBoolean(key, def))
         var value: Boolean
@@ -339,6 +346,14 @@ class Settings(context: Context) {
     val skipSponsors = BoolPref("skipSponsors", true)
     /** Private mode: nothing you play or search for is kept here or told to YouTube. */
     val private = BoolPref("private", false)
+    /** How many seconds songs fade into each other; 0 is off. */
+    val musicMix = IntPref("musicMix", 0)
+    /** The equaliser of the Music side: on or off, its ready-made sound, your own one, more bass (0 to 100), and songs equally loud. */
+    val soundOn = BoolPref("soundOn", false)
+    val soundShape = IntPref("soundShape", 0)
+    val soundOwn = StringPref("soundOwn", "0,0,0,0,0")
+    val soundBass = IntPref("soundBass", 0)
+    val soundEven = BoolPref("soundEven", false)
     /** Links you share start at the moment the video was at. */
     val shareMoment = BoolPref("shareMoment", false)
     /** Music stays off the Video side's Home. */

@@ -62,6 +62,10 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
     val news by s.updateNews.flow.collectAsState()
     val skipSponsors by s.skipSponsors.flow.collectAsState()
     val private by s.private.flow.collectAsState()
+    val mix by s.musicMix.flow.collectAsState()
+    val soundOn by s.soundOn.flow.collectAsState()
+    val soundShape by s.soundShape.flow.collectAsState()
+    val soundEven by s.soundEven.flow.collectAsState()
     val voice by s.voiceLang.flow.collectAsState()
     val speak by s.speak.flow.collectAsState()
     val ytHistory by s.ytHistory.flow.collectAsState()
@@ -115,6 +119,9 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
                 if (music) {
                     item { TvSetting("Autoplay similar songs", "When your list ends, songs like it go on", on = songAutoplay) { s.musicAutoplay.value = !songAutoplay } }
                     item { TvSetting("Sound quality", SOUND_MODES[sound.coerceIn(0, 2)].second) { back = it; choice = Choice("Sound quality", "", SOUND_MODES, sound) { m -> s.musicWifi.value = m; app.player.soundChanged() } } }
+                    item { TvSetting("Mix songs together", if (mix == 0) "Off" else "$mix seconds") { back = it; choice = Choice("Mix songs together", "The end of a song fades into the next one.", MIXES.map { m -> m.copy(third = "") }, mix) { m -> s.musicMix.value = m } } }
+                    item { TvSetting("Equaliser", if (soundOn) com.keval.music.core.vids.SoundShape.of(soundShape).label else "Off") { back = it; choice = Choice("Equaliser", "Changes the sound of songs.", com.keval.music.core.vids.SoundShape.entries.dropLast(1).map { x -> Triple(x.ordinal, x.label, "") }, if (soundOn) soundShape else 0) { x -> s.soundShape.value = x; s.soundOn.value = x != 0; app.player.retune() } } }
+                    item { TvSetting("Songs equally loud", "Quiet songs come up and loud ones go down", on = soundOn && soundEven) { s.soundEven.value = !(soundOn && soundEven); if (s.soundEven.value) { if (!soundOn) s.soundShape.value = 0; s.soundOn.value = true }; app.player.retune() } }
                     item { TvSetting("Always open as a song", "Music videos open with their cover", on = songsOnly) { s.songsOnly.value = !songsOnly } }
                     item { TvSetting("Lyrics in the player", "The line being sung shows beside the cover", on = songWords) { s.songWords.value = !songWords } }
                 } else {

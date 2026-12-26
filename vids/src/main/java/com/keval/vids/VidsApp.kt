@@ -58,10 +58,14 @@ open class VidsApp : Application() {
 
     /** One player for the whole app (the watch page, the mini player, background play, the car). */
     val scope = kotlinx.coroutines.MainScope()
+    /** What you heard, month by month; only on this device. */
+    val months by lazy { com.keval.music.core.vids.Months(File(filesDir, "months.json")) { java.time.YearMonth.now().toString() }.also { m -> heardMonths.value = m.all; m.onChange = { heardMonths.value = it } } }
+    val heardMonths = kotlinx.coroutines.flow.MutableStateFlow<List<com.keval.music.core.vids.Month>>(emptyList())
     private val made = lazy {
         VidsPlayer(this, catalog, library, settings, account) { songs.catalog }.also { p ->
             val list = com.keval.music.core.vids.Sponsors(http)
             p.sponsors = list::of
+            p.heard = { v, ms -> if (!settings.private.value) months.heard(v, ms) }
             com.keval.vids.widget.PlayerWidget.follow(this, p, scope)
         }
     }

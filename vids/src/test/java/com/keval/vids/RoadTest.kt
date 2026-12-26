@@ -135,6 +135,53 @@ class RoadTest {
         assertEquals("other______", app.player.watch.value!!.video.id)
     }
 
+    private fun mixing(sec: Int, title: String = "", thumbs: Boolean = false, second: Boolean = true) {
+        app.settings.musicMix.value = sec
+        fun s(id: String) = video(id).copy(thumb = "https://lh3.googleusercontent.com/${if (thumbs) "same" else id}=w544-h544")
+        val list = listOf(s("one"), s("two"))
+        app.player.openSong(list[0], if (second) list else null, title)
+        soon("playing") { exo.playbackState == Player.STATE_READY && exo.isPlaying }
+        soon("the next one's details") { !second || app.player.details.ready("two________").also { if (!it) app.player.details.ahead("two________") } }
+    }
+
+    /** The end of a song fades into the next: the next plays well before the first is over, and at full volume again after. */
+    @Test fun oneSongFadesIntoTheNext() {
+        mixing(8); exo.seekTo(570_000)
+        soon("the next song") { app.player.video.value!!.id == "two________" }
+        assertEquals(1, app.player.mixes)
+        soon("it plays") { exo.isPlaying && app.player.watch.value?.video?.id == "two________" }
+        soon("at full volume") { exo.volume == 1f }
+        repeat(20) { later(1) ; Thread.sleep(5) }
+        assertEquals(1f, exo.volume); assertEquals("two________", app.player.video.value!!.id); assertNull(app.player.error.value)
+        assertTrue("the end of the first was asked for by itself", road.asked.count { it.startsWith("/one") } >= 2)
+    }
+
+    @Test fun somebodyElsesPickEndsTheMix() {
+        mixing(8); exo.seekTo(570_000)
+        soon("the mix") { app.player.mixes == 1 }
+        app.player.openSong(video("other"))
+        assertEquals("no old song under it", 1f, exo.volume)
+        soon("it plays") { exo.isPlaying && app.player.watch.value?.video?.id == "other______" }
+        repeat(20) { later(1); Thread.sleep(5) }
+        assertEquals("other______", app.player.video.value!!.id); assertEquals(1f, exo.volume)
+    }
+
+    @Test fun pausedHalfwayBothAreSilent() {
+        mixing(12); exo.seekTo(570_000)
+        soon("the mix") { app.player.mixes == 1 && exo.isPlaying }
+        exo.pause()
+        soon("back to full volume") { exo.volume == 1f }
+        repeat(10) { later(1); Thread.sleep(5) }
+        assertEquals(false, exo.isPlaying); exo.play(); soon("on again") { exo.isPlaying }
+    }
+
+    /** Off, within an album, or with nothing after it: songs end as they always did. */
+    @Test fun noMixWhereItDoesntBelong() {
+        mixing(0); exo.seekTo(592_000); soon("the next") { app.player.video.value!!.id == "two________" }; assertEquals(0, app.player.mixes)
+        mixing(8, title = "An album", thumbs = true); exo.seekTo(592_000); soon("the next") { app.player.video.value!!.id == "two________" }; assertEquals(0, app.player.mixes)
+        app.settings.musicMix.value = 8; app.player.showPicture(true); assertEquals(0, app.player.mixes)
+    }
+
     /** YouTube's links are made for the phone's address, which changes between masts: more than once on a long video. */
     @Test fun linksThatStopWorkingAreReplacedEveryTime() {
         play("long1")

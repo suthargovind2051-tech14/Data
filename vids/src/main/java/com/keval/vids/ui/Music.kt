@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -135,7 +136,7 @@ fun PlayingBars(playing: Boolean, tint: Color, modifier: Modifier = Modifier) {
 
 /** A song in a list: its cover (or its number), name and singer. The one playing shows it. */
 @Composable
-fun SongRow(v: Video, onClick: () -> Unit, onMore: (() -> Unit)?, modifier: Modifier = Modifier, number: Int = 0) {
+fun SongRow(v: Video, onClick: () -> Unit, onMore: (() -> Unit)?, modifier: Modifier = Modifier, number: Int = 0, note: String = "") {
     val player = VidsApp.app.player
     val now by player.video.collectAsState()
     val playing by player.playing.collectAsState()
@@ -151,7 +152,7 @@ fun SongRow(v: Video, onClick: () -> Unit, onMore: (() -> Unit)?, modifier: Modi
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(v.title, style = Type.rowTitle, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOf(v.channel, VidsText.duration(v.durationSec)).filter { it.isNotBlank() }.joinToString(" · "), style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOf(v.channel, note.ifBlank { VidsText.duration(v.durationSec) }).filter { it.isNotBlank() }.joinToString(" · "), style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onMore != null) Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onMore), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MoreVert, "More", tint = V.ink, modifier = Modifier.size(20.dp)) }
         else Spacer(Modifier.width(12.dp))
@@ -551,6 +552,7 @@ fun SongMenu(v: Video, nav: Nav, onDismiss: () -> Unit) {
                     Text(v.channel, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (now?.id == v.id) SheetRow(Icons.Outlined.GraphicEq, "Equaliser") { onDismiss(); nav.watchOpen = false; nav.push(Page.Sound) }
             SheetRow(Icons.Outlined.Radio, "Start radio") { onDismiss(); nav.openSong(v, radio = true) }
             if (now != null && now?.id != v.id) {
                 SheetRow(Icons.AutoMirrored.Outlined.PlaylistPlay, "Play next") { app.player.playNext(v); onDismiss() }

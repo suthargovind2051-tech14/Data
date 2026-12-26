@@ -1,5 +1,7 @@
 package com.keval.vids.ui
 
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.widthIn
@@ -263,6 +265,8 @@ fun MusicYouScreen(model: AppModel, nav: Nav) {
         if (signedIn || data.likedSongs.isNotEmpty()) item { ListRow(Icons.Outlined.ThumbUp, "Liked songs") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) } }
         item { ListRow(Icons.Outlined.History, "History") { nav.push(Page.Played) } }
         item { ListRow(Icons.Outlined.LibraryMusic, "Library") { nav.goTab(12) } }
+        item { ListRow(Icons.Outlined.AutoAwesome, "Your month in music") { nav.push(Page.MonthOf) } }
+        item { ListRow(Icons.Outlined.GraphicEq, "Equaliser") { nav.push(Page.Sound) } }
         if (signedIn && channel.stopped) item { ValueRow("Songs aren't sent to YouTube Music", SONGS_STOPPED) { nav.push(Page.MusicSettings) } }
         item { ListRow(Icons.Outlined.Settings, "Music settings") { nav.push(Page.MusicSettings) } }
         item { Spacer(Modifier.height(24.dp)); DockRoom() }
@@ -397,6 +401,9 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     val videosOnly by s.videosOnly.flow.collectAsState()
     val skipSponsors by s.skipSponsors.flow.collectAsState()
     val private by s.private.flow.collectAsState()
+    val mix by s.musicMix.flow.collectAsState()
+    val soundOn by s.soundOn.flow.collectAsState()
+    val soundShape by s.soundShape.flow.collectAsState()
     val dock by s.musicDock.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
     val voice by s.voiceLang.flow.collectAsState()
@@ -473,6 +480,8 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
             if (music) {
                 item { Group("Playing") }
                 item { SwitchRow("Autoplay similar songs", "When your list ends, songs like it go on", songAutoplay) { s.musicAutoplay.value = it } }
+                item { ValueRow("Mix songs together", if (mix == 0) "Off" else "The last $mix seconds fade into the next song") { pick = "mix" } }
+                item { ValueRow("Equaliser", if (soundOn) com.keval.music.core.vids.SoundShape.of(soundShape).label else "Off") { nav.push(Page.Sound) } }
                 item { SwitchRow("Always open as a song", "Music videos open with their cover. Tap Video on the player to watch them", songsOnly) { s.songsOnly.value = it } }
                 item { SwitchRow("Lyrics in the player", "The line being sung shows under the cover", songWords) { s.songWords.value = it } }
                 item { SwitchRow("Background play", "Keep the music playing with the screen off or in other apps", songBackground) { s.musicBackground.value = it } }
@@ -515,6 +524,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
         "wifi" -> Picker("Video quality on Wi-Fi", QUALITY_MODES, wifi, onDismiss = { pick = null }) { s.wifiMode.value = it }
         "mobile" -> Picker("Video quality on mobile networks", QUALITY_MODES, mobile, onDismiss = { pick = null }) { s.mobileMode.value = it }
         "skip" -> Picker("Double-tap to seek", listOf(5, 10, 15, 20, 30, 60).map { Triple(it, "$it seconds", "") }, skip, onDismiss = { pick = null }) { s.skipSec.value = it }
+        "mix" -> Picker("Mix songs together", MIXES, mix, onDismiss = { pick = null }) { s.musicMix.value = it }
         "voice" -> Picker("Voice search language", VOICE_LANGUAGES, voice, onDismiss = { pick = null }) { s.voiceLang.value = it }
         "layout" -> Picker("Screen layout", LAYOUTS, layout, onDismiss = { pick = null }) { s.layout.value = it }
         "theme" -> Picker("Appearance", listOf(Triple(0, "Use device theme", ""), Triple(1, "Light theme", ""), Triple(2, "Dark theme", "")), theme, onDismiss = { pick = null }) { s.theme.value = it }
@@ -548,6 +558,7 @@ private fun LogoChoice(now: Int, onPick: (Int) -> Unit) = Column(Modifier.paddin
 
 /** Shown only when songs aren't sent any more, because one also turned up among your videos on YouTube. */
 internal const val SONGS_STOPPED = "Stopped, because a song also showed in your YouTube video history. Tap to choose"
+internal val MIXES = listOf(Triple(0, "Off", "Each song ends before the next begins"), Triple(4, "4 seconds", ""), Triple(8, "8 seconds", "As on the radio"), Triple(12, "12 seconds", "For a party. Songs of one album still play as they were made"))
 internal const val SPONSOR_WORDS = "Jumps over paid ads inside videos. The places come from SponsorBlock (sponsor.ajay.app), marked by its users, so not every video has them"
 internal const val PRIVATE_WORDS = "What you watch, play and search for isn't kept here or sent to YouTube until you turn this off"
 internal val STOPPED_CHOICES = listOf(Triple(1, "Send them anyway", "Songs then also show in the history of the YouTube app"), Triple(0, "Leave it", "Songs you play and like stay in $APP_NAME"))
@@ -615,7 +626,7 @@ private fun ValueRow(title: String, value: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(title: String, detail: String, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, detail: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = Type.body.copy(fontSize = 15.sp), color = V.ink)

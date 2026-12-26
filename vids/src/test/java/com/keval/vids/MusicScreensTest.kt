@@ -390,6 +390,34 @@ class MusicScreensTest {
         rule.onNodeWithText("Turn off").performClick(); rule.waitForIdle(); assertFalse(app.settings.private.value)
     }
 
+    /** The equaliser: a ready-made sound, then one of your own from it. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun theEqualiser() {
+        rule.runOnUiThread { nav.tab = Nav.MUSIC }
+        start(true); rule.runOnUiThread { nav.openSong(app.music.song(2)); nav.push(com.keval.vids.ui.Page.Sound) }
+        waitFor("the song") { player.watch.value != null }; back(); waitFor("the page") { seen("More bass") }
+        shot("sound-off")
+        rule.onNodeWithText("Party").performClick(); rule.waitForIdle()
+        assertTrue("touching it switches it on", app.settings.soundOn.value); assertEquals(3, app.settings.soundShape.value); shot("sound-party")
+        rule.onNodeWithContentDescription("910 hertz").performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, 0f)) }; rule.waitForIdle()
+        assertEquals("your own, from the one before", listOf(5f, 2f, 12f, 3f, 5f), com.keval.music.core.vids.SoundShape.read(app.settings.soundOwn.value)); assertEquals(6, app.settings.soundShape.value)
+        rule.runOnUiThread { app.settings.theme.value = 1 }; rule.waitForIdle(); shot("sound-own")
+    }
+
+    /** Your month: counted from half a minute on, not in private mode. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun yourMonth() {
+        rule.runOnUiThread { nav.tab = Nav.MUSIC; nav.push(com.keval.vids.ui.Page.MonthOf) }
+        start(true); waitFor("nothing yet") { seen("Your month starts now") }
+        rule.runOnUiThread {
+            app.settings.private.value = true; app.player.heard(app.music.song(1), 90_000); app.settings.private.value = false
+            for (i in 0 until 8) repeat(9 - i) { app.months.heard(app.music.song(i), 200_000L - i * 9_000, again = true) }
+        }
+        waitFor("the month") { seen("Song of the month") }
+        assertEquals("private isn't counted", 8, app.heardMonths.value[0].top[1].times)
+        shot("month"); assertTrue(seen("Top singers"))
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(hasText("Top singers"))).performScrollToNode(hasText("Play all")); rule.waitForIdle(); shot("month-songs")
+        rule.onNodeWithText("Play all").performClick(); waitFor("they play") { player.upNext.value.queue.size == 8 && player.upNext.value.song }
+    }
+
     /** The four logos: the corner changes at once, the home screen's entry once you've left. */
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun choosingTheLogo() {
         fun shown() = app.packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(app.packageName), 0).map { it.activityInfo.name.substringAfterLast('.') }

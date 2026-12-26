@@ -324,6 +324,7 @@ class AppActivity : ComponentActivity(), Host {
         super.onStop()
         app.screens--
         app.library.saveNow()
+        if (app.playerNow != null) app.months.save()
         when {
             // On a TV, leaving the app (Home on the remote) stops the video.
             isTv -> app.player.exo.pause()

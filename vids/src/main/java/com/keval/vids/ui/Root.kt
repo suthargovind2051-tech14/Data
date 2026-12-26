@@ -147,6 +147,9 @@ sealed interface Page {
     data object MusicSettings : Page
     /** The songs you played here. */
     data object Played : Page
+    /** The equaliser, and what you heard this month. */
+    data object Sound : Page
+    data object MonthOf : Page
     data object Notifications : Page
     data object Update : Page
     /** An album, playlist, artist or mood on the Music side. */
@@ -485,6 +488,8 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                         Page.Settings -> SettingsScreen(nav)
                         Page.MusicSettings -> SettingsScreen(nav, music = true)
                         Page.Played -> PlayedScreen(nav)
+                        Page.Sound -> SoundScreen(nav)
+                        Page.MonthOf -> MonthScreen(nav)
                         Page.Update -> UpdateScreen(nav)
                         Page.Notifications -> NotificationsScreen(model, nav)
                         is Page.MusicOf -> MusicGroupScreen(t.group, nav)

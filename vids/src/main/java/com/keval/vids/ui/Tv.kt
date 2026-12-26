@@ -160,6 +160,8 @@ private fun TvPages(nav: Nav, model: AppModel, host: Host) = TvScale {
                         is Page.Saved -> TvSaved(p.kind, model, nav)
                         Page.Settings, Page.Notifications -> TvSettings(nav)
                         Page.MusicSettings -> TvSettings(nav, music = true)
+                        // Reached by touch only: on a TV these are choices in the settings and a row on You.
+                        Page.Sound, Page.MonthOf -> TvSettings(nav, music = true)
                         Page.Played -> TvPlayed(nav)
                         Page.Update -> TvUpdate()
                         is Page.MusicOf -> TvMusicGroup(p.group, model, nav)
@@ -428,6 +430,8 @@ private fun TvMusicYou(model: AppModel, nav: Nav) {
     val data by VidsApp.app.library.data.collectAsState()
     val st by account.state.collectAsState()
     val channel by account.music.state.collectAsState()
+    remember { VidsApp.app.months }
+    val months by VidsApp.app.heardMonths.collectAsState()
     val pager = model.musicLibrary()
     LaunchedEffect(pager) { pager.ensure() }
     val first = remember { FocusRequester() }
@@ -453,6 +457,7 @@ private fun TvMusicYou(model: AppModel, nav: Nav) {
                 }
             }
             if (data.songs.isNotEmpty()) item(key = "played") { TvMusicShelf(com.keval.music.core.vids.MusicShelf("Recently played", data.songs.take(30).map { com.keval.music.core.vids.MusicItem.Song(it) }), nav) }
+            months.firstOrNull()?.takeIf { it.top.size > 2 }?.let { m -> item(key = "month") { TvMusicShelf(com.keval.music.core.vids.MusicShelf("Your ${monthName(m.key)}", m.top.take(20).map { com.keval.music.core.vids.MusicItem.Song(it.video) }), nav) } }
             pager.items.firstOrNull { it.title == "Playlists" }?.let { s -> item(key = "lists") { TvMusicShelf(s, nav) } }
         }
     }

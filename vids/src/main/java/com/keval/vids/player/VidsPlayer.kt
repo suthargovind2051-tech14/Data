@@ -14,6 +14,7 @@ import com.keval.music.core.vids.MusicCatalog
 import com.keval.music.core.vids.Quality
 import com.keval.music.core.vids.UpNext
 import com.keval.music.core.vids.Skip
+import com.keval.music.core.vids.SoundShape
 import com.keval.music.core.vids.Video
 import com.keval.music.core.vids.VideoCatalog
 import com.keval.music.core.vids.Watch
@@ -240,6 +241,34 @@ class VidsPlayer(
     private var openJob: Job? = null
     private var moreRelated: String? = null
     private var relatedJob: Job? = null
+    private val mixer = Mixer(exo, scope) { Sources.newPlayer(context, dataSources, focus = false) { true }.also { t -> t.audioSessionId = exo.audioSessionId } }
+    internal val mixes: Int get() = mixer.mixed
+
+    /** The next song when this one may fade into it: covers only, and not within an album, whose songs run on as they were made. */
+    private fun mixPlan(): Mixer.Plan? {
+        val w = _watch.value ?: return null
+        val up = _upNext.value
+        if (settings.musicMix.value <= 0 || !up.song || !coverOnly || _loop.value || _speed.value != 1f || w.hls.isNotBlank() || w.audioUrl.isBlank() || _error.value != null) return null
+        val next = up.next() ?: return null
+        val now = up.current ?: return null
+        if (up.title.isNotBlank() && now.thumb.isNotBlank() && now.thumb == next.thumb) return null
+        if (!details.ready(next.id)) { if (exo.duration > 0 && exo.duration - exo.currentPosition < 60_000) details.ahead(next.id); return null }
+        return Mixer.Plan(w.video.id, { Sources.build(dataSources, sound(w), null, null) }) { follow(next) }
+    }
+
+    private val tuner = Tuner { exo.audioSessionId }
+    /** This device has an equaliser (known once it was switched on). */
+    val canTune: Boolean get() = tuner.can
+    private fun tuning() = Tuning(
+        settings.soundOn.value && _upNext.value.song,
+        SoundShape.of(settings.soundShape.value).let { if (it == SoundShape.OWN) SoundShape.read(settings.soundOwn.value) else it.five() },
+        settings.soundBass.value, settings.soundEven.value,
+    )
+    fun retune() = tuner.set(tuning())
+
+    /** Told what song was heard, every few seconds. */
+    var heard: (Video, Long) -> Unit = { _, _ -> }
+
     private val _skips = MutableStateFlow<List<Skip>>(emptyList())
     /** The sponsor parts of this video, as marked by SponsorBlock's users. */
     val skips: StateFlow<List<Skip>> = _skips.asStateFlow()
@@ -366,6 +395,7 @@ class VidsPlayer(
             while (true) {
                 delay(500)
                 if (exo.isLoading) pace.sample()
+                mixer.watch(mixPlan(), settings.musicMix.value * 1_000L)
                 val hangs = exo.playbackState == Player.STATE_BUFFERING && _watch.value != null && !_waiting.value && (exo.playWhenReady || visible)
                 if (stuck.check(SystemClock.elapsedRealtime(), hangs, exo.bufferedPosition)) help()
             }
@@ -378,6 +408,7 @@ class VidsPlayer(
                     checkHeat()
                     savePosition()
                     time.tick()
+                    if (_upNext.value.song) _upNext.value.current?.let { heard(songOf[it.id] ?: it, 5_000) }
                     checkSmooth()
                     getNextReady()
                 }
@@ -502,6 +533,7 @@ class VidsPlayer(
 
     private fun open(pick: Video, startMs: Long?, queue: List<Video>?, from: String?, title: String, song: Boolean) {
         var v = pick
+        if (!mixer.going) mixer.stop()
         _upNext.value = _upNext.value.open(v, queue, from, title).let { if (song) it.inMix(queue.orEmpty(), title, MusicCatalog.RADIO + v.id) else it }
         if (_upNext.value.song) {
             // The next song shows what you chose on the switch, when it has it.
@@ -851,6 +883,7 @@ class VidsPlayer(
             .build()
         exo.prepare()
         exo.playWhenReady = playNow
+        retune()
     }
 
     private fun reload() {
@@ -939,6 +972,8 @@ class VidsPlayer(
         time.end()
         openJob?.cancel()
         skipJob?.cancel(); _skips.value = emptyList(); _jumped.value = null
+        mixer.stop()
+        tuner.release()
         exo.stop()
         exo.clearMediaItems()
         relatedJob?.cancel()
