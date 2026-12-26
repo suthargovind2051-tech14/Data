@@ -74,6 +74,7 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
     fun search(q: String, filter: SearchFilter = SearchFilter.ALL): Feed<Hit> {
         // Searching as you puts the words in your YouTube search history, so it follows the same switch.
         if (!signedIn) return catalog.search(q, filter)
+        if (account.quiet()) return catalog.search(q, filter).noted("Private mode is on, so these results are general ones.")
         if (!account.recordHistory()) return catalog.search(q, filter).noted("Add to YouTube history is off, so these results are general ones.")
         val mine = runCatching { account.search(q, filter) }
         mine.getOrNull()?.takeIf { it.items.isNotEmpty() }?.let { return it }

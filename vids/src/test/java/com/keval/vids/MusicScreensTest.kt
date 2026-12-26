@@ -374,6 +374,22 @@ class MusicScreensTest {
         assertFalse("unless you set it so", player.coverOnly)
     }
 
+    /** Search as in YouTube Music: the song on top with Play and Save, more from YouTube, then the list. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun searchHasTheSongOnTop() {
+        rule.runOnUiThread { nav.tab = Nav.MUSIC }
+        start(true); rule.runOnUiThread { nav.look("gehra hua") }
+        waitFor("the results") { seen("Play") && seen("More from YouTube") }; shot("search-gehra")
+        assertTrue(seen("REMIX") && seen("LIVE") && seen("COVER") && seen("Song • Shashwat Sachdev, Arijit Singh") && seen("Video • Arijit Singh, Armaan Khan"))
+        val order = listOf("Gehra Hua (From the film)", "Gehra Hua (Slowed + Reverb)", "Gehra Hua").map { t -> rule.onAllNodesWithText(t).onFirst().fetchSemanticsNode().boundsInRoot.top }
+        assertEquals("the song, more from YouTube, then the video", order.sorted(), order)
+        rule.onNodeWithText("Play").performClick()
+        waitFor("the song") { player.video.value?.id == "gsong______" }
+        assertTrue(player.upNext.value.song)
+        rule.runOnUiThread { nav.watchOpen = false; app.settings.private.value = true; app.settings.theme.value = 1 }
+        rule.mainClock.advanceTimeBy(900); rule.waitForIdle(); shot("search-private")
+        rule.onNodeWithText("Turn off").performClick(); rule.waitForIdle(); assertFalse(app.settings.private.value)
+    }
+
     /** The four logos: the corner changes at once, the home screen's entry once you've left. */
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun choosingTheLogo() {
         fun shown() = app.packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(app.packageName), 0).map { it.activityInfo.name.substringAfterLast('.') }
@@ -383,7 +399,7 @@ class MusicScreensTest {
         rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("General"))
         shot("logo-choice")
         Logo.entries.reversed().forEach { l ->
-            rule.onNodeWithText(l.title).performClick(); rule.waitForIdle()
+            rule.onNodeWithText(l.title).performScrollTo().performClick(); rule.waitForIdle()
             assertEquals(l.ordinal, app.settings.logo.value)
             Logo.show(app, l); assertEquals("exactly one entry", listOf(l.alias), shown())
         }
@@ -469,7 +485,7 @@ class MusicScreensTest {
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("lata")
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performImeAction()
         waitFor("results") { seen("lata singer") }
-        rule.onNodeWithText("Albums").assertIsDisplayed(); shot("search")
+        rule.onNodeWithText("Artists").assertIsDisplayed(); shot("search")
         rule.onNodeWithText("lata song").performClick()
         waitFor("the song") { player.upNext.value.song && player.upNext.value.queue.size > 3 }
         // Without a list, YouTube Music's radio follows.

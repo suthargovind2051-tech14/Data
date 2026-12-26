@@ -100,6 +100,8 @@ class RoadTest {
         road.breakAfter = 200_000
         play("long1")
         soon("playing") { exo.playbackState == Player.STATE_READY }
+        // The test's clock could play it to the end meanwhile.
+        exo.pause()
         soon("several breaks") { road.asked.size >= 4 }
         road.breakAfter = -1
         soon("well ahead again") { exo.totalBufferedDuration > 200_000 }

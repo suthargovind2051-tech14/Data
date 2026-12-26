@@ -183,6 +183,7 @@ private fun TvPages(nav: Nav, model: AppModel, host: Host) = TvScale {
         // Never over a video, and not on top of the update page itself.
         val shorts = nav.tab == 1 && nav.stack.isEmpty()
         if (offer && !playing && !shorts && menu == null && nav.stack.lastOrNull() != Page.Update) TvOffer(nav)
+        if (VidsApp.app.settings.private.flow.collectAsState().value) PrivateSign(Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 30.dp), tv = true)
     }
 }
 

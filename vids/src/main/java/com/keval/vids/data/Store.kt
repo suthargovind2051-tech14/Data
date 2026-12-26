@@ -95,7 +95,11 @@ class Library(private val file: File) {
     private fun same(a: String, b: String) = a.trimEnd('/').equals(b.trimEnd('/'), ignoreCase = true)
 
     // History and where you stopped.
+    /** In private mode nothing you do goes into the lists here. */
+    var quiet: () -> Boolean = { false }
+
     fun watched(v: Video, song: Boolean = false) {
+        if (quiet()) return
         change { d ->
             val old = d.history.firstOrNull { it.video.id == v.id }
             d.copy(history = (listOf(Watched(v, old?.positionMs ?: 0, now(), song)) + d.history.filter { it.video.id != v.id }).take(MAX_HISTORY),
@@ -103,7 +107,7 @@ class Library(private val file: File) {
         }
     }
 
-    fun played(song: Video) = change { d -> d.copy(songs = (listOf(song) + d.songs.filter { it.id != song.id }).take(MAX_SONGS), songsHidden = WatchHistory.watchedAgain(song.id, d.songsHidden)) }
+    fun played(song: Video) { if (!quiet()) change { d -> d.copy(songs = (listOf(song) + d.songs.filter { it.id != song.id }).take(MAX_SONGS), songsHidden = WatchHistory.watchedAgain(song.id, d.songsHidden)) } }
 
     /**
      * The music channel's history, newest first, put together with the songs played here. [unsure]
@@ -120,6 +124,7 @@ class Library(private val file: File) {
     fun position(id: String): Long = data.value.history.firstOrNull { it.video.id == id }?.positionMs ?: 0
 
     fun savePosition(id: String, ms: Long) {
+        if (quiet()) return
         if (data.value.history.none { it.video.id == id && it.positionMs != ms }) return
         // Called every few seconds while playing: writing the whole library that often would wear and slow a TV box.
         change(PLACE_MS) { d -> d.copy(history = d.history.map { if (it.video.id == id) it.copy(positionMs = ms) else it }) }
@@ -245,7 +250,7 @@ class Library(private val file: File) {
     // Searches.
     fun addSearch(q: String, song: Boolean = false) {
         val t = q.trim()
-        if (t.isEmpty()) return
+        if (t.isEmpty() || quiet()) return
         fun List<String>.with() = (listOf(t) + filter { !it.equals(t, ignoreCase = true) }).take(30)
         change { d -> if (song) d.copy(songSearches = d.songSearches.with()) else d.copy(searches = d.searches.with()) }
     }
@@ -330,6 +335,10 @@ class Settings(context: Context) {
     val laterDay = IntPref("laterDay", 0)
     /** 0 follows the phone, 1 white, 2 dark. */
     val theme = IntPref("theme", 0)
+    /** Jumps over the sponsor parts of videos. */
+    val skipSponsors = BoolPref("skipSponsors", true)
+    /** Private mode: nothing you play or search for is kept here or told to YouTube. */
+    val private = BoolPref("private", false)
     /** Links you share start at the moment the video was at. */
     val shareMoment = BoolPref("shareMoment", false)
     /** Music stays off the Video side's Home. */

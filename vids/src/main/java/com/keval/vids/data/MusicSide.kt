@@ -115,7 +115,7 @@ class MusicSide internal constructor(
     inner class Viewing internal constructor(v: Video, at: Double) {
         private val key = outbox.opened(v.id, v.title, v.durationSec, at)
         init { flush() }
-        fun part(from: Double, to: Double) { outbox.part(key, from, to); flush() }
+        fun part(from: Double, to: Double) { if (!record()) return; outbox.part(key, from, to); flush() }
     }
 
     fun viewing(v: Video, at: Double): Viewing? = if (on && record()) Viewing(v, at) else null

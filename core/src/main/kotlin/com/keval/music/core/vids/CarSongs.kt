@@ -252,9 +252,10 @@ class CarSongs(
     private fun best(all: List<MusicItem.Song>, words: String): Video? {
         val wanted = MusicParse.version(words)
         fun fits(s: MusicItem.Song): Boolean {
-            val said = words.lowercase().split(' ').filter { it.length > 2 }
-            val has = (s.title + " " + s.sub).lowercase()
-            return said.count { it in has } * 2 >= said.size && (wanted.isNotEmpty() || MusicParse.version(s.title).isEmpty())
+            fun plain(t: String) = t.lowercase().map { if (it.isLetterOrDigit() || it.category == CharCategory.NON_SPACING_MARK || it.category == CharCategory.COMBINING_SPACING_MARK) it else ' ' }.joinToString("")
+            val said = plain(words).split(' ').filter { it.length > 1 }
+            val has = " " + plain(s.title + " " + s.sub)
+            return said.count { " $it" in has } * 2 >= said.size && (wanted.isNotEmpty() || MusicParse.version(s.title).isEmpty())
         }
         if (wanted.isNotEmpty()) all.firstOrNull { MusicParse.version(it.title) == wanted }?.let { return it.video }
         all.firstOrNull()?.takeIf { it.made == MusicItem.Made.SONG }?.let { return it.video }

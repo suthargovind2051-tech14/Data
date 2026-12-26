@@ -395,6 +395,8 @@ private fun PlayerBox(
     val source by player.source.collectAsState()
     val caption by player.caption.collectAsState()
     val coming by player.coming.collectAsState()
+    val skips by player.skips.collectAsState()
+    var held by remember(video?.id) { mutableStateOf<Float?>(null) }
     // A song's music video goes on as the Music side is set.
     val asSong = player.upNext.collectAsState().value.song
     val goesOn = if (asSong) app.settings.musicAutoplay else app.settings.autoplay
@@ -550,7 +552,7 @@ private fun PlayerBox(
         if (dur > 0 && watch?.hls.isNullOrBlank() && coming == null) {
             SeekBar(
                 pos, dur, buffered, watch?.chapters.orEmpty().map { it.startSec }, active = controls,
-                onSeek = { exo.seekTo(it); poke++ },
+                onSeek = { exo.seekTo(it); pos = it; poke++ }, skips = skips, onDrag = { held = it; if (it != null) poke++ },
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (fullscreen) 14.dp else 0.dp)
                     .padding(bottom = if (fullscreen) 22.dp else 0.dp).offset(y = if (fullscreen) 0.dp else 6.dp),
             )
@@ -559,9 +561,20 @@ private fun PlayerBox(
             seekSide, seekTotal, pos.toFloat() / dur, big = false,
             Modifier.align(Alignment.BottomStart).padding(horizontal = if (fullscreen) 14.dp else 0.dp).padding(bottom = if (fullscreen) 17.dp else 1.dp),
         )
+        // While you drag the red line: what's there.
+        held?.let { h ->
+            if (dur > 0) Glance(
+                watch?.glances, (h * dur).toLong(), time((h * dur).toLong()), if (fullscreen) 208.dp else 148.dp,
+                Modifier.align(Alignment.BottomStart).padding(horizontal = if (fullscreen) 14.dp else 8.dp).padding(bottom = if (fullscreen) 56.dp else 20.dp).along(h),
+            )
+        }
+        SponsorSkipped(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (fullscreen) 78.dp else 54.dp))
         Coming(coming, Modifier.fillMaxSize())
     }
 }
+
+/** Sponsor parts on the red line. */
+internal val SPONSOR = Color(0xFFFFC53D)
 
 /**
  * How far you jumped, on the red line itself: its dot swells into a pill that counts on with every
@@ -668,7 +681,7 @@ private fun AutoplaySwitch(on: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-internal fun SeekBar(pos: Long, dur: Long, buffered: Long, chapters: List<Int>, active: Boolean, onSeek: (Long) -> Unit, modifier: Modifier, track: Color = Color(0x4DFFFFFF), loaded: Color = Color(0x80FFFFFF)) {
+internal fun SeekBar(pos: Long, dur: Long, buffered: Long, chapters: List<Int>, active: Boolean, onSeek: (Long) -> Unit, modifier: Modifier, track: Color = Color(0x4DFFFFFF), loaded: Color = Color(0x80FFFFFF), skips: List<com.keval.music.core.vids.Skip> = emptyList(), onDrag: (Float?) -> Unit = {}) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val red = V.red
     val grab = animateFloatAsState(if (drag != null) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 700f), label = "grab")
@@ -680,10 +693,10 @@ internal fun SeekBar(pos: Long, dur: Long, buffered: Long, chapters: List<Int>, 
             .pointerInput(dur, active) { if (active) detectTapGestures { o -> onSeek(((o.x / size.width).coerceIn(0f, 1f) * dur).toLong()) } }
             .pointerInput(dur, active) {
                 if (active) detectHorizontalDragGestures(
-                    onDragStart = { o -> drag = (o.x / size.width).coerceIn(0f, 1f) },
-                    onDragEnd = { drag?.let { onSeek((it * dur).toLong()) }; drag = null },
-                    onDragCancel = { drag = null },
-                ) { change, _ -> change.consume(); drag = (change.position.x / size.width).coerceIn(0f, 1f) }
+                    onDragStart = { o -> drag = (o.x / size.width).coerceIn(0f, 1f); onDrag(drag) },
+                    onDragEnd = { drag?.let { onSeek((it * dur).toLong()) }; drag = null; onDrag(null) },
+                    onDragCancel = { drag = null; onDrag(null) },
+                ) { change, _ -> change.consume(); drag = (change.position.x / size.width).coerceIn(0f, 1f); onDrag(drag) }
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -693,6 +706,7 @@ internal fun SeekBar(pos: Long, dur: Long, buffered: Long, chapters: List<Int>, 
             bar(0f, 1f, track)
             bar(0f, bufFrac, loaded)
             bar(0f, frac, red)
+            skips.forEach { s -> bar((s.from.toFloat() / dur).coerceIn(0f, 1f), (s.to.toFloat() / dur).coerceIn(0f, 1f), SPONSOR) }
             if (active) chapters.drop(1).forEach { s ->
                 val x = size.width * (s * 1000f / dur)
                 drawRect(Color.Black, Offset(x - 1.dp.toPx(), y - h / 2), Size(2.dp.toPx(), h))

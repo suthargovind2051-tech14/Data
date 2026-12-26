@@ -108,13 +108,15 @@ class YtAccount(private val app: Context, private val library: Library, private 
 
     /** Songs, told to YouTube Music and never as videos. */
     val music = MusicSide(app, library, client, country, { vault.load() }, scope,
-        ready = { state.value.signedIn && !state.value.ended }, record = { recordSongs() }, mainHistory = { call { watchHistory(60) }.videos.map { it.id } }, toast = ::toast)
+        ready = { state.value.signedIn && !state.value.ended }, record = { recordSongs() && !quiet() }, mainHistory = { call { watchHistory(60) }.videos.map { it.id } }, toast = ::toast)
 
     private val syncLock = Mutex()
     /** True while something plays (the history helper waits until it stops). */
     var playing: () -> Boolean = { false }
     /** Add what you watch here to your YouTube history (Settings). */
     var recordHistory: () -> Boolean = { true }
+    /** Private mode: nothing you play is told to YouTube. What was waiting from before still goes. */
+    var quiet: () -> Boolean = { false }
     /** Add the songs you play to the music channel's history (Music settings). */
     var recordSongs: () -> Boolean = { true }
     /** What YouTube still has to hear, and how what you watched lately got there. */
@@ -369,11 +371,11 @@ class YtAccount(private val app: Context, private val library: Library, private 
         init { flush() }
 
         /** You watched from [from] to [to] seconds. */
-        fun part(from: Double, to: Double) { outbox.part(key, from, to); flush() }
+        fun part(from: Double, to: Double) { if (quiet()) return; outbox.part(key, from, to); flush() }
     }
 
     /** You opened [v] at [at] seconds; null when it doesn't go into your YouTube history. */
-    fun viewing(v: Video, at: Double): Viewing? = if (state.value.signedIn && recordHistory()) Viewing(v, at) else null
+    fun viewing(v: Video, at: Double): Viewing? = if (state.value.signedIn && recordHistory() && !quiet()) Viewing(v, at) else null
 
     /** Brings in your history, subscriptions, Liked videos, Watch later and playlists. */
     suspend fun sync() {
@@ -518,7 +520,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
 
     /** Your past searches and YouTube's suggestions for [text]; null signed out or when YouTube doesn't answer. */
     fun searchSuggestions(text: String): List<String>? =
-        if (!state.value.signedIn) null else runCatching { read { searchSuggestions(text) } }.getOrNull()?.takeIf { it.isNotEmpty() }
+        if (!state.value.signedIn || quiet()) null else runCatching { read { searchSuggestions(text) } }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     private class Asked(val id: String, val at: Long, val answer: Deferred<WebNext?>)
     @Volatile private var asked: Asked? = null

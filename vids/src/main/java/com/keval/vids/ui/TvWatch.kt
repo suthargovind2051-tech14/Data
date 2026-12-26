@@ -143,6 +143,7 @@ fun TvWatch(nav: Nav) {
     val v = video ?: return
     val coming by player.coming.collectAsState()
     val comingBtn = remember { FocusRequester() }
+    val skips by player.skips.collectAsState()
     var controls by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf<String?>(null) }
     var poke by remember { mutableIntStateOf(0) }
@@ -221,6 +222,7 @@ fun TvWatch(nav: Nav) {
                 if (controls || coming != null || panel != null || (error != null && error != "retry")) return@onPreviewKeyEvent false
                 when {
                     isOk(e.key) -> { if (e.nativeKeyEvent.repeatCount == 0) { player.toggle(); controls = true }; true }
+                    e.key == Key.DirectionLeft && e.nativeKeyEvent.repeatCount == 0 && player.jumped.value != null -> { player.undoSkip(); true }
                     e.key == Key.DirectionLeft -> { seek(-1, e.nativeKeyEvent.repeatCount); true }
                     e.key == Key.DirectionRight -> { seek(1, e.nativeKeyEvent.repeatCount); true }
                     e.key == Key.DirectionUp || e.key == Key.DirectionDown -> { controls = true; true }
@@ -247,6 +249,7 @@ fun TvWatch(nav: Nav) {
                     drawRect(Color(0x4DFFFFFF), Offset(0f, y), Size(size.width, h))
                     drawRect(Color(0x80FFFFFF), Offset(0f, y), Size(size.width * (buffered.toFloat() / dur).coerceIn(0f, 1f), h))
                     drawRect(red, Offset(0f, y), Size(size.width * (pos.toFloat() / dur).coerceIn(0f, 1f), h))
+                    skips.forEach { s -> drawRect(SPONSOR, Offset(size.width * s.from / dur, y), Size(size.width * (s.to - s.from) / dur, h)) }
                 }
                 JumpPill(seekSide, seekTotal, pos.toFloat() / dur, big = true, Modifier)
             }
@@ -268,6 +271,10 @@ fun TvWatch(nav: Nav) {
                 poke = { poke++ },
             )
         }
+        if (seekSide != 0 && !controls && dur > 0 && watch?.glances != null) Glance(
+            watch?.glances, pos, tvTime(pos), 232.dp, Modifier.align(Alignment.BottomStart).padding(horizontal = 56.dp).padding(bottom = 92.dp).along(pos.toFloat() / dur),
+        )
+        if (!controls) SponsorSkipped(Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 56.dp), big = true)
         coming?.let { next ->
             Box(Modifier.fillMaxSize().background(Color(0xCC000000)))
             Row(Modifier.align(Alignment.Center).width(760.dp).arrive(key = next.id, y = 18.dp), verticalAlignment = Alignment.CenterVertically) {

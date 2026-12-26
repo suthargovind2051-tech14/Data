@@ -104,6 +104,8 @@ open class MusicCatalog(
     private val gl: String = "IN",
     private val hl: String = "en",
     private val base: String = YtSite.MUSIC.origin,
+    /** Private mode: searches are asked as nobody, so they don't get into your search history. */
+    private val quiet: () -> Boolean = { false },
 ) {
     private val radio = YtmRadio(http, account, base, gl, hl)
     @Volatile private var visitor: String? = null
@@ -177,7 +179,7 @@ open class MusicCatalog(
         }))
 
     private fun ask(endpoint: String, body: JsonObject, query: String = ""): JsonObject {
-        val web = account()?.takeIf { it.signedIn }
+        val web = account()?.takeIf { it.signedIn && !(quiet() && (endpoint == "search" || endpoint.endsWith("suggestions"))) }
         if (web != null) {
             try { return web.post(endpoint, body, query) } catch (e: YtWebException) { /* everyone's page still opens */ }
         }
@@ -346,8 +348,11 @@ object MusicParse {
         val art = picture(o["thumbnail"])
         val link = (o.obj("title")?.get("runs") as? JsonArray)?.firstOrNull() as? JsonObject
         val nav = link?.obj("navigationEndpoint") ?: return null
-        val id = nav.obj("watchEndpoint")?.str("videoId") ?: return group(nav.obj("browseEndpoint"), title, sub, art)
         val parts = sub.split(" • ")
+        // An official song sometimes stands there as a podcast's episode; its Play button knows the video.
+        val play = if (parts.first() == "Episode") YtParse.firstObject(o["buttons"] ?: JsonObject(emptyMap()), "watchEndpoint") else null
+        if (play?.str("videoId") != null) return MusicItem.Song(Video(play.str("videoId")!!, title, parts.last(), thumb = art), made = MusicItem.Made.UPLOAD, place = MusicItem.Place.CARD)
+        val id = nav.obj("watchEndpoint")?.str("videoId") ?: return group(nav.obj("browseEndpoint"), title, sub, art)
         return MusicItem.Song(Video(id, title, parts.firstOrNull { it.isNotBlank() && it !in KINDS && !COUNT.containsMatchIn(it) }.orEmpty(), thumb = art, durationSec = YtParse.seconds(parts.lastOrNull { TIME.matches(it) }.orEmpty())), made = made(nav, parts.first()), place = MusicItem.Place.CARD)
     }
 

@@ -57,12 +57,22 @@ open class VidsApp : Application() {
         private set
 
     /** One player for the whole app (the watch page, the mini player, background play, the car). */
-    val player: VidsPlayer by lazy { VidsPlayer(this, catalog, library, settings, account) { songs.catalog } }
+    val scope = kotlinx.coroutines.MainScope()
+    private val made = lazy {
+        VidsPlayer(this, catalog, library, settings, account) { songs.catalog }.also { p ->
+            val list = com.keval.music.core.vids.Sponsors(http)
+            p.sponsors = list::of
+            com.keval.vids.widget.PlayerWidget.follow(this, p, scope)
+        }
+    }
+    val player: VidsPlayer by made
+    /** The player, when something needed it already. */
+    val playerNow: VidsPlayer? get() = if (made.isInitialized()) player else null
     /** Answers out loud what was asked for with the app's own microphone. */
     val speaker by lazy { com.keval.vids.player.Speaker(this) }
 
     /** YouTube Music (a stand-in in tests). */
-    open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country)
+    open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country, quiet = { settings.private.value })
 
     /** Goes up when Home has to be loaded again, because a setting changed what's on it. */
     val homeAgain = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -82,9 +92,11 @@ open class VidsApp : Application() {
         catalog = catalog(http, country)
         library = Library(File(filesDir, "library.json"))
         settings = Settings(this)
+        library.quiet = { settings.private.value }
         account = YtAccount(this, library, http, country).also { a ->
             a.playing = { player.playing.value }
             a.recordHistory = { settings.ytHistory.value }
+            a.quiet = { settings.private.value }
             a.recordSongs = { settings.musicHistory.value }
             a.watching = { player.video.value?.id }
         }

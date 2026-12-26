@@ -395,6 +395,8 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     val logo by s.logo.flow.collectAsState()
     val news by s.updateNews.flow.collectAsState()
     val videosOnly by s.videosOnly.flow.collectAsState()
+    val skipSponsors by s.skipSponsors.flow.collectAsState()
+    val private by s.private.flow.collectAsState()
     val dock by s.musicDock.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
     val voice by s.voiceLang.flow.collectAsState()
@@ -445,13 +447,18 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
             if (!music) {
                 item { Group("Autoplay") }
                 item { SwitchRow("Autoplay next video", "When a video ends, the next one starts after 5 seconds", autoplay) { s.autoplay.value = it } }
+                item { Group("Sponsors") }
+                item { SwitchRow("Skip sponsor parts", SPONSOR_WORDS, skipSponsors) { s.skipSponsors.value = it } }
             }
             if (!music) {
                 item { Group("Home") }
                 item { SwitchRow("Only videos on Home", "Songs, and the channels of singers you play in Music, stay on the Music side", videosOnly) { s.videosOnly.value = it; VidsApp.app.homeAgain.value++ } }
             }
+            item { Group("Privacy") }
+            item { SwitchRow("Private mode", PRIVATE_WORDS, private) { s.private.value = it } }
             item { Group("App logo") }
             item { LogoChoice(logo) { s.logo.value = it } }
+            if (com.keval.vids.widget.PlayerWidget.canAdd(ctx)) item { ValueRow("Home screen widget", "Cover, pause and next, in the colours of what plays. Tap to add it") { com.keval.vids.widget.PlayerWidget.add(ctx) } }
             item { Group("General") }
             item { ValueRow("Appearance", listOf("Use device theme", "Light theme", "Dark theme")[theme.coerceIn(0, 2)]) { pick = "theme" } }
             item { ValueRow("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { pick = "layout" } }
@@ -541,6 +548,8 @@ private fun LogoChoice(now: Int, onPick: (Int) -> Unit) = Column(Modifier.paddin
 
 /** Shown only when songs aren't sent any more, because one also turned up among your videos on YouTube. */
 internal const val SONGS_STOPPED = "Stopped, because a song also showed in your YouTube video history. Tap to choose"
+internal const val SPONSOR_WORDS = "Jumps over paid ads inside videos. The places come from SponsorBlock (sponsor.ajay.app), marked by its users, so not every video has them"
+internal const val PRIVATE_WORDS = "What you watch, play and search for isn't kept here or sent to YouTube until you turn this off"
 internal val STOPPED_CHOICES = listOf(Triple(1, "Send them anyway", "Songs then also show in the history of the YouTube app"), Triple(0, "Leave it", "Songs you play and like stay in $APP_NAME"))
 
 /** What you watched here lately and whether it's in your YouTube history, looked up there. */

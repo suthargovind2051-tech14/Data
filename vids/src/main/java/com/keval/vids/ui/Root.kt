@@ -530,6 +530,9 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                 }
             }
         }
+        if (VidsApp.app.settings.private.flow.collectAsState().value && !onShorts) SideTheme(nav.music) {
+            PrivateSign(Modifier.align(Alignment.BottomStart).padding(start = if (wide) 100.dp else 12.dp, bottom = room(nav.music) + 4.dp))
+        }
         SideLight(nav)
         AnimatedVisibility(
             nav.watchOpen && video != null,

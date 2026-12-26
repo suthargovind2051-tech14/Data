@@ -63,6 +63,8 @@ data class Watch(
     /** The same sound in smaller sizes, for songs: about 130 kbps, and about 70. */
     val audioNormal: String = "",
     val audioLow: String = "",
+    /** Small pictures of what's where, when YouTube has them. */
+    val glances: Glances? = null,
 )
 
 data class ChannelPage(val channel: Channel, val banner: String, val description: String, val tabs: List<String>) {
@@ -161,6 +163,7 @@ open class VideoCatalog(http: OkHttpClient, country: String = "IN", language: St
             ageLimit = info.ageLimit,
             audioNormal = runCatching { YouTubeMusic.pickBest(info.audioStreams, 135) }.getOrNull()?.content.orEmpty(),
             audioLow = runCatching { YouTubeMusic.pickBest(info.audioStreams, 75) }.getOrNull()?.content.orEmpty(),
+            glances = runCatching { Glances.pick(info.previewFrames.map { f -> Glances(f.urls, f.frameWidth, f.frameHeight, f.framesPerPageX, f.framesPerPageY, f.totalCount, f.durationPerFrame) }) }.getOrNull(),
         )
     }
 

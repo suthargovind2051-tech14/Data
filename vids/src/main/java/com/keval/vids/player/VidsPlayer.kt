@@ -13,6 +13,7 @@ import com.keval.music.core.vids.Caption
 import com.keval.music.core.vids.MusicCatalog
 import com.keval.music.core.vids.Quality
 import com.keval.music.core.vids.UpNext
+import com.keval.music.core.vids.Skip
 import com.keval.music.core.vids.Video
 import com.keval.music.core.vids.VideoCatalog
 import com.keval.music.core.vids.Watch
@@ -239,6 +240,49 @@ class VidsPlayer(
     private var openJob: Job? = null
     private var moreRelated: String? = null
     private var relatedJob: Job? = null
+    private val _skips = MutableStateFlow<List<Skip>>(emptyList())
+    /** The sponsor parts of this video, as marked by SponsorBlock's users. */
+    val skips: StateFlow<List<Skip>> = _skips.asStateFlow()
+    private val _jumped = MutableStateFlow<Skip?>(null)
+    /** The part just jumped over, for a few seconds: you can go back to it. */
+    val jumped: StateFlow<Skip?> = _jumped.asStateFlow()
+    /** Parts you want to see after all. */
+    private val wanted = HashSet<Skip>()
+    private var jumping = false
+    private var skipJob: Job? = null
+    /** Asks where a video's sponsor parts are (a test answers itself). */
+    internal var sponsors: (String, Long) -> List<Skip> = { _, _ -> emptyList() }
+
+    private fun findSkips(v: Video) {
+        skipJob?.cancel()
+        _skips.value = emptyList(); _jumped.value = null; wanted.clear(); jumping = false
+        if (!settings.skipSponsors.value || _upNext.value.song || v.live || v.short || v.durationSec in 1..59) return
+        skipJob = scope.launch {
+            val found = withContext(Dispatchers.IO) { runCatching { sponsors(v.id, v.durationSec) }.getOrDefault(emptyList()) }
+            if (_video.value?.id != v.id || found.isEmpty()) return@launch
+            _skips.value = found
+            while (true) { delay(200); if (exo.isPlaying) passSponsor() }
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun passSponsor() {
+        if (!settings.skipSponsors.value) return
+        val at = exo.currentPosition
+        val s = _skips.value.firstOrNull { it !in wanted && at >= it.from && at < it.to - 700 } ?: return
+        jumping = true
+        exo.seekTo(if (exo.duration > 0) minOf(s.to, exo.duration) else s.to)
+        _jumped.value = s
+        scope.launch { delay(SKIPPED_MS); if (_jumped.value === s) _jumped.value = null }
+    }
+
+    /** As if it had played up to [ms] by itself. */
+    @androidx.annotation.VisibleForTesting
+    internal fun enter(ms: Long) { jumping = true; exo.seekTo(ms); jumping = false }
+
+    /** Back to the part that was jumped over; it plays now. */
+    fun undoSkip() { val s = _jumped.value ?: return; _jumped.value = null; wanted += s; exo.seekTo(s.from); exo.play() }
+
     /** Fresh links asked for in a row without playing well in between. */
     private var refetches = 0
     /** The video whose details were already asked for again, because a link stopped working. */
@@ -289,7 +333,12 @@ class VidsPlayer(
                 if (state == Player.STATE_ENDED) ended() else if (state == Player.STATE_READY) dropComing()
             }
 
-            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) pace.jumped() }
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+                pace.jumped()
+                // You went into a sponsor part yourself: then it plays.
+                if (jumping) jumping = false else _skips.value.firstOrNull { new.positionMs in it.from until it.to }?.let { wanted += it }
+            }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady) stopWaiting()
@@ -480,6 +529,7 @@ class VidsPlayer(
         savePosition()
         time.end()
         openJob?.cancel()
+        if (!same) { skipJob?.cancel(); _skips.value = emptyList(); _jumped.value = null }
         _video.value = if (same) _video.value?.let { old -> v.copy(title = v.title.ifBlank { old.title }) } else v
         _watch.value = null
         _source.value = null
@@ -517,6 +567,7 @@ class VidsPlayer(
                     else w.video.copy(thumb = w.video.thumb.ifBlank { v.thumb }))
                 _video.value = full.video
                 _watch.value = full
+                findSkips(full.video)
                 _upNext.value = _upNext.value.fill(full.video)
                 if (!account.state.value.signedIn) general(full, "")
                 // A song's still picture opened from anywhere is a song too, here and to YouTube.
@@ -887,6 +938,7 @@ class VidsPlayer(
         savePosition()
         time.end()
         openJob?.cancel()
+        skipJob?.cancel(); _skips.value = emptyList(); _jumped.value = null
         exo.stop()
         exo.clearMediaItems()
         relatedJob?.cancel()
@@ -1124,6 +1176,8 @@ class VidsPlayer(
     companion object {
         /** How long the next video is counted down to. */
         const val COMING_MS = 5_000L
+        /** How long "Undo" stays after a sponsor part. */
+        const val SKIPPED_MS = 6_000L
         /** The pauses before new links are asked for again. */
         internal var AGAIN = longArrayOf(700, 1_800, 4_000)
     }

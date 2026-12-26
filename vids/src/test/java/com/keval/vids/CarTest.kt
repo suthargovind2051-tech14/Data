@@ -252,7 +252,8 @@ class CarTest {
         until("buttons") { car.customLayout.map { it.displayName.toString() } == listOf("Like", "Start radio") }
         car.sendCustomCommand(SessionCommand("com.keval.vids.LIKE", Bundle.EMPTY), Bundle.EMPTY)
         until("the button follows") { car.customLayout.firstOrNull()?.displayName == "Liked" }
-        assertTrue("never a like on the main channel", app.youTube.asked.none { it.contains("like/like") } && !app.library.isLiked(now))
+        until("liked in YouTube Music") { app.youTube.mainLikedSongs[0] == now }
+        assertTrue("never as a video", app.youTube.changes.isEmpty() && !app.library.isLiked(now))
         // A video started on the phone keeps its own two.
         app.player.open(video("onphone"))
         until("a video's") { car.customLayout.map { it.displayName.toString() } == listOf("Like", "Watch later") }

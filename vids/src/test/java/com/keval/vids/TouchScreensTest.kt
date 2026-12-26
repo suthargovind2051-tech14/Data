@@ -1,5 +1,6 @@
 package com.keval.vids
 
+import com.keval.vids.ui.along
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
@@ -212,6 +213,32 @@ class TouchScreensTest {
         side = -1; total = 20; at = 0.7f; rule.waitForIdle(); rule.onNodeWithText("\u221220").assertIsDisplayed(); shot("jump-4-back")
         side = 0; rule.waitForIdle(); rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
         assertEquals(0, rule.onAllNodesWithText("\u221220").fetchSemanticsNodes().size)
+    }
+
+    /** Dragging the red line shows what's there; sponsor parts are marked, and one jumped over can be undone. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun lookingForAPlace() {
+        val g = com.keval.music.core.vids.Glances(listOf("https://i.ytimg.com/sb/start/M0.jpg", "https://i.ytimg.com/sb/start/M1.jpg"), 160, 90, 5, 5, 40, 15_000)
+        app.videos.glances = g
+        app.player.sponsors = { _, _ -> listOf(com.keval.music.core.vids.Skip(60_000, 110_000)) }
+        start()
+        rule.runOnUiThread { app.player.onForeground(); nav.openVideo(video("start")) }
+        waitFor("the marks") { app.player.skips.value.isNotEmpty() }
+        rule.runOnUiThread { app.player.enter(61_000); app.player.passSponsor() }; rule.waitForIdle()
+        rule.onNodeWithText("Sponsor part skipped").assertIsDisplayed(); shot("sponsor-skipped")
+        rule.onNodeWithText("Undo").performClick(); rule.waitForIdle()
+        assertEquals(60_000, app.player.exo.currentPosition)
+        for ((n, at) in listOf(0.02f, 0.5f, 0.98f).withIndex()) {
+            rule.setContentGlance(g, at); shot("glance-$n")
+        }
+    }
+    private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, androidx.activity.ComponentActivity>.setContentGlance(g: com.keval.music.core.vids.Glances, at: Float) {
+        runOnUiThread { activity.setContentView(androidx.compose.ui.platform.ComposeView(activity).apply { setContent { VidsTheme(dark = true, clean = true) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().height(231.dp).background(androidx.compose.ui.graphics.Color(0xFF35506B))) {
+                com.keval.vids.ui.SeekBar((at * 600_000).toLong(), 600_000, 500_000, emptyList(), true, {}, androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomStart).fillMaxWidth().offset(y = 6.dp), skips = listOf(com.keval.music.core.vids.Skip(60_000, 110_000)))
+                com.keval.vids.ui.Glance(g, (at * 600_000).toLong(), "5:00", 148.dp, androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(horizontal = 8.dp).padding(bottom = 20.dp).along(at))
+            }
+        } } }) }
+        repeat(8) { mainClock.advanceTimeBy(60); Thread.sleep(20); waitForIdle() }
     }
 
     /** Share: from the start, or from the moment the video was at. */

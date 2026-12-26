@@ -22,7 +22,7 @@ Duet plays YouTube videos without ads, on phones, tablets, rear seat screens tha
 |---|---|
 | App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.120, versionCode 120 |
+| This version | 1.0.121, versionCode 121 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -33,21 +33,26 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 **The owner's list (nothing here is built yet, 26 December 2026)**
 
-**Confirmed** ("Add to list"; ask before building, the owner says "build"):
-- **Songs first in search and by voice** (the owner's two screenshots, 26 December 2026: "i want youtube music way like give preference to song first then from youtube so whenever i ask something to play from audio command in android auto then it should direct play the song not the video"). Cause: `MusicParse.row` and `card` drop the word "Song" or "Video" that YouTube Music puts before the singer, so nothing after it can tell them apart, and `CarSongs.song` takes the first thing in the mixed list. To do: keep the kind on `MusicItem.Song` (song, music video, other from YouTube); voice in the car, "Play" from the assistant and the app's own microphone take the top result only when it's a real song, else the first of `MusicFilter.SONGS`, else an official music video as sound, and anything else from YouTube only when there's nothing better; words said such as "remix", "live", "cover", "slowed" are kept, so those can still be asked for. The search page on the Music side, **the same as YouTube Music's** (the owner's last word, after two corrections: "I want same as youtube music i shared screenshot the search and play all should be like youtube music"): its own order, not one of ours. The card for the best match with its line "Song" and the singers, Play and Save; "More from YouTube" in the same card, with the labels Remix, Live and Cover; then the results as YouTube Music lists them, a wide picture for videos and a square one for songs, with "Song" or "Video" before the singers; its filter buttons, also Community playlists. Playing as there too: Play or a tap starts that song and its radio follows. As decided before, a music video still opens as a song, with Video on the player (`songsOnly`).
-- **No channel anywhere** ("Remove that channel dependancy or option as it is anyway going to be in sync with youtube music for all the things", 26 December 2026): take out `MusicTo.CHANNEL` and `NOWHERE`, `MusicChannelActivity`, the "Where your songs go" row on phone and TV, `LIKED_MAIN` and `apart` in the car and Library. Songs, likes and playlists always go with the main YouTube Music account; "Add to YouTube Music history" stays as the one switch. Likes from the channel used before (`beforePage`) are brought over by themselves once, then it's forgotten; the channel itself is not touched on YouTube. Keep the stop: if a song ever turns up in the video history, sending stops and the app asks whether to go on.
-- **Skip sponsor parts:** SponsorBlock's public list (`sponsor.ajay.app`, asked by the first letters of the id's hash, so it never learns the video), a short "Skipped" with Undo, marks on the red line, a switch. Videos only.
-- **Home screen widget:** cover, name, pause, next, in the cover's colours.
-- **Private mode:** nothing watched, played or searched is kept here or told to YouTube, until it's switched off; always clear to see that it's on.
+**Confirmed, for 1.0.122** (the owner said "Build confirmed list and make sure no issues or error"):
 - **Smooth mixing:** songs fade into each other, length to choose; off for albums that run on. ExoPlayer has one player, so this needs a second one for the overlap.
 - **Equaliser:** Android's own (`android.media.audiofx`), bass, ready-made sounds, equal loudness. Not every phone has it.
 - **Your month in music:** counted on the device only.
-- **Previews while seeking:** YouTube's storyboard pictures.
-- **Play on TV:** from Duet on the phone to Duet on the TV over the same Wi-Fi, the phone as remote. By far the biggest; a version of its own.
+
+**Confirmed, for 1.0.123:** **Play on TV:** from Duet on the phone to Duet on the TV over the same Wi-Fi, the phone as remote.
 
 **Others**
-1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening" (greeting, Continue watching with red lines, big videos, Shorts). "i dont want rounded corners i want suqare and stick to edges no gaps": square pictures from edge to edge, Continue watching and Shorts side by side with a hairline between, topics as words with a red line, a flat bar with words along the bottom that slides away as you scroll, the small player flush with the edge, square boxes on the video's page. Picture: `docs/design/video-evening-edge.jpg`. The owner hasn't said yes to it yet.
+1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening": square pictures from edge to edge, no gaps, no rounded corners; Continue watching with red lines, big videos, Shorts, topics as words with a red line, a flat bar along the bottom. Picture: `docs/design/video-evening-edge.jpg`. No yes to the last preview yet.
 2. **Offered, not chosen:** videos that play silently in the list, sleep timer, full screen lyrics, drive mode.
+
+**1.0.121: search and play as YouTube Music does, and five more (26 December 2026)**
+- **Search on the Music side is YouTube Music's** ("I want same as youtube music i shared screenshot the search and play all should be like youtube music"): its order, a card for the best match with Play and Save, "More from YouTube" in it with Remix, Live and Cover, wide pictures for videos, "Song" or "Video" before the singers. `MusicItem.Song` knows what it is (`Made`), where it stands (`Place`) and its label. YouTube Music often puts the music video on top on the web where its app has the song: `MusicParse.found` lets the song take the card. Checked against the real YouTube Music (signed out) with six searches.
+- **By voice, also in Android Auto, the real song plays** (`CarSongs.best`): the card's song, else the first of YouTube Music's songs that fits the words, else the official video's sound. Somebody's upload only when asked for ("slowed", "live", "cover") or when there's nothing else.
+- **No channel for songs any more** ("Remove that channel dependancy or option"): the setting, `MusicChannelActivity`, `MusicTo` and `LIKED_MAIN` are gone. The old channel's likes come over once by themselves (`MusicSide.bringLikes`), then it's forgotten. If a song ever turns up in the video history, sending stops and a row in the settings asks.
+- **Skip sponsor parts** (`Sponsors.kt`, on by default, videos only): SponsorBlock's list, asked with the first four signs of the id's hash. Yellow on the red line, "Sponsor part skipped" with Undo; on TV left goes back. Going into a part yourself plays it.
+- **Previews while seeking** (`Glances`, `ui/Glance.kt`): YouTube's own sheets of small pictures; on TV above the red line while you skip.
+- **Private mode** (both settings): nothing goes into the lists here (`Library.quiet`) or to YouTube (`YtAccount.quiet`), searches are asked as nobody. What was waiting from before still goes. A sign stays on the pages while it's on.
+- **Home screen widget** (`widget/PlayerWidget.kt`): plain RemoteViews, follows the player while the app runs; with the app closed Play goes on with the last song.
+- Not testable here: the widget on a real home screen, and whether the last song goes on from it on phones that hold back background starts.
 
 **1.0.120: music on your own account, and sharp covers (26 December 2026)**
 - **No channel any more.** The owner: "I dont want to add channel also i dont want it to affect my video history or feed and i want it to be completely in sync with yotube music", then confirmed the plan and said "Build". `MusicSide` has three places for songs (`MusicTo`): MAIN (the standard, also for everyone coming from 1.0.119 or older), CHANNEL and NOWHERE; "Where your songs go" in Music settings.
@@ -84,7 +89,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
 - Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.120, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.121, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 

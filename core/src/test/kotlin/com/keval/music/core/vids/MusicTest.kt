@@ -141,4 +141,12 @@ class MusicTest {
         val b = found(card("vid________", "My holiday", "Video • Me", "UGC", one("mix________", "My holiday Remix", "X", "UGC")), row("other______", "Something else", "Song • Y", "ATV"))
         assertEquals("vid________", (b[0] as MusicItem.Song).video.id); assertEquals(MusicItem.Place.CARD, (b[0] as MusicItem.Song).place)
     }
+
+    /** "tum hi ho", 26 December 2026. */
+    @Test fun `an episode on top gives way to the song of that name`() {
+        val top = """{"musicCardShelfRenderer":{"title":{"runs":[{"text":"Tum Hi Ho","navigationEndpoint":{"browseEndpoint":{"browseId":"MPEDUmqb9KENgmk"}}}]},"subtitle":{"runs":[{"text":"Episode • Apr 4, 2013 • Arijit Singh"}]},"buttons":[{"buttonRenderer":{"command":{"watchEndpoint":{"videoId":"Umqb9KENgmk"}}}}],"contents":[${one("slow_______", "Tum Hi Ho (Slowed)", "X", "UGC")}]}}"""
+        val l = found(top, row("song_______", "Tum Hi Ho", "Song • Arijit Singh", "ATV")).map { it as MusicItem.Song }
+        assertEquals(listOf("song_______", "slow_______", "Umqb9KENgmk"), l.map { it.video.id }); assertEquals("Arijit Singh", l[2].sub)
+        assertEquals("Umqb9KENgmk", (found(top, row("other______", "Else", "Song • Y", "ATV"))[0] as MusicItem.Song).video.id)
+    }
 }

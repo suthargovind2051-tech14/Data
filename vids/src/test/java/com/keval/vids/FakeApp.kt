@@ -79,6 +79,7 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
     @Volatile var offline = false
     val opened = CopyOnWriteArrayList<String>()
 
+    @Volatile var glances: com.keval.music.core.vids.Glances? = null
     /** Where a video's sound really comes from, for tests that load it. */
     @Volatile var sound: ((String) -> String)? = null
     /** A tunnel: requests fail the way they do without a signal. */
@@ -104,7 +105,7 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
         val v = Video(id, Samples.title(id, "Full title of $id"), Samples.channel(id, "Full channel"), "https://www.youtube.com/channel/UCfull", durationSec = 300)
         sound?.let { url -> return Watch(v, "", 0, 0, emptyList(), emptyList(), emptyList(), url(id), "audio/wav", 128, "", emptyList(), 0) }
         val source = VideoSource(720, 30, "https://r1.googlevideo.com/v?id=$id", "video/mp4", "avc1.4d401f", false, Long.MAX_VALUE)
-        return Watch(v, "About it", 1200, 5000, emptyList(), (1..6).map { video("rel$it", "Everyone's next $it") }, listOf(source), "https://r1.googlevideo.com/a?id=$id", "audio/mp4", 128, "", emptyList(), 0)
+        return Watch(v, "About it", 1200, 5000, emptyList(), (1..6).map { video("rel$it", "Everyone's next $it") }, listOf(source), "https://r1.googlevideo.com/a?id=$id", "audio/mp4", 128, "", emptyList(), 0, glances = glances)
     }
     override fun comments(id: String): Feed<Comment> = Feed(emptyList())
     override fun channel(url: String): ChannelPage { net(); return ChannelPage(Channel(url, "Channel"), "", "", listOf(ChannelTab.VIDEOS, ChannelTab.SHORTS)) }
@@ -139,7 +140,14 @@ class FakeMusic : com.keval.music.core.vids.MusicCatalog(OkHttpClient()) {
         return MusicPage(listOf(songs("", "in${g.id}".filter(Char::isLetterOrDigit).take(8)), cards("You might also like", "MPREalso", "Album")), title = g.title, sub = "Mira and the Hills", about = "12 songs • 1 hour", art = g.art)
     }
     val asked = CopyOnWriteArrayList<String>()
-    override fun search(query: String, filter: com.keval.music.core.vids.MusicFilter): MusicPage { net(); asked += query; if (query == "nothing at all") return MusicPage(emptyList()); return MusicPage(listOf(MusicShelf("", listOf(MusicItem.Song(song(0, "found").copy(title = "$query song")), MusicItem.Group("MPREf", "$query album", "Album", "x"), MusicItem.Group("UCf", "$query singer", "Artist", "x"), MusicItem.Group("VLf", "$query list", "Playlist", "x")), rows = true))) }
+    override fun search(query: String, filter: com.keval.music.core.vids.MusicFilter): MusicPage { net(); asked += query; if (query == "nothing at all") return MusicPage(emptyList()); if (query == "gehra hua") return gehra(); return MusicPage(listOf(MusicShelf("", listOf(MusicItem.Song(song(0, "found").copy(title = "$query song")), MusicItem.Group("MPREf", "$query album", "Album", "x"), MusicItem.Group("UCf", "$query singer", "Artist", "x"), MusicItem.Group("VLf", "$query list", "Playlist", "x")), rows = true))) }
+    /** As YouTube Music answers: its video on top, other versions beside it, the song below. */
+    private fun gehra(): MusicPage {
+        fun x(id: String, title: String, by: String, made: MusicItem.Made, place: MusicItem.Place = MusicItem.Place.LIST) = MusicItem.Song(Video(id.padEnd(11, '_'), title, by, thumb = if (made == MusicItem.Made.SONG) "https://lh3.googleusercontent.com/$id=w544-h544" else ""), made = made, place = place, label = if (place == MusicItem.Place.MORE) (if ("Slowed" in title) "Remix" else if ("Acoustic" in title) "Cover" else "Live") else "")
+        val (s, v, u) = Triple(MusicItem.Made.SONG, MusicItem.Made.VIDEO, MusicItem.Made.UPLOAD); val more = MusicItem.Place.MORE
+        return MusicPage(listOf(MusicShelf("Top result", listOf(x("gvideo", "Gehra Hua", "Arijit Singh, Armaan Khan", v, MusicItem.Place.CARD), x("gslow", "Gehra Hua (Slowed + Reverb)", "SR Lofi", u, more), x("glive", "Gehra Hua, live in Mumbai", "Shashwat Sachdev", v, more), x("gcover", "Gehra Hua, Female Acoustic", "Shruti", u, more)), rows = true),
+            MusicShelf("", listOf(x("gsong", "Gehra Hua (From the film)", "Shashwat Sachdev, Arijit Singh", s), x("gvocal", "Gehra Hua, Vocals Only", "Arijit Singh", s), x("gup", "Gehra Hua lyrics", "Somebody", u), MusicItem.Group("UCarijit", "Arijit Singh", "Artist • 689M monthly audience", "x"), MusicItem.Group("MPREg", "The film", "Album • Shashwat Sachdev", "x")), rows = true)))
+    }
     override fun radio(videoId: String): List<Video> { radios += videoId; return (0 until 10).map { song(it, "r${radios.size}x") } }
     override fun related(videoId: String) = listOf(songs("You might also like", "rel", 5), cards("Similar artists", "UCsim", "Artist"))
     override fun words(videoId: String) = "Har ghadi badal rahi hai\nRoop zindagi"
