@@ -254,6 +254,8 @@ fun Thumb(video: Video, modifier: Modifier = Modifier, radius: Dp = 0.dp, progre
     Box(modifier.aspectRatio(16f / 9f).flies(video.id, video.image, radius).clip(RoundedCornerShape(radius)).background(V.chip)) {
         AsyncImage(model = video.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (plays) SilentPicture(video, Modifier.fillMaxSize())
+        // The preview has its own time and red line.
+        if (plays && LocalSilent.current?.let { it.on == video.id && it.shows } == true) return@Box
         when {
             video.live -> TimeBadge("LIVE", Modifier.align(Alignment.BottomEnd).padding(if (radius >= ROUND) 10.dp else 6.dp), live = true)
             video.durationSec > 0 -> TimeBadge(VidsText.duration(video.durationSec), Modifier.align(if (done != null && done > 0.01f) Alignment.TopEnd else Alignment.BottomEnd).padding(if (radius >= ROUND) 10.dp else 6.dp))

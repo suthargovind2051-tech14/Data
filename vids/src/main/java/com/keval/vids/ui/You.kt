@@ -375,8 +375,6 @@ internal val SOUND_MODES = listOf(
 )
 
 /** What the microphone listens for. */
-internal val SILENT = listOf(Triple(0, "Off", ""), Triple(1, "On Wi-Fi only", "Uses no mobile data"), Triple(2, "Always", "Uses more mobile data"))
-
 val VOICE_LANGUAGES = listOf(
     Triple(0, "This device's language", "What you chose in Android's settings"),
     Triple(1, "English (India)", "Also for Hindi song names said in between"),
@@ -416,7 +414,8 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     val skipSponsors by s.skipSponsors.flow.collectAsState()
     val private by s.private.flow.collectAsState()
     val ghost by s.privateButton.flow.collectAsState()
-    val silent by s.silentPlay.flow.collectAsState()
+    val preview by s.preview.flow.collectAsState()
+    val previewWifi by s.previewWifi.flow.collectAsState()
     val even by s.videoEven.flow.collectAsState()
     val ambient by s.ambient.flow.collectAsState()
     val mix by s.musicMix.flow.collectAsState()
@@ -483,8 +482,9 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                 item { Group("Privacy") }
                 item { SwitchRow("Private mode", PRIVATE_WORDS, private) { s.private.value = it } }
                 item { SwitchRow("Show private mode button", "A ghost beside the bell switches it on and off", ghost) { s.privateButton.value = it } }
-                item { Group("Lists") }
-                item { ValueRow("Play silently while scrolling", SILENT[silent.coerceIn(0, 2)].second) { pick = "silent" } }
+                item { Group("Previews") }
+                item { SwitchRow("Video Play Preview", "A video plays by itself, without sound, when you stop on it", preview) { s.preview.value = it } }
+                if (preview) item { SwitchRow("Only on Wi-Fi", "Previews use no mobile data", previewWifi) { s.previewWifi.value = it } }
                 item { Group("Watching") }
                 item { SwitchRow("Stable volume", "Quiet voices come up and loud parts go down", even) { s.videoEven.value = it; app.player.retune() } }
                 item { SwitchRow("Ambient mode", "The video's colours glow softly under it, on a dark page", ambient) { s.ambient.value = it } }
@@ -550,7 +550,6 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     when (pick) {
         "wifi" -> Picker("Video quality on Wi-Fi", QUALITY_MODES, wifi, onDismiss = { pick = null }) { s.wifiMode.value = it }
         "mobile" -> Picker("Video quality on mobile networks", QUALITY_MODES, mobile, onDismiss = { pick = null }) { s.mobileMode.value = it }
-        "silent" -> Picker("Play silently while scrolling", SILENT, silent, onDismiss = { pick = null }) { s.silentPlay.value = it }
         "skip" -> Picker("Double-tap to seek", listOf(5, 10, 15, 20, 30, 60).map { Triple(it, "$it seconds", "") }, skip, onDismiss = { pick = null }) { s.skipSec.value = it }
         "mix" -> Picker("Mix songs together", MIXES, mix, onDismiss = { pick = null }) { s.musicMix.value = it }
         "voice" -> Picker("Voice search language", VOICE_LANGUAGES, voice, onDismiss = { pick = null }) { s.voiceLang.value = it }

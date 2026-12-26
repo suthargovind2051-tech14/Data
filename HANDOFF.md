@@ -22,7 +22,7 @@ Duet plays YouTube videos without ads, on phones, tablets, rear seat screens tha
 |---|---|
 | App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.123, versionCode 123 |
+| This version | 1.0.124, versionCode 124 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -33,8 +33,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 **The owner's list (nothing here is built yet, 26 December 2026)**
 
-**Confirmed, for 1.0.124:**
-1. **"Video Play Preview", as on YouTube's Home** (the owner's recording, 26 December 2026). 1.0.123 has the start of it (`ui/Silent.kt`): the video you stop on plays silently. Still to do: a switch in the Video settings named "Video Play Preview", on by default, in place of "Play silently while scrolling" (now Wi-Fi only at first), with a second one "Only on Wi-Fi", off at first; on the picture a speaker button (sound on and off) and a CC button, captions showing by themselves when there's no sound, the time left counting down, and a red line that moves and can be dragged; the upper of two videos in sight plays, not the one nearest the middle; a tap opens the video at the same second.
+**Confirmed:** nothing left; all of it is in 1.0.124.
 
 **Checked 26 December 2026, what of YouTube and YouTube Music could be added :** answers from YouTube, signed out: the most replayed graph (`next`, MARKER_TYPE_HEATMAP, 100 points), live chat (`live_chat/get_live_chat`), a channel's posts (backstagePostRenderer), Music's podcasts (FEmusic_non_music_audio) and taste page (FEmusic_tastebuilder) all come. `get_transcript` answered 400 (captions can serve instead); FEmusic_immersive for Samples 400. Not tried, as they need an account: Not interested, the bell, liking comments, renaming and ordering playlists. Left out: downloads (YouTube's terms), casting to YouTube's receiver, AI features, humming, 1080p Premium and 256 kbps without Premium.
 **Search again, same day, signed out, India:** "cigarette" has Mr. Doss & Farhan Khan's video in the card and the song next; "tum hi ho" has an "Episode" in the card and the song after three uploads; "kal ho na ho" has the album in the card and `didYouMeanRenderer`. So the website's answer does differ from the phone app's card, and the owner's Duet got yet another one (signed in).
@@ -42,6 +41,11 @@ It started inside the Vibe Music project and shares that project's `core` engine
 **Others**
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening": square pictures from edge to edge, no gaps, no rounded corners; Continue watching with red lines, big videos, Shorts, topics as words with a red line, a flat bar along the bottom. Picture: `docs/design/video-evening-edge.jpg`. No yes to the last preview yet.
 2. **Offered, not chosen:** the features that need a test with the account or real playback (Not interested, liking comments, chat writing, playlist editing, dubbed sound, translated captions, 360, the bell, skipping silence).
+
+**1.0.124: Video Play Preview, as on YouTube's Home (26 December 2026)**
+- `ui/Silent.kt`: on Home and Subs the uppermost video wholly in sight plays by itself 0.7 s after the list stands still, and plays on while it's in sight. Speaker and CC buttons, captions in the spoken language while it's silent, the time left, a red line to drag (`PreviewOver`). Sound loads only once it's switched on. A tap opens the video at the same second (`SilentStage.placeOf` in `Nav.openVideo`). Nothing counts as watched.
+- Settings: "Video Play Preview" (`preview`, on at first; off stays off from 1.0.123) and "Only on Wi-Fi" (`previewWifi`, off at first). Not in battery saver, in the car, while a TV is connected, or while something else plays; something paused in the small player doesn't stop it. Without sound it ends after three minutes.
+- Not testable here: the moving picture itself on a real phone.
 
 **1.0.123: everything on the list in one version ("Put all points in 1 build 123", 26 December 2026)**
 - **Private mode is only for videos.** `Library.quiet` holds back videos and video searches, never songs; Music's record, searches, months and widget don't look at it. `privateButton` (off at first) shows the ghost (`GhostButton`) in `VideoHeader`; the sign at the bottom shows only where the ghost doesn't. Under 396 dp the buttons are smaller, under 356 dp the mark goes.
@@ -104,7 +108,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
 - Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.123, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.124, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 

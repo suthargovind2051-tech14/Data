@@ -348,8 +348,10 @@ class Settings(context: Context) {
     val private = BoolPref("private", false)
     /** The ghost beside the bell that switches it. */
     val privateButton = BoolPref("privateButton", false)
-    /** Videos in a list play without sound when you stop on them: 0 off, 1 on Wi-Fi, 2 always. */
-    val silentPlay = IntPref("silentPlay", 1)
+    /** Video Play Preview: a video in a list plays by itself when you stop on it. Off stays off from 1.0.123, where it had another name. */
+    val preview = BoolPref("preview", prefs.getInt("silentPlay", 1) != 0)
+    /** Not on mobile data. */
+    val previewWifi = BoolPref("previewWifi", false)
     /** Quiet and loud parts of videos come closer together. */
     val videoEven = BoolPref("videoEven", false)
     /** The video's colours glow behind the page under it. */

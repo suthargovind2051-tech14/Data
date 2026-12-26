@@ -60,7 +60,7 @@ class FakeApp : VidsApp() {
         FakeKeys.install()
         super.onCreate()
         // Tests that are about it switch it on.
-        settings.silentPlay.value = 0
+        settings.preview.value = false
     }
 
     override fun client(): OkHttpClient = OkHttpClient.Builder().addInterceptor(drive).addInterceptor(youTube).build()

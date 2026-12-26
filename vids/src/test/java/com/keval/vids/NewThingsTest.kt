@@ -1,6 +1,9 @@
 package com.keval.vids
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -97,7 +100,7 @@ class NewThingsTest {
         rule.runOnUiThread { nav.pop(); nav.goTab(0) }; settle(1_500); rule.onNodeWithContentDescription("Turn private mode off").performClick(); settle(); assertFalse(app.settings.private.value)
         rule.runOnUiThread { nav.push(Page.Settings) }; waitFor("settings") { seen("Settings") }
         rule.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText("Show private mode button")); shot("settings-video"); rule.onNodeWithText("Private mode").assertExists()
-        rule.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText("Time watched")); rule.onNodeWithText("Play silently while scrolling").assertExists()
+        rule.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText("Time watched"))
     }
 
     @Test @Config(qualifiers = "w360dp-h740dp-port-night-xhdpi") fun theGhostOnAnOrdinaryPhone() = narrow("360")
@@ -243,15 +246,39 @@ class NewThingsTest {
         rule.onNodeWithText("Song • Farhan Khan, Mr Doss • 3:36 • 9.9M plays").assertExists(); assertTrue(seen("Did you mean")); rule.onNodeWithText("cigarettes").performClick(); waitFor("asked again") { app.music.asked.last() == "cigarettes" }
     }
 
-    // ---- Silent videos ----
+    // ---- Video Play Preview ----
 
-    @Test fun theOneInTheMiddlePlaysSilently() {
+    @Test fun theUppermostOnePlaysItself() {
         val st = SilentStage(); fun r(t: Float) = androidx.compose.ui.geometry.Rect(0f, t, 400f, t + 225f)
-        st.at["a"] = video("a") to r(-60f); st.at["b"] = video("b") to r(260f); st.at["c"] = video("c").copy(live = true) to r(330f); st.at["d"] = video("d") to r(560f)
-        assertEquals(video("b").id, st.nearest(100f, 800f)!!.id); st.at.remove("b"); assertEquals("d", st.nearest(100f, 800f)!!.id.trimEnd('_')); assertNull(st.nearest(100f, 700f))
-        app.settings.silentPlay.value = 2
-        open(); waitFor("Home") { model.home("All").items.isNotEmpty() }; waitFor("one is asked for") { app.videos.opened.isNotEmpty() }
+        st.at["a"] = video("a") to r(-60f); st.at["b"] = video("b") to r(560f); st.at["c"] = video("c").copy(live = true) to r(110f); st.at["d"] = video("d") to r(260f)
+        assertEquals("the upper of two", video("d").id, st.first(100f, 800f)!!.id); st.on = "b__________"; assertEquals("one that plays, plays on", "b__________", st.first(100f, 800f)!!.id)
+        assertNull("none is wholly in sight", st.first(270f, 700f)); assertNull(SilentStage.placeOf("b__________"))
+        app.settings.preview.value = true
+        open(); waitFor("Home") { model.home("All").items.isNotEmpty() }; waitFor("the first is asked for") { app.videos.opened.isNotEmpty() }
+        assertEquals((model.home("All").items.first() as com.keval.music.core.vids.Hit.V).video.id, app.videos.opened[0])
         assertNull("it isn't the player's", player.video.value); assertTrue("nor watched", app.library.data.value.history.isEmpty())
         val n = app.videos.opened.size; video(video("film")); settle(3_000); assertTrue("nothing beside an open video", app.videos.opened.size <= n + 2)
+    }
+
+    @Test fun itsSwitches() {
+        open(); rule.runOnUiThread { nav.push(Page.Settings) }; waitFor("settings") { seen("Settings") }
+        fun row(t: String) = rule.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText(t))
+        row("Video Play Preview"); assertFalse(seen("Only on Wi-Fi")); rule.onNodeWithText("Video Play Preview").performClick(); settle(); assertTrue(app.settings.preview.value)
+        row("Only on Wi-Fi"); shot("preview-settings"); assertFalse(app.settings.previewWifi.value); rule.onNodeWithText("Only on Wi-Fi").performClick(); settle(); assertTrue(app.settings.previewWifi.value)
+        // On by default; whoever switched it off in 1.0.123 keeps it off.
+        val fresh = { old: Int? -> app.getSharedPreferences("vids", 0).edit().remove("preview").apply { if (old == null) remove("silentPlay") else putInt("silentPlay", old) }.commit(); com.keval.vids.data.Settings(app).preview.value }
+        assertTrue(fresh(null)); assertTrue(fresh(1)); assertFalse(fresh(0))
+    }
+
+    @Test fun whatLiesOverIt() {
+        val st = SilentStage(); st.hasWords = true; st.said = "मुझे इतना बड़ा बनना है कि हमारे फेलियर\nका मतलब होगा देश की इकोनॉमी का फेलियर"; var to = -1L
+        rule.setContent { VidsTheme(dark = true) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(androidx.compose.ui.graphics.Color(0xFF3B5A4C))) { com.keval.vids.ui.PreviewOver(st, 20_000, 68_000, 40_000) { to = it } } } }
+        assertTrue("captions while it's silent", seen("मुझे इतना")); assertTrue("what's left", seen("0:48")); shot("preview")
+        rule.onNodeWithContentDescription("Turn the sound on").performClick(); settle(); assertTrue(st.sound); assertFalse("not with sound", seen("मुझे इतना")); shot("preview-sound")
+        rule.onNodeWithContentDescription("Show captions").performClick(); settle(); assertTrue(seen("मुझे इतना"))
+        rule.onNodeWithContentDescription("Turn the sound off").performClick(); rule.onNodeWithContentDescription("Hide captions").performClick(); settle(); assertFalse(seen("मुझे इतना"))
+        rule.onAllNodes(isRoot()).onFirst().performTouchInput { val y = width * 9f / 16f - 6f; down(androidx.compose.ui.geometry.Offset(width * 0.3f, y)); repeat(4) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.05f, 0f)) }; up() }; settle(); assertTrue("$to", to in 30_000..37_000)
+        val hi = Caption("Hindi", "hi", "h", "text/vtt", true); val en = Caption("English", "en", "e", "text/vtt", false); val own = Caption("Hindi", "hi", "o", "text/vtt", false)
+        assertEquals("o", com.keval.vids.ui.spoken(listOf(en, hi, own))!!.url); assertEquals("the spoken language", "h", com.keval.vids.ui.spoken(listOf(en, hi))!!.url); assertEquals("e", com.keval.vids.ui.spoken(listOf(en))!!.url); assertNull(com.keval.vids.ui.spoken(emptyList()))
     }
 }

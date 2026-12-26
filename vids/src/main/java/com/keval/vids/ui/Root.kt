@@ -223,7 +223,8 @@ class Nav(start: Int = 0) {
     fun openVideo(v: Video, queue: List<Video>? = null, title: String = "", startMs: Long? = null) {
         flight = if (watchOpen) null else Flights.of(v.id)
         if (!watchOpen) flew = flight != null
-        VidsApp.app.player.open(v, startMs, queue = queue, title = title)
+        // A preview in the list goes on from where it was.
+        VidsApp.app.player.open(v, startMs ?: SilentStage.placeOf(v.id), queue = queue, title = title)
         watchOpen = true
     }
 
