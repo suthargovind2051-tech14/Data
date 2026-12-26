@@ -640,48 +640,12 @@ class TouchScreensTest {
         shot("phone-4-signed-out")
     }
 
-    private val made = com.keval.music.core.yt.WebProfile("My Music", "@mymusic", "", PAGE)
-
-    private fun musicChannel(name: String, dark: Boolean) {
-        start(dark = dark)
+    /** Nothing to choose about where songs go, until one shows up among the videos on YouTube. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun musicSettingsAreSimple() {
+        start()
         rule.runOnIdle { nav.goSide(true); nav.push(Page.MusicSettings) }
         rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
-        rule.onNodeWithText("Where your songs go").performScrollTo().assertIsDisplayed()
-        assertTrue("nothing to set up", seen("To your YouTube Music. One song goes first as a test, the others once it has arrived"))
-        shot("$name-12-music-off")
-        rule.onNodeWithText("Where your songs go").performClick(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
-        rule.onNodeWithText("A separate channel").assertIsDisplayed(); shot("$name-12b-music-main-choices")
-        rule.onNodeWithText("Nowhere").performClick(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
-        assertEquals(com.keval.vids.data.MusicTo.NOWHERE, app.account.music.state.value.to); assertTrue(seen("Nowhere. Songs you play and like stay in Duet"))
-        rule.runOnUiThread { MainScope().launch { app.account.music.choose(made) } }
-        waitFor("the channel") { app.account.music.state.value.channel != null }
-        rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
-        assertTrue(seen("To My Music, a channel of their own"))
-        shot("$name-13-music-on")
-        rule.onNodeWithText("Where your songs go").performClick()
-        rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
-        rule.onNodeWithText("Copy my liked songs to it").assertIsDisplayed()
-        shot("$name-14-music-choices")
-    }
-
-    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun musicChannelOnAPhone() = musicChannel("phone", dark = true)
-    @Test @Config(qualifiers = "w1024dp-h600dp-land-notnight-mdpi") fun musicChannelOnAHeadrest() = musicChannel("headrest-1024x600", dark = false)
-
-    @Test @Config(qualifiers = "w411dp-h891dp-port-notnight-xhdpi") fun pickingAChannelForSongs() {
-        var list by androidx.compose.runtime.mutableStateOf(emptyList<com.keval.music.core.yt.WebProfile>())
-        var picked = ""
-        var missing by androidx.compose.runtime.mutableStateOf(false)
-        rule.setContent { VidsTheme(dark = true) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.keval.vids.ui.V.bg)) { com.keval.vids.ui.PickChannel(list, if (list.isEmpty()) "" else PAGE, "", { picked = it.pageId }, {}, missing) } } }
-        rule.onNodeWithText("Make it on YouTube").assertIsDisplayed()
-        shot("phone-15-channel-none")
-        rule.runOnUiThread { list = listOf(made) }
-        rule.waitForIdle()
-        shot("phone-16-channel-new")
-        rule.onNodeWithText("My Music").performClick()
-        assertEquals(PAGE, picked)
-        rule.runOnUiThread { missing = true; list = emptyList() }
-        rule.waitForIdle()
-        rule.onNodeWithText("Check again").assertIsDisplayed()
-        shot("phone-17-channel-missing")
+        assertTrue(seen("Add to YouTube Music history") && seen("Your songs on YouTube Music") && !seen("Songs aren't sent to YouTube Music"))
+        shot("phone-12-music-settings")
     }
 }

@@ -115,4 +115,30 @@ class MusicTest {
         assertEquals("FEmusic_new_releases_albums|New albums|Q", p.shelves[0].more!!.let { "${it.id}|${it.title}|${it.params}" })
         assertEquals(null, p.shelves[1].more)
     }
+
+    private fun row(id: String, title: String, by: String, type: String) = """{"itemSectionRenderer":{"contents":[${one(id, title, by, type)}]}}"""
+    private fun one(id: String, title: String, by: String, type: String) = """{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"$id"},"overlay":{"x":{"watchEndpoint":{"videoId":"$id","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_$type"}}}}},
+        "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"$title"}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[${by.split(" • ").joinToString(""",{"text":" • "},""") { """{"text":"$it"}""" }}]}}}]}}"""
+    private fun card(id: String, title: String, sub: String, type: String, more: String) = """{"musicCardShelfRenderer":{"title":{"runs":[{"text":"$title","navigationEndpoint":{"watchEndpoint":{"videoId":"$id","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_$type"}}}}}]},"subtitle":{"runs":[{"text":"$sub"}]},"contents":[{"messageRenderer":{"text":{"runs":[{"text":"More from YouTube"}]}}},$more]}}"""
+    private fun found(card: String, vararg rows: String) = MusicParse.found(MusicParse.page(Json.parseToJsonElement("""{"contents":[$card,${rows.joinToString(",")}]}""") as JsonObject).shelves.flatMap { it.items })
+
+    /** As YouTube Music answered "gehra hua" on 26 December 2026: its music video on top, the song itself below. */
+    @Test fun `a search has the song on top, other versions beside it, then the rest in order`() {
+        val l = found(
+            card("vid________", "Gehra Hua", "Video • Arijit Singh, Armaan Khan • 422M views • 3:51", "OMV", one("mix________", "Gehra Hua (Slowed + Reverb)", "SR Lofi • 175K views • 4:26", "UGC") + "," + one("cov________", "Gehra Hua - Female Acoustic", "Shruti • 2:34", "UGC")),
+            row("vocals_____", "Gehra Hua - Vocals Only", "Song • Arijit Singh", "ATV"), row("song_______", "Gehra Hua (From 'Dhurandhar')", "Song • Shashwat Sachdev & Arijit Singh", "ATV"), row("up_________", "Gehra Hua lyrics", "Video • Somebody • 3.2M views", "UGC"), row("ep_________", "A talk", "Episode • Feb 14 • Somebody", "PODCAST_EPISODE"),
+        ).map { it as MusicItem.Song }
+        assertEquals(listOf("song", "mix", "cov", "vid", "vocals", "up"), l.map { it.video.id.trimEnd('_') })
+        assertEquals(listOf(MusicItem.Place.CARD, MusicItem.Place.MORE, MusicItem.Place.MORE, MusicItem.Place.LIST, MusicItem.Place.LIST, MusicItem.Place.LIST), l.map { it.place })
+        assertEquals(listOf("", "Remix", "Cover", "", "", ""), l.map { it.label })
+        assertEquals(listOf(MusicItem.Made.SONG, MusicItem.Made.UPLOAD, MusicItem.Made.UPLOAD, MusicItem.Made.VIDEO, MusicItem.Made.SONG, MusicItem.Made.UPLOAD), l.map { it.made })
+        assertEquals("Shashwat Sachdev & Arijit Singh", l[0].sub)
+    }
+
+    @Test fun `a search keeps YouTube Music's own top when that's a song, or when there's no song`() {
+        val a = found(card("song_______", "Gehra Hua", "Song • Arijit Singh", "ATV", one("mix________", "Gehra Hua Remix", "X", "UGC")), row("other______", "Gehra Hua", "Song • DJ Sharma", "ATV"))
+        assertEquals("song_______", (a[0] as MusicItem.Song).video.id)
+        val b = found(card("vid________", "My holiday", "Video • Me", "UGC", one("mix________", "My holiday Remix", "X", "UGC")), row("other______", "Something else", "Song • Y", "ATV"))
+        assertEquals("vid________", (b[0] as MusicItem.Song).video.id); assertEquals(MusicItem.Place.CARD, (b[0] as MusicItem.Song).place)
+    }
 }

@@ -314,7 +314,6 @@ fun MusicExplore(model: AppModel, nav: Nav) {
 fun MusicLibrary(model: AppModel, nav: Nav) {
     val app = VidsApp.app
     val pager = model.musicLibrary()
-    val apart = app.account.music.state.collectAsState().value.channel != null
     val data by app.library.data.collectAsState()
     val signedIn = app.account.state.collectAsState().value.signedIn
     LaunchedEffect(pager) { pager.ensure() }
@@ -323,7 +322,6 @@ fun MusicLibrary(model: AppModel, nav: Nav) {
         TopBar("Library", onBack = null) { SearchAction(nav) }
         LazyColumn(Modifier.weight(1f)) {
             if (signedIn || data.likedSongs.isNotEmpty()) item(key = "liked") { SheetRow(Icons.Outlined.ThumbUp, "Liked songs") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) } }
-            if (signedIn && apart) item(key = "liked2") { SheetRow(Icons.Outlined.ThumbUp, "Liked on your main channel") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED_MAIN)) } }
             if (data.songs.isNotEmpty()) item(key = "history") { SheetRow(Icons.Outlined.History, "History") { nav.push(Page.Played) } }
             if (data.songs.isNotEmpty()) item(key = "played") { Shelf(MusicShelf("Played here", data.songs.take(100).map { MusicItem.Song(it) }, rows = true), nav) { menu = it } }
             shelves(pager.items, nav) { menu = it }
@@ -461,13 +459,66 @@ private fun BigPill(icon: ImageVector, text: String, on: Boolean, modifier: Modi
 @Composable
 fun MusicResults(pager: Pager<MusicItem>, list: LazyListState, nav: Nav, modifier: Modifier) {
     var menu by remember { mutableStateOf<Video?>(null) }
+    val card = pager.items.firstOrNull()?.let { it as? MusicItem.Song }?.takeIf { it.place == MusicItem.Place.CARD }
+    val more = if (card == null) emptyList() else pager.items.filterIsInstance<MusicItem.Song>().filter { it.place == MusicItem.Place.MORE }
     LazyColumn(state = list, modifier = modifier) {
-        items(pager.items, key = { it.key }) { i ->
-            MusicLine(i, nav) { menu = it }
+        if (card != null) item(key = "card") { TopCard(card, more, nav) { menu = it } }
+        items(pager.items.filter { it !== card && it !in more }, key = { it.key }) { i ->
+            if (i is MusicItem.Song) FoundRow(i, nav) { menu = i.video } else MusicLine(i, nav) { menu = it }
         }
         item { if (pager.loaded && pager.items.isEmpty()) EmptyBox("No results found", "Try different keywords or remove search filters.") else ListFooter(pager) }
     }
     menu?.let { SongMenu(it, nav) { menu = null } }
+}
+
+/** The best match, with what YouTube has beside it: other versions, as remixes, live and covers. */
+@Composable
+private fun TopCard(top: MusicItem.Song, more: List<MusicItem.Song>, nav: Nav, onMenu: (Video) -> Unit) {
+    val app = VidsApp.app
+    val v = top.video
+    var saving by remember { mutableStateOf(false) }
+    val signedIn = app.account.state.collectAsState().value.signedIn
+    val saved = app.library.data.collectAsState().value.later.any { it.id == v.id }
+    Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 14.dp).clip(RoundedCornerShape(24.dp)).background(V.chip)) {
+        FoundRow(top, nav, big = true) { onMenu(v) }
+        Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigPill(Icons.Rounded.PlayArrow, "Play", true, Modifier.weight(1f)) { nav.openSong(v) }
+            BigPill(Icons.AutoMirrored.Outlined.PlaylistAdd, if (saved && !signedIn) "Saved" else "Save", false, Modifier.weight(1f)) { if (signedIn) saving = true else app.library.toggleLater(v) }
+        }
+        if (more.isNotEmpty()) Column(Modifier.fillMaxWidth().background(V.chip).padding(vertical = 8.dp)) {
+            Text("More from YouTube", style = Type.meta, color = V.ink2, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 2.dp))
+            more.forEach { m -> FoundRow(m, nav) { onMenu(m.video) } }
+        }
+    }
+    if (saving) SaveSheet(v, onDismiss = { saving = false })
+}
+
+/** A song or video a search found: what it is, and by whom. Videos have a wide picture. */
+@Composable
+private fun FoundRow(i: MusicItem.Song, nav: Nav, big: Boolean = false, onMore: () -> Unit) {
+    val player = VidsApp.app.player
+    val v = i.video
+    val here = player.video.collectAsState().value?.id == v.id
+    val playing by player.playing.collectAsState()
+    val wide = i.made != MusicItem.Made.SONG
+    Row(Modifier.fillMaxWidth().height(if (big) 88.dp else 66.dp).press(to = 0.98f) { nav.openSong(v) }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(if (wide) 72.dp else if (big) 60.dp else 52.dp), contentAlignment = Alignment.Center) {
+            val shape = RoundedCornerShape(if (wide) 8.dp else 12.dp)
+            val size = if (wide) Modifier.fillMaxWidth().aspectRatio(16f / 9f) else Modifier.fillMaxWidth().aspectRatio(1f)
+            SongCover(v, size, if (wide) 8.dp else 12.dp, flies = true)
+            if (here) Box(size.clip(shape).background(Color(0x99000000)))
+            if (here) PlayingBars(playing, Color.White, Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(v.title, style = Type.rowTitle, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (i.label.isNotBlank()) Text(i.label.uppercase(), style = Type.meta.copy(fontSize = 10.5.sp, fontWeight = Type.button.fontWeight), color = V.bg, maxLines = 1, modifier = Modifier.padding(end = 7.dp).clip(RoundedCornerShape(3.dp)).background(V.ink2).padding(horizontal = 5.dp, vertical = 1.dp))
+                val kind = if (i.place == MusicItem.Place.MORE) "" else if (wide) "Video" else "Song"
+                Text(listOf(kind, v.channel).filter { it.isNotBlank() }.joinToString(" • "), style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onMore), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MoreVert, "More", tint = V.ink, modifier = Modifier.size(20.dp)) }
+    }
 }
 
 @Composable

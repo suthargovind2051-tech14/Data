@@ -14,9 +14,9 @@ class CarSongsTest {
         override val appName = "Duet"
         override var signedIn = true
         override var signInEnded = false
-        override var apart = false
         override var played = emptyList<Video>()
         var down = false
+        var noSong = false
         var reads = 0
         val searched = ArrayList<String>()
         val albums = MusicItem.Group("FEalbums", "New albums")
@@ -34,12 +34,17 @@ class CarSongsTest {
             net(); opened += group
             return when (group.id) {
                 MusicCatalog.LIKED.id -> Feed(listOf(MusicShelf("", many("like", 130), rows = true)))
-                MusicCatalog.LIKED_MAIN.id -> Feed(listOf(MusicShelf("", many("main", 3), rows = true)))
                 else -> Feed(listOf(MusicShelf("", many(group.id.takeLast(4), 5), rows = true)))
             }
         }
         override fun search(query: String, filter: MusicFilter): List<MusicItem> {
             net(); searched += query
+            fun x(id: String, title: String, made: MusicItem.Made, place: MusicItem.Place = MusicItem.Place.LIST) = MusicItem.Song(Video(id.padEnd(11, '_'), title, "Arijit Singh"), made = made, place = place)
+            if (query.startsWith("gehra hua") || query == "own thing") {
+                val song = x("song", "Gehra Hua (From \"Dhurandhar\")", MusicItem.Made.SONG)
+                if (filter == MusicFilter.SONGS) return if (noSong || query == "own thing") listOf(x("other", "Something else", MusicItem.Made.SONG)) else listOf(x("karaoke", "Gehra Hua Karaoke", MusicItem.Made.SONG), song)
+                return listOf(x("video", "Gehra Hua", if (query == "own thing") MusicItem.Made.UPLOAD else MusicItem.Made.VIDEO, MusicItem.Place.CARD), x("slow", "Gehra Hua (Slowed + Reverb)", MusicItem.Made.UPLOAD, MusicItem.Place.MORE))
+            }
             return if (query == "asha") listOf(MusicItem.Group("UCasha", "Asha"), s("asha1"))
             else listOf(MusicItem.Group("MPREx", "An album"), s("hit1", query), s("hit2"), MusicItem.Group("UCx", "A singer"), MusicItem.Group("VLx", "A list"))
         }
@@ -95,6 +100,17 @@ class CarSongsTest {
         assertEquals("last_______", car.resume()!!.videos.single().id)
     }
 
+    /** The song itself, not a video or somebody's version of it, unless that's what was asked for. */
+    @Test fun `voice plays the real song`() {
+        fun ask(q: String) = car.voice(CarAsk.Search(q))!!.videos.single().id.trimEnd('_')
+        assertEquals("song", ask("gehra hua"))
+        assertEquals("slow", ask("gehra hua slowed"))
+        src.noSong = true; car.forget()
+        assertEquals("video", ask("gehra hua"))
+        assertEquals("video", ask("own thing"))
+        assertEquals(listOf("More from YouTube"), car.search("gehra hua").map { it.group }.distinct())
+    }
+
     @Test fun `it says why there's nothing`() {
         assertEquals(listOf("Songs you play show here"), titles(CarSongs.PLAYED))
         src.signedIn = false
@@ -108,9 +124,7 @@ class CarSongsTest {
         assertTrue(car.children(again.id).size > 10)
     }
 
-    @Test fun `with a channel for songs both have likes, and a dead line keeps what was there`() {
-        src.apart = true
-        assertEquals(listOf("Liked songs", "Liked on your main channel"), titles(CarSongs.LIBRARY).take(2))
+    @Test fun `a dead line keeps what was there`() {
         val had = titles(CarSongs.HOME)
         val reads = src.reads
         assertEquals(had, titles(CarSongs.HOME)); assertEquals(reads, src.reads)

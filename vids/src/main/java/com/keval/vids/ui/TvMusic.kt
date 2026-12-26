@@ -224,10 +224,9 @@ fun TvMusicLibrary(model: AppModel, nav: Nav) {
     val data by app.library.data.collectAsState()
     val signedIn = app.account.state.collectAsState().value.signedIn
     val pager = model.musicLibrary()
-    val apart = app.account.music.state.collectAsState().value.channel != null
     val mine = listOfNotNull(
         if (data.songs.isNotEmpty()) MusicShelf("Played here", data.songs.take(100).map { MusicItem.Song(it) }) else null,
-        if (signedIn || data.likedSongs.isNotEmpty()) MusicShelf("Liked", listOfNotNull(com.keval.music.core.vids.MusicCatalog.LIKED, com.keval.music.core.vids.MusicCatalog.LIKED_MAIN.takeIf { apart })) else null,
+        if (signedIn || data.likedSongs.isNotEmpty()) MusicShelf("Liked", listOfNotNull(com.keval.music.core.vids.MusicCatalog.LIKED)) else null,
     )
     if (mine.isEmpty() && pager.loaded && pager.items.isEmpty()) {
         val fr = remember { FocusRequester() }
@@ -322,7 +321,7 @@ fun TvMusicFound(pager: Pager<MusicItem>, query: String, nav: Nav) {
         else -> Column(Modifier.padding(top = 20.dp).offset(x = -TV_START)) {
             fun of(k: MusicItem.Kind) = pager.items.filter { (it as? MusicItem.Group)?.kind == k }
             listOf(
-                "Songs" to pager.items.filterIsInstance<MusicItem.Song>(), "Albums" to of(MusicItem.Kind.ALBUM), "Artists" to of(MusicItem.Kind.ARTIST), "Playlists" to of(MusicItem.Kind.PLAYLIST),
+                "Songs" to pager.items.filter { it is MusicItem.Song && it.made == MusicItem.Made.SONG }, "Videos and other versions" to pager.items.filter { it is MusicItem.Song && it.made != MusicItem.Made.SONG }, "Albums" to of(MusicItem.Kind.ALBUM), "Artists" to of(MusicItem.Kind.ARTIST), "Playlists" to of(MusicItem.Kind.PLAYLIST),
             ).forEach { (t, l) -> TvMusicShelf(MusicShelf(t, l), nav, "found/$t") }
         }
     }

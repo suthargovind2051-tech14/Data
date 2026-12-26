@@ -43,8 +43,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,7 +93,7 @@ class PlaybackService : MediaLibraryService() {
                 .collect { s.notifyChildrenChanged(CarSongs.PLAYED, Int.MAX_VALUE, null) }
         }
         scope.launch {
-            combine(app.account.state, app.account.music.state) { a, m -> Triple(a.signedIn, a.ended, m.channel?.pageId) }.distinctUntilChanged().drop(1).collect {
+            app.account.state.map { a -> a.signedIn to a.ended }.distinctUntilChanged().drop(1).collect {
                 app.car.forget()
                 listOf(CarSongs.HOME, CarSongs.PLAYED, CarSongs.LIBRARY, CarSongs.EXPLORE).forEach { id -> s.notifyChildrenChanged(id, Int.MAX_VALUE, null) }
             }

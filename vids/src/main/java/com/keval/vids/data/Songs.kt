@@ -7,6 +7,7 @@ import com.keval.music.core.vids.Feed
 import com.keval.music.core.vids.MusicCatalog
 import com.keval.music.core.vids.MusicFilter
 import com.keval.music.core.vids.MusicItem
+import com.keval.music.core.vids.MusicParse
 import com.keval.music.core.vids.MusicPage
 import com.keval.music.core.vids.MusicShelf
 import com.keval.music.core.vids.Video
@@ -58,7 +59,7 @@ class Songs(val catalog: MusicCatalog, private val library: Library, private val
 
     fun explore(): Feed<MusicShelf> = catalog.explore().feed()
     fun open(g: MusicItem.Group): MusicPage {
-        if (g.id != MusicCatalog.LIKED.id || account.music.on) return catalog.open(g)
+        if (g.id != MusicCatalog.LIKED.id || account.state.value.signedIn && account.music.on) return catalog.open(g)
         // While songs aren't told to YouTube Music, what you like in Duet is only here; the account's own come after.
         val here = library.data.value.likedSongs
         val page = if (account.state.value.signedIn) runCatching { catalog.open(g) }.getOrElse { if (here.isEmpty()) throw it else MusicPage(emptyList()) } else MusicPage(emptyList())
@@ -73,7 +74,8 @@ class Songs(val catalog: MusicCatalog, private val library: Library, private val
 
     fun search(q: String, filter: MusicFilter): Feed<MusicItem> {
         fun feed(p: MusicPage): Feed<MusicItem> = Feed(p.shelves.flatMap { it.items }.distinctBy { it.key }, p.next?.let { n -> { feed(catalog.searchMore(n)) } })
-        return feed(catalog.search(q, filter))
+        val f = feed(catalog.search(q, filter))
+        return if (filter == MusicFilter.ALL) Feed(MusicParse.found(f.items), if (f.hasMore) { { f.more() } } else null) else f
     }
 
     /** The words of [v], in time with the song where they're known; null when nobody has them. */

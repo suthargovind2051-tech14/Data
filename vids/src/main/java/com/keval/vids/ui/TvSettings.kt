@@ -102,9 +102,9 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
                 if (st.ended) item { TvSetting("Sign in again", "YouTube ended this sign-in") { app.account.requestSignIn() } }
                 if (st.error != null && st.details.isNotBlank()) item { TvSetting("What went wrong", "Details you can take a picture of") { back = it; details = true } }
                 if (music && st.signedIn) {
-                    item { TvSetting("Where your songs go", musicLine(channel)) { back = it; choice = Choice("Where your songs go", musicLine(channel), musicChoices(channel), -1) { n -> musicChoice(n, ctx) } } }
-                    if (channel.to != com.keval.vids.data.MusicTo.NOWHERE) item { TvSetting("Add to YouTube Music history", "Songs you play here teach YouTube Music your taste", on = songHistory) { s.musicHistory.value = !songHistory } }
-                    if (channel.to != com.keval.vids.data.MusicTo.NOWHERE && !channel.stopped) item { TvSetting("Your songs on YouTube Music", Outbox.songs(songsSent)) { app.account.music.checkNow() } }
+                    if (channel.stopped) item { TvSetting("Songs aren't sent to YouTube Music", SONGS_STOPPED) { back = it; choice = Choice("Songs on YouTube Music", SONGS_STOPPED.substringBefore(" Tap"), STOPPED_CHOICES, -1) { n -> if (n == 1) app.account.music.sendAnyway() } } }
+                    item { TvSetting("Add to YouTube Music history", "Songs you play here teach YouTube Music your taste", on = songHistory) { s.musicHistory.value = !songHistory } }
+                    if (!channel.stopped) item { TvSetting("Your songs on YouTube Music", Outbox.songs(songsSent)) { app.account.music.checkNow() } }
                 } else if (st.signedIn) {
                     item { TvSetting("Add to YouTube history", "What you watch and search for here goes into your YouTube history", on = ytHistory) { s.ytHistory.value = !ytHistory } }
                     item { TvSetting("Your videos on YouTube", Outbox.line(sent)) { back = it; reached = true } }

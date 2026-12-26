@@ -84,10 +84,8 @@ class YtAccount(private val app: Context, private val library: Library, private 
     private val prefs = app.getSharedPreferences("account", Context.MODE_PRIVATE)
     private val vault = SessionVault(app, "youtube")
     private val web = YtWeb(client, YtSite.YOUTUBE, { vault.load() }, gl = country)
-    /** The same sign-in at YouTube Music. */
-    val mainMusic = YtWeb(client, YtSite.MUSIC, { vault.load() }, gl = country)
-    /** YouTube Music as the channel songs go to; as the main one while there's none. */
-    val musicWeb: YtWeb get() = music.web ?: mainMusic
+    /** YouTube Music as you. */
+    val musicWeb: YtWeb get() = music.web
     private val _state = MutableStateFlow(
         AccountState(
             signedIn = vault.load() != null,
@@ -446,38 +444,10 @@ class YtAccount(private val app: Context, private val library: Library, private 
     /** Syncs when the last one is a while ago (the car opened the app without its screen). */
     fun syncIfStale() { if (System.currentTimeMillis() - state.value.lastSync > EVERY_MS) syncNow() }
 
-    // ---- A channel for songs ----
-
-    /** The app's own browser may still act as another channel than the main one. */
+    /** Up to 1.0.120 the app's own browser could be left acting as another channel than the main one. */
     private var away: Boolean
         get() = prefs.getBoolean("away", false)
         set(v) { prefs.edit().putBoolean("away", v).apply() }
-
-    /**
-     * The channels of your Google account. While YouTube's own page is open ([browser]) its newer
-     * cookies are used. Nothing here ends the sign-in: this only looks.
-     */
-    suspend fun channels(browser: Boolean = false, told: (String) -> Unit = {}): List<WebProfile> = withContext(Dispatchers.IO) {
-        val c = CookieManager.getInstance().takeIf { browser }?.getCookie("https://www.youtube.com")?.takeIf { YtAuth.signedIn(it) } ?: vault.load()
-        YtWeb(client, YtSite.YOUTUBE, { c }, gl = country).channels(told)
-    }
-
-    /** Puts the sign-in into the app's own browser, for YouTube's page that makes a channel. */
-    fun lendToBrowser() { away = true; WatchMarker.restore(vault) }
-
-    /** Takes the sign-in back from it: the old one may have stopped working. */
-    fun takeFromBrowser(back: Boolean) {
-        if (back) away = false
-        CookieManager.getInstance().getCookie("https://www.youtube.com")?.takeIf { YtAuth.signedIn(it) && it != vault.load() }?.let { vault.save(it) }
-    }
-
-    /** Copies your liked songs to where songs go now, because you asked for it: from the main account to the channel, or from the channel you had to the main account. */
-    fun copyLikes() {
-        scope.launch {
-            val n = runCatching { music.copyLikes(if (music.state.value.channel != null) mainMusic else music.before() ?: return@launch) }.getOrElse { if (it is CancellationException) throw it; toast("Couldn't read your liked songs. Try again."); return@launch }
-            toast(if (n == 0) "They're all there already" else "Copying $n liked songs")
-        }
-    }
 
     // ---- Playlists and comments ----
 

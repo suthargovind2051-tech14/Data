@@ -1,6 +1,5 @@
 package com.keval.vids.ui
 
-import com.keval.vids.data.MusicTo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.widthIn
@@ -264,7 +263,7 @@ fun MusicYouScreen(model: AppModel, nav: Nav) {
         if (signedIn || data.likedSongs.isNotEmpty()) item { ListRow(Icons.Outlined.ThumbUp, "Liked songs") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) } }
         item { ListRow(Icons.Outlined.History, "History") { nav.push(Page.Played) } }
         item { ListRow(Icons.Outlined.LibraryMusic, "Library") { nav.goTab(12) } }
-        if (signedIn && channel.stopped) item { ValueRow("Where your songs go", musicLine(channel)) { nav.push(Page.MusicSettings) } }
+        if (signedIn && channel.stopped) item { ValueRow("Songs aren't sent to YouTube Music", SONGS_STOPPED) { nav.push(Page.MusicSettings) } }
         item { ListRow(Icons.Outlined.Settings, "Music settings") { nav.push(Page.MusicSettings) } }
         item { Spacer(Modifier.height(24.dp)); DockRoom() }
     }
@@ -425,9 +424,9 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                     ) { account.syncNow() }
                 }
                 if (music) {
-                    item { ValueRow("Where your songs go", musicLine(channel)) { pick = "music" } }
-                    if (channel.to != MusicTo.NOWHERE) item { SwitchRow("Add to YouTube Music history", "Songs you play here teach YouTube Music your taste", songHistory) { s.musicHistory.value = it } }
-                    if (channel.to != MusicTo.NOWHERE && !channel.stopped) item { ValueRow("Your songs on YouTube Music", Outbox.songs(songsSent)) { pick = "songs" } }
+                    if (channel.stopped) item { ValueRow("Songs aren't sent to YouTube Music", SONGS_STOPPED) { pick = "music" } }
+                    item { SwitchRow("Add to YouTube Music history", "Songs you play here teach YouTube Music your taste", songHistory) { s.musicHistory.value = it } }
+                    if (!channel.stopped) item { ValueRow("Your songs on YouTube Music", Outbox.songs(songsSent)) { pick = "songs" } }
                 } else {
                     item { SwitchRow("Add to YouTube history", "What you watch and search for here goes into your YouTube history", ytHistory) { s.ytHistory.value = it } }
                     item { ValueRow("Your videos on YouTube", Outbox.line(sent)) { pick = "sent" } }
@@ -518,7 +517,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
         "songMobile" -> Picker("Sound quality on mobile networks", SOUND_MODES, songMobile, onDismiss = { pick = null }) { s.musicMobile.value = it; app.player.soundChanged() }
         "sent" -> SentSheet(onDismiss = { pick = null })
         "songs" -> SentSheet(songs = true, onDismiss = { pick = null })
-        "music" -> Picker("Where your songs go", musicChoices(app.account.music.state.collectAsState().value), -1, onDismiss = { pick = null }) { musicChoice(it, ctx) }
+        "music" -> Picker("Songs on YouTube Music", STOPPED_CHOICES, -1, onDismiss = { pick = null }) { if (it == 1) VidsApp.app.account.music.sendAnyway() }
     }
 }
 
@@ -540,30 +539,9 @@ private fun LogoChoice(now: Int, onPick: (Int) -> Unit) = Column(Modifier.paddin
     Text("The icon on your home screen changes after you leave the app. If it goes missing there, add it again from your list of apps.", style = Type.meta, color = V.ink2, modifier = Modifier.padding(top = 10.dp))
 }
 
-/** One line on where songs go. */
-internal fun musicLine(m: com.keval.vids.data.MusicState): String = when {
-    m.stopped -> "Stopped: a song also turned up in your YouTube video history. Tap to choose what to do"
-    m.to == MusicTo.NOWHERE -> "Nowhere. Songs you play and like stay in $APP_NAME"
-    m.channel != null -> "To ${m.channel.name}, a channel of their own"
-    !m.proved -> "To your YouTube Music. One song goes first as a test, the others once it has arrived"
-    else -> "To your YouTube Music, as from its own app"
-}
-
-internal fun musicChoices(m: com.keval.vids.data.MusicState) = listOfNotNull(
-    Triple(5, "Send them anyway", "Songs then also show in the history of the YouTube app").takeIf { m.stopped },
-    Triple(4, "My YouTube Music", "Your normal account. Nothing to set up").takeIf { m.to != MusicTo.MAIN },
-    if (m.channel != null) Triple(1, "Change channel", "Pick another channel or make a new one") else Triple(1, "A separate channel", "Keeps songs fully apart from your videos. YouTube Music's app must be on that channel too"),
-    if (m.channel != null) Triple(2, "Copy my liked songs to it", "From your normal account, which keeps them too") else Triple(2, "Bring my likes from ${m.before}", "The songs you liked while they went to that channel").takeIf { m.before.isNotBlank() && m.to == MusicTo.MAIN },
-    Triple(3, "Nowhere", "Songs you play and like stay in $APP_NAME").takeIf { m.to != MusicTo.NOWHERE },
-    Triple(0, "Cancel", ""),
-)
-
-internal fun musicChoice(n: Int, ctx: android.content.Context) {
-    val account = VidsApp.app.account
-    when (n) { 1 -> setUpMusic(ctx); 2 -> account.copyLikes(); 3 -> account.music.send(MusicTo.NOWHERE); 4 -> account.music.send(MusicTo.MAIN); 5 -> account.music.sendAnyway() }
-}
-
-internal fun setUpMusic(ctx: android.content.Context) = ctx.startActivity(android.content.Intent(ctx, MusicChannelActivity::class.java))
+/** Shown only when songs aren't sent any more, because one also turned up among your videos on YouTube. */
+internal const val SONGS_STOPPED = "Stopped, because a song also showed in your YouTube video history. Tap to choose"
+internal val STOPPED_CHOICES = listOf(Triple(1, "Send them anyway", "Songs then also show in the history of the YouTube app"), Triple(0, "Leave it", "Songs you play and like stay in $APP_NAME"))
 
 /** What you watched here lately and whether it's in your YouTube history, looked up there. */
 @OptIn(ExperimentalMaterial3Api::class)

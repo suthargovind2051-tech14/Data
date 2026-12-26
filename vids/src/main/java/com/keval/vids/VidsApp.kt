@@ -62,7 +62,7 @@ open class VidsApp : Application() {
     val speaker by lazy { com.keval.vids.player.Speaker(this) }
 
     /** YouTube Music (a stand-in in tests). */
-    open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country, other = { account.mainMusic.takeIf { account.music.state.value.channel != null } })
+    open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country)
 
     /** Goes up when Home has to be loaded again, because a setting changed what's on it. */
     val homeAgain = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -88,6 +88,7 @@ open class VidsApp : Application() {
             a.recordSongs = { settings.musicHistory.value }
             a.watching = { player.video.value?.id }
         }
+        if (account.music.wasNowhere) settings.musicHistory.value = false
         feeds = Feeds(catalog, library, account, LastHome(File(filesDir, "home.json"))).also { it.videosOnly = { settings.videosOnly.value } }
         songs = Songs(musicCatalog(http, country), library, account, LyricsApi(http), country)
         pictures(http)

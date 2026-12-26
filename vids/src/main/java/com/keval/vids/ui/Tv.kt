@@ -427,7 +427,6 @@ private fun TvMusicYou(model: AppModel, nav: Nav) {
     val data by VidsApp.app.library.data.collectAsState()
     val st by account.state.collectAsState()
     val channel by account.music.state.collectAsState()
-    val ctx = androidx.compose.ui.platform.LocalContext.current
     val pager = model.musicLibrary()
     LaunchedEffect(pager) { pager.ensure() }
     val first = remember { FocusRequester() }
@@ -440,14 +439,13 @@ private fun TvMusicYou(model: AppModel, nav: Nav) {
                         if (st.signedIn) Avatar(st.avatar, st.name.ifBlank { "Y" }, 72.dp) else Icon(Icons.Outlined.AccountCircle, null, tint = TvColors.ink2, modifier = Modifier.size(72.dp))
                         Column(Modifier.padding(start = 20.dp).weight(1f)) {
                             Text(if (st.signedIn) st.name.ifBlank { "Your music" } else "You", color = TvColors.ink, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(if (st.signedIn) musicLine(channel) else "Sign in to see your YouTube Music playlists, albums and artists", color = TvColors.ink2, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(if (st.signedIn) (if (channel.stopped) "Songs aren't sent to YouTube Music. See Music settings" else "In step with YouTube Music") else "Sign in to see your YouTube Music playlists, albums and artists", color = TvColors.ink2, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         if (!st.signedIn || st.ended) TvButton(if (st.signingIn) "Signing in..." else if (st.ended) "Sign in again" else "Sign in", spot = "signin") { account.requestSignIn() }
-                        else if (channel.channel == null) TvButton("Set up", spot = "channel") { setUpMusic(ctx) }
                     }
                     Row(Modifier.padding(start = TV_START), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         TvTile(Icons.Outlined.History, "History", data.songs.size.let { n -> if (n == 1) "1 song" else "$n songs" }, first) { nav.push(Page.Played) }
-                        if (st.signedIn || data.likedSongs.isNotEmpty()) TvTile(Icons.Outlined.ThumbUp, "Liked songs", if (channel.channel == null) "Here and on YouTube Music" else "On YouTube Music") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) }
+                        if (st.signedIn || data.likedSongs.isNotEmpty()) TvTile(Icons.Outlined.ThumbUp, "Liked songs", "On YouTube Music") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) }
                         TvTile(Icons.Outlined.LibraryMusic, "Library", "Playlists, albums, artists") { nav.goTab(12) }
                         TvTile(Icons.Outlined.Settings, "Music settings", "Sound, lyrics, history") { nav.push(Page.MusicSettings) }
                     }

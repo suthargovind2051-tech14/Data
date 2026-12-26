@@ -17,7 +17,6 @@ class SongsSource(private val songs: Songs, private val library: Library, privat
     override val appName = BuildConfig.APP_NAME
     override val signedIn get() = account.state.value.signedIn
     override val signInEnded get() = account.state.value.ended
-    override val apart get() = account.music.state.value.channel != null
     override val played: List<Video> get() = library.data.value.songs
     override fun home(): Feed<MusicShelf> = runBlocking { songs.home() }
     override fun explore(): Feed<MusicShelf> = songs.explore()

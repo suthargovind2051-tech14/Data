@@ -8,8 +8,6 @@ interface SongSource {
     val signedIn: Boolean
     /** You were signed in, but YouTube ended it. */
     val signInEnded: Boolean
-    /** Songs have a channel of their own, so the main one has likes too. */
-    val apart: Boolean
     /** Songs played here, newest first. */
     val played: List<Video>
     fun home(): Feed<MusicShelf>
@@ -105,7 +103,6 @@ class CarSongs(
         }
         if (src.signedIn) {
             add(folder(MusicCatalog.LIKED).copy(icon = CarIcon.LIKED))
-            if (src.apart) add(folder(MusicCatalog.LIKED_MAIN).copy(icon = CarIcon.LIKED))
         }
     }
 
@@ -212,7 +209,7 @@ class CarSongs(
         val from = SEARCH + query.trim()
         kept.remove(from)
         fun of(k: MusicItem.Kind, name: String) = all.filterIsInstance<MusicItem.Group>().filter { it.kind == k }.map { folder(it, name) }
-        return all.filterIsInstance<MusicItem.Song>().map { node(it.video, from, "Songs") } +
+        return all.filterIsInstance<MusicItem.Song>().partition { it.made == MusicItem.Made.SONG }.let { (songs, others) -> songs.map { node(it.video, from, "Songs") } + others.map { node(it.video, from, "More from YouTube") } } +
             of(MusicItem.Kind.ARTIST, "Artists") + of(MusicItem.Kind.ALBUM, "Albums") + of(MusicItem.Kind.PLAYLIST, "Playlists")
     }
 
@@ -220,7 +217,7 @@ class CarSongs(
         CarAsk.Anything -> resume() ?: suggested()
         CarAsk.Suggestions, CarAsk.Subscriptions -> suggested()
         CarAsk.History -> src.played.takeIf { it.isNotEmpty() }?.let { CarQueue(it, 0, PLAYED, song = true, title = "Recent") }
-        CarAsk.Liked -> whole(MusicCatalog.LIKED) ?: if (src.apart) whole(MusicCatalog.LIKED_MAIN) else null
+        CarAsk.Liked -> whole(MusicCatalog.LIKED)
         CarAsk.Later -> suggested()
         is CarAsk.Playlist -> mine(ask.name)?.let(::whole)
             ?: src.search(ask.name, MusicFilter.PLAYLISTS).firstNotNullOfOrNull { it as? MusicItem.Group }?.let(::whole) ?: song(ask.name)
@@ -239,13 +236,31 @@ class CarSongs(
         return if (songs.isEmpty()) null else CarQueue(songs, 0, id, song = true, title = g.title)
     }
 
-    /** The best match for [words]: a song and its radio, or a singer, album or playlist of exactly that name. */
+    /** The best match for [words]: a real song and its radio, or a singer, album or playlist of exactly that name. */
     private fun song(words: String): CarQueue? {
         val all = hits(words)
         (all.firstOrNull() as? MusicItem.Group)?.takeIf { CarVoice.same(it.title, words) }?.let { g -> runCatching { whole(g) }.getOrNull()?.let { return it } }
-        val v = all.firstNotNullOfOrNull { (it as? MusicItem.Song)?.video }
-            ?: src.search(words, MusicFilter.SONGS).firstNotNullOfOrNull { (it as? MusicItem.Song)?.video } ?: return null
+        val v = best(all.filterIsInstance<MusicItem.Song>(), words) ?: return null
         return CarQueue(listOf(v), 0, SEARCH + words, song = true)
+    }
+
+    /**
+     * The song itself, not what people put on YouTube: the one on top, else the first of YouTube
+     * Music's songs that fits the words, else the official video's sound. Only a version that was
+     * asked for ("... slowed", "... live") may be somebody's upload, or a thing nobody released.
+     */
+    private fun best(all: List<MusicItem.Song>, words: String): Video? {
+        val wanted = MusicParse.version(words)
+        fun fits(s: MusicItem.Song): Boolean {
+            val said = words.lowercase().split(' ').filter { it.length > 2 }
+            val has = (s.title + " " + s.sub).lowercase()
+            return said.count { it in has } * 2 >= said.size && (wanted.isNotEmpty() || MusicParse.version(s.title).isEmpty())
+        }
+        if (wanted.isNotEmpty()) all.firstOrNull { MusicParse.version(it.title) == wanted }?.let { return it.video }
+        all.firstOrNull()?.takeIf { it.made == MusicItem.Made.SONG }?.let { return it.video }
+        val songs = runCatching { src.search(words, MusicFilter.SONGS) }.getOrDefault(emptyList()).filterIsInstance<MusicItem.Song>()
+        val v = songs.firstOrNull(::fits) ?: all.firstOrNull { it.made == MusicItem.Made.SONG && fits(it) } ?: all.firstOrNull { it.made == MusicItem.Made.VIDEO } ?: all.firstOrNull() ?: songs.firstOrNull()
+        return v?.video
     }
 
     private fun suggested(): CarQueue? {
