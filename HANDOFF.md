@@ -31,6 +31,11 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 ## 3. What it does today
 
+**The owner's list (nothing here is built yet, 26 December 2026)**
+1. **Asked for:** "Whenever new version is published it should send an notification and also popup in app". Today `Updater.check()` runs only when the app comes to the front, and `UpdateSheet` waits until nothing plays and stays away for days after "Later". Needed: a periodic `JobScheduler` check that works with the app closed (there's no server, so it can be hours late), one notification per version that opens the update page, a switch in both settings, and the pop-up for every new version.
+2. **Being chosen:** a new design for the Video side. Offered as moving pictures: Showcase (big cards to swipe), Stack (cards in their picture's colours that slide over each other), Good evening (greeting, Continue watching, Shorts, shelves). Two earlier rounds were turned down as too plain. Recommended: Good evening with Stack's cards.
+3. **Offered, not chosen yet:** skipping sponsor parts, sleep timer, widget, private mode, songs that fade into each other, equaliser, full screen lyrics, month in music, previews while seeking, play on TV, drive mode.
+
 **1.0.118: four logos to choose from (25 December 2026).** The owner wanted logos 2 to 5 of the 3D set as options, and no white tile round the mark inside the app.
 - `data/Logo.kt`: Two as one, Layers, Glass twins, Dawn; the setting is `logo`, in both sides' settings and on TV. Each logo is an `activity-alias` in the manifest and exactly one is on. The activity itself is now `AppActivity`; the first alias keeps the old name `.MainActivity`, so icons already on a home screen stay. Never rename it.
 - The home screen's entry changes only once the app is left and nothing plays (or when it's swiped away), because Android may drop the task when its entry is switched off. Some launchers take the icon off the home screen then; the settings say so.
