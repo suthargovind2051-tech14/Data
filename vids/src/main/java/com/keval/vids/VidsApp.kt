@@ -58,6 +58,9 @@ open class VidsApp : Application() {
 
     /** One player for the whole app (the watch page, the mini player, background play, the car). */
     val scope = kotlinx.coroutines.MainScope()
+    /** Play on TV: the phone's end, and the TV's. */
+    val remote by lazy { com.keval.vids.tv.TvRemote(this) }
+    val receiver by lazy { com.keval.vids.tv.TvReceiver(this) }
     /** What you heard, month by month; only on this device. */
     val months by lazy { com.keval.music.core.vids.Months(File(filesDir, "months.json")) { java.time.YearMonth.now().toString() }.also { m -> heardMonths.value = m.all; m.onChange = { heardMonths.value = it } } }
     val heardMonths = kotlinx.coroutines.flow.MutableStateFlow<List<com.keval.music.core.vids.Month>>(emptyList())
@@ -67,6 +70,8 @@ open class VidsApp : Application() {
             p.sponsors = list::of
             p.heard = { v, ms -> if (!settings.private.value) months.heard(v, ms) }
             com.keval.vids.widget.PlayerWidget.follow(this, p, scope)
+            p.toTv = { !p.inCar && remote.on }
+            p.elsewhere = { v, l, ms, song, title -> !p.inCar && remote.send(v, l, ms ?: 0, song, title) }
         }
     }
     val player: VidsPlayer by made

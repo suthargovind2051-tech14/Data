@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
@@ -240,6 +241,7 @@ private fun SongTop(nav: Nav, onMenu: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp)) {
         IconButton(onClick = { nav.watchOpen = false }, modifier = Modifier.align(Alignment.CenterStart)) { Icon(Icons.Rounded.KeyboardArrowDown, "Minimise", tint = V.ink, modifier = Modifier.size(30.dp)) }
         Box(Modifier.align(Alignment.Center)) { SongOrVideo(false, nav) }
+        IconButton(onClick = { nav.tvOpen = true }, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 42.dp)) { Icon(Icons.Outlined.Tv, "Play on TV", tint = V.ink, modifier = Modifier.size(22.dp)) }
         IconButton(onClick = onMenu, modifier = Modifier.align(Alignment.CenterEnd)) { Icon(Icons.Rounded.MoreVert, "More", tint = V.ink) }
     }
 }

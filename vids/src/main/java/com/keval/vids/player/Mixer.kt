@@ -1,7 +1,6 @@
 package com.keval.vids.player
 
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -16,11 +15,15 @@ import kotlin.math.sin
  * seconds of a song are handed to a second one, so the first can already open what's next and come
  * up under it. When the next one is slow to load, the old one simply goes on meanwhile.
  */
-class Mixer(private val main: ExoPlayer, private val scope: CoroutineScope, private val make: () -> ExoPlayer) {
+class Mixer(
+    private val main: Player, private val scope: CoroutineScope,
+    /** A second player with the song of the plan, silent and paused at that moment. */
+    private val make: (Plan, Long) -> Player,
+) {
     /** The song playing ([id]), its sound again, and how to go on to the next. */
     class Plan(val id: String, val source: () -> MediaSource, val go: () -> Unit)
 
-    private var tail: ExoPlayer? = null
+    private var tail: Player? = null
     private var of = ""
     private var job: Job? = null
     /** The next song is being opened by the mix itself, not by somebody. */
@@ -41,7 +44,7 @@ class Mixer(private val main: ExoPlayer, private val scope: CoroutineScope, priv
         when {
             left in 0..LOOK_MS && tail == null && of != plan.id -> {
                 of = plan.id
-                tail = runCatching { make().apply { volume = 0f; playWhenReady = false; setMediaSource(plan.source(), length - long); prepare() } }.getOrNull()
+                tail = runCatching { make(plan, length - long) }.getOrNull()
             }
             // Jumped away from the end again.
             left > LOOK_MS -> drop()
@@ -50,7 +53,7 @@ class Mixer(private val main: ExoPlayer, private val scope: CoroutineScope, priv
         if (left <= STEP_MS && t.playbackState == Player.STATE_READY && t.bufferedPosition - t.currentPosition > minOf(long / 2, 3_000L)) job = scope.launch { cross(t, plan, left.coerceAtLeast(0), long) }
     }
 
-    private suspend fun cross(t: ExoPlayer, plan: Plan, wait: Long, long: Long) {
+    private suspend fun cross(t: Player, plan: Plan, wait: Long, long: Long) {
         try {
             delay(wait)
             if (!main.isPlaying) return

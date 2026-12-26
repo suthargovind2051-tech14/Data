@@ -165,6 +165,9 @@ class Nav(start: Int = 0) {
     /** The switch between the sides, on its way from 0 (Video) to 1 (Music); every page draws the same one. */
     val side = Animatable(if (start >= MUSIC) 1f else 0f)
 
+    /** The page to play on a TV. */
+    var tvOpen by mutableStateOf(false)
+
     /** Where the switch's two halves are in the window. */
     val halves = arrayOfNulls<androidx.compose.ui.geometry.Offset>(2)
     /** The side that opens over the other: Music or not. Going back halfway it's still the same one, closing. */
@@ -535,8 +538,14 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                 }
             }
         }
-        if (VidsApp.app.settings.private.flow.collectAsState().value && !onShorts) SideTheme(nav.music) {
-            PrivateSign(Modifier.align(Alignment.BottomStart).padding(start = if (wide) 100.dp else 12.dp, bottom = room(nav.music) + 4.dp))
+        val tv = VidsApp.app.remote.state.collectAsState().value as? com.keval.vids.tv.TvRemote.State.On
+        // What was opened went to the TV: its remote shows instead of a player.
+        LaunchedEffect(nav.watchOpen, video == null, tv != null) { if (tv != null && nav.watchOpen && video == null) { nav.watchOpen = false; nav.flight = null; nav.tvOpen = true } }
+        if (!onShorts) SideTheme(nav.music) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = if (wide) 100.dp else 12.dp, end = 12.dp, bottom = room(nav.music) + 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (VidsApp.app.settings.private.flow.collectAsState().value) PrivateSign(Modifier)
+                if (tv != null) TvStrip(tv.name, { nav.tvOpen = true }, Modifier)
+            }
         }
         SideLight(nav)
         AnimatedVisibility(
@@ -548,6 +557,7 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
         SwapLight(nav)
         nav.flight?.let { f -> FlyingPicture(f, { if (f.home) MiniAt.now else PictureAt.now }, { if (!f.home) PictureAt.corner else if (nav.music) look.corner else 14.dp }) { if (nav.flight === f) nav.flight = null } }
     }
+    if (nav.tvOpen) SideTheme(nav.music) { TvSheet { nav.tvOpen = false } }
     // Never over a video, and not on top of the update page itself.
     val offer by VidsApp.app.updater.offer.collectAsState()
     val playing by player.playing.collectAsState()

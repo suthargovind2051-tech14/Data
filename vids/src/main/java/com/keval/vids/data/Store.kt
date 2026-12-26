@@ -346,6 +346,8 @@ class Settings(context: Context) {
     val skipSponsors = BoolPref("skipSponsors", true)
     /** Private mode: nothing you play or search for is kept here or told to YouTube. */
     val private = BoolPref("private", false)
+    /** A TV plays what paired phones on the same Wi-Fi send it. */
+    val fromPhone = BoolPref("fromPhone", true)
     /** How many seconds songs fade into each other; 0 is off. */
     val musicMix = IntPref("musicMix", 0)
     /** The equaliser of the Music side: on or off, its ready-made sound, your own one, more bass (0 to 100), and songs equally loud. */

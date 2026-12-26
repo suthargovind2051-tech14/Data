@@ -241,7 +241,9 @@ class VidsPlayer(
     private var openJob: Job? = null
     private var moreRelated: String? = null
     private var relatedJob: Job? = null
-    private val mixer = Mixer(exo, scope) { Sources.newPlayer(context, dataSources, focus = false) { true }.also { t -> t.audioSessionId = exo.audioSessionId } }
+    private val mixer = Mixer(exo, scope) { plan, at ->
+        Sources.newPlayer(context, dataSources, focus = false) { true }.apply { audioSessionId = exo.audioSessionId; volume = 0f; playWhenReady = false; setMediaSource(plan.source(), at); prepare() }
+    }
     internal val mixes: Int get() = mixer.mixed
 
     /** The next song when this one may fade into it: covers only, and not within an album, whose songs run on as they were made. */
@@ -265,6 +267,10 @@ class VidsPlayer(
         settings.soundBass.value, settings.soundEven.value,
     )
     fun retune() = tuner.set(tuning())
+
+    /** Takes what's opened to a TV instead; false to play it here. */
+    var toTv: () -> Boolean = { false }
+    var elsewhere: (Video, List<Video>?, Long?, Boolean, String) -> Boolean = { _, _, _, _, _ -> false }
 
     /** Told what song was heard, every few seconds. */
     var heard: (Video, Long) -> Unit = { _, _ -> }
@@ -520,7 +526,7 @@ class VidsPlayer(
     }
 
     /** The radio of the song playing, from where it is. */
-    fun openRadio(v: Video) { asked = true; _upNext.value = UpNext().open(v).inMix(emptyList(), "", MusicCatalog.RADIO + v.id); growMix() }
+    fun openRadio(v: Video) { if (elsewhere(v, null, null, true, "")) return; asked = true; _upNext.value = UpNext().open(v).inMix(emptyList(), "", MusicCatalog.RADIO + v.id); growMix() }
 
     /** "Start radio": it goes on also when songs aren't set to go on by themselves. */
     private var asked = false
@@ -532,6 +538,7 @@ class VidsPlayer(
     fun shuffle() { _upNext.value = _upNext.value.shuffled() }
 
     private fun open(pick: Video, startMs: Long?, queue: List<Video>?, from: String?, title: String, song: Boolean) {
+        if (elsewhere(pick, queue, startMs, song || _upNext.value.song && queue == null && from == null, title)) return
         var v = pick
         if (!mixer.going) mixer.stop()
         _upNext.value = _upNext.value.open(v, queue, from, title).let { if (song) it.inMix(queue.orEmpty(), title, MusicCatalog.RADIO + v.id) else it }
@@ -692,6 +699,7 @@ class VidsPlayer(
 
     /** Plays a Mix the way YouTube does: its first video at once, with the rest following. */
     fun openMix(p: PlaylistItem) {
+        if (toTv()) { scope.launch { val l = mix(p.id, p.first, p.url); l.firstOrNull()?.let { elsewhere(it, l, null, false, p.name) } }; return }
         if (p.first.isNotBlank()) { open(Video(p.first, "")); _upNext.value = _upNext.value.inMix(emptyList(), p.name, p.id) }
         mixJob?.cancel()
         mixJob = scope.launch {

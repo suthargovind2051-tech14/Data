@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.layout
@@ -316,6 +317,7 @@ fun WatchScreen(nav: Nav, host: Host) {
         "speed" -> SpeedSheet(onDismiss = { sheet = null })
         "captions" -> CaptionsSheet(onDismiss = { sheet = null })
         "comments" -> CommentsSheet(v.id, onDismiss = { sheet = null })
+        "tv" -> LaunchedEffect(Unit) { sheet = null; nav.tvOpen = true }
         "description" -> DescriptionSheet(v, nav, onDismiss = { sheet = null })
     }
 }
@@ -506,6 +508,7 @@ private fun PlayerBox(
                     else Spacer(Modifier.weight(1f))
                     if (fullscreen) IconButton(onClick = { zoom.toggleFill() }) { Text(if (zoom.zoomed) "Fit" else "Fill", color = Color.White, style = Type.button) }
                     AutoplaySwitch(autoplay) { goesOn.value = !autoplay }
+                    IconButton(onClick = { onSheet("tv") }) { Icon(Icons.Outlined.Tv, "Play on TV", tint = Color.White, modifier = Modifier.size(23.dp)) }
                     IconButton(onClick = {
                         val list = watch?.captions.orEmpty().filter { it.mime.contains("vtt") }
                         when {

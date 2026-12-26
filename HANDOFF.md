@@ -22,7 +22,7 @@ Duet plays YouTube videos without ads, on phones, tablets, rear seat screens tha
 |---|---|
 | App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.121, versionCode 121 |
+| This version | 1.0.122, versionCode 122 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -33,16 +33,18 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 **The owner's list (nothing here is built yet, 26 December 2026)**
 
-**Confirmed, for 1.0.122** (the owner said "Build confirmed list and make sure no issues or error"):
-- **Smooth mixing:** songs fade into each other, length to choose; off for albums that run on. ExoPlayer has one player, so this needs a second one for the overlap.
-- **Equaliser:** Android's own (`android.media.audiofx`), bass, ready-made sounds, equal loudness. Not every phone has it.
-- **Your month in music:** counted on the device only.
-
-- **Play on TV** ("Move that in 122", 26 December 2026): from Duet on the phone to Duet on the TV over the same Wi-Fi, the phone as remote.
+**Confirmed:** nothing left; all of it is in 1.0.122.
 
 **Others**
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening": square pictures from edge to edge, no gaps, no rounded corners; Continue watching with red lines, big videos, Shorts, topics as words with a red line, a flat bar along the bottom. Picture: `docs/design/video-evening-edge.jpg`. No yes to the last preview yet.
 2. **Offered, not chosen:** videos that play silently in the list, sleep timer, full screen lyrics, drive mode.
+
+**1.0.122: songs that fade together, an equaliser, your month, and Play on TV (26 December 2026)**
+- **Mix songs together** (`player/Mixer.kt`, off at first; 4, 8 or 12 seconds): the end of a song is handed to a second player with the same audio session, the main one opens the next song and comes up under it. With a slow connection the old song goes on meanwhile. Not for videos, repeat, other speeds, or songs of one album (same cover, one list). Tested with simulated players against the clock (`MixerTest`), as this machine's sound runs faster than time.
+- **Equaliser** (`Tuner.kt`, `SoundShape`, `ui/SoundAndMonth.kt`): Android's own effects on songs only; ready-made sounds, five sliders, more bass, "Songs equally loud" (a compressor, Android 9 and up; YouTube's own loudness number isn't available). Some phones have no equaliser: the page says so.
+- **Your month in music** (`Months.kt`, `months.json`): counts from half a minute of a song on, on the device only, from this version on. Not in private mode.
+- **Play on TV** (`core/.../tv/Link.kt`, `tv/Tvs.kt`, `ui/PlayOnTv.kt`): Duet on a TV, open on the screen, announces itself on the Wi-Fi (`_duettv._tcp`). The TV button in both players lists it. The first time the TV shows six digits; both sides prove digit by digit that they know them, over keys made for that line, so nobody in between can listen in, and five wrong codes in ten minutes are the end of it. After that the kept key is enough and everything is encrypted. The TV only takes videos by id, with pictures from YouTube, and plays them with its own sign-in. While connected, whatever is picked on the phone plays there; not in the car. No Chromecast.
+- Not testable here: real sound of the fade and the equaliser, and finding a TV on a real Wi-Fi (some routers keep devices apart).
 
 **1.0.121: search and play as YouTube Music does, and five more (26 December 2026)**
 - **Search on the Music side is YouTube Music's** ("I want same as youtube music i shared screenshot the search and play all should be like youtube music"): its order, a card for the best match with Play and Save, "More from YouTube" in it with Remix, Live and Cover, wide pictures for videos, "Song" or "Video" before the singers. `MusicItem.Song` knows what it is (`Made`), where it stands (`Place`) and its label. YouTube Music often puts the music video on top on the web where its app has the song: `MusicParse.found` lets the song take the card. Checked against the real YouTube Music (signed out) with six searches.
@@ -89,7 +91,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
 - Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.121, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.122, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 

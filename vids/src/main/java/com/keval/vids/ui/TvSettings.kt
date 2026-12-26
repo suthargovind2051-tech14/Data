@@ -62,6 +62,7 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
     val news by s.updateNews.flow.collectAsState()
     val skipSponsors by s.skipSponsors.flow.collectAsState()
     val private by s.private.flow.collectAsState()
+    val fromPhone by s.fromPhone.flow.collectAsState()
     val mix by s.musicMix.flow.collectAsState()
     val soundOn by s.soundOn.flow.collectAsState()
     val soundShape by s.soundShape.flow.collectAsState()
@@ -132,6 +133,7 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
                     item { TvSetting("Skip with left and right", "$skip seconds") { back = it; choice = Choice("Skip with left and right", "", listOf(5, 10, 15, 20, 30, 60).map { n -> Triple(n, "$n seconds", "") }, skip) { n -> s.skipSec.value = n } } }
                 }
                 item { TvGroup("App") }
+                item { TvSetting("Play from your phone", "A phone with $APP_NAME on the same Wi-Fi can send videos and songs here. A new phone needs a code from this screen", on = fromPhone) { s.fromPhone.value = !fromPhone } }
                 item { TvSetting("Private mode", PRIVATE_WORDS, on = private) { s.private.value = !private } }
                 item { TvSetting("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { back = it; choice = Choice("Screen layout", "The screen changes right away. You can change it back in Settings.", LAYOUTS, layout) { l -> s.layout.value = l } } }
                 item { TvSetting("Appearance", if (theme == 1) "Light" else "Dark") { back = it; choice = Choice("Appearance", "Videos always play on a dark screen.", listOf(Triple(2, "Dark", ""), Triple(1, "Light", "")), if (theme == 1) 1 else 2) { t -> s.theme.value = t } } }

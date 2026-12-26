@@ -101,6 +101,7 @@ class AppActivity : ComponentActivity(), Host {
             val dark = tv || when (theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
             VidsTheme(dark) {
                 if (tv) TvRoot(nav, model, this) else Root(nav, model, this, inPip.value)
+                if (tv) com.keval.vids.ui.TvCode()
                 if (askLayout.value && !nav.watchOpen) SideTheme(nav.music) { LayoutQuestion(tv, onAnswer = { change ->
                     askLayout.value = false
                     if (change) app.settings.layout.value = if (tv) Screens.TOUCH else Screens.TV
@@ -119,6 +120,12 @@ class AppActivity : ComponentActivity(), Host {
                     app.account.sync()
                     delay(com.keval.vids.data.YtAccount.EVERY_MS)
                 }
+            }
+        }
+        // While Duet is on a TV's screen, a phone on the same Wi-Fi can send it something to play.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try { combine(app.settings.fromPhone.flow, app.settings.layout.flow) { on, _ -> on && isTv }.collect { if (it) app.receiver.start() else app.receiver.stop() } } finally { app.receiver.stop() }
             }
         }
         // New versions of the app: looked for when it opens and every hour while it's open. While it's closed, News does.

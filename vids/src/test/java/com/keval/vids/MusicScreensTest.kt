@@ -394,7 +394,7 @@ class MusicScreensTest {
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun theEqualiser() {
         rule.runOnUiThread { nav.tab = Nav.MUSIC }
         start(true); rule.runOnUiThread { nav.openSong(app.music.song(2)); nav.push(com.keval.vids.ui.Page.Sound) }
-        waitFor("the song") { player.watch.value != null }; back(); waitFor("the page") { seen("More bass") }
+        waitFor("the song") { player.watch.value != null }; rule.runOnUiThread { nav.watchOpen = false }; waitFor("the page") { seen("More bass") }
         shot("sound-off")
         rule.onNodeWithText("Party").performClick(); rule.waitForIdle()
         assertTrue("touching it switches it on", app.settings.soundOn.value); assertEquals(3, app.settings.soundShape.value); shot("sound-party")
