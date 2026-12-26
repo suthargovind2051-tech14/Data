@@ -248,11 +248,12 @@ fun TimeBadge(text: String, modifier: Modifier = Modifier, live: Boolean = false
 
 /** A 16:9 thumbnail with its length (or LIVE) and how much you watched. */
 @Composable
-fun Thumb(video: Video, modifier: Modifier = Modifier, radius: Dp = 0.dp, progress: Float? = null) {
+fun Thumb(video: Video, modifier: Modifier = Modifier, radius: Dp = 0.dp, progress: Float? = null, plays: Boolean = false) {
     // What you watched here, else what YouTube says you watched on another device.
     val done = progress ?: video.watched.takeIf { it > 0 }?.div(100f)
     Box(modifier.aspectRatio(16f / 9f).flies(video.id, video.image, radius).clip(RoundedCornerShape(radius)).background(V.chip)) {
         AsyncImage(model = video.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (plays) SilentPicture(video, Modifier.fillMaxSize())
         when {
             video.live -> TimeBadge("LIVE", Modifier.align(Alignment.BottomEnd).padding(if (radius >= ROUND) 10.dp else 6.dp), live = true)
             video.durationSec > 0 -> TimeBadge(VidsText.duration(video.durationSec), Modifier.align(if (done != null && done > 0.01f) Alignment.TopEnd else Alignment.BottomEnd).padding(if (radius >= ROUND) 10.dp else 6.dp))
@@ -305,7 +306,7 @@ fun VideoCard(
     val saved by remember(video.id) { derivedStateOf { data.value.later.any { it.id == video.id } } }
     var comments by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom = if (wideScreen) 16.dp else 12.dp).press(to = 0.98f, onClick = onClick).clip(RoundedCornerShape(topStart = r, topEnd = r, bottomStart = 16.dp, bottomEnd = 16.dp)).background(V.panel)) {
-        Thumb(video, Modifier.fillMaxWidth(), progress = progress)
+        Thumb(video, Modifier.fillMaxWidth(), progress = progress, plays = true)
         Text(video.title, style = Type.cardTitle.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium), color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 11.dp))
         Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(video.channelAvatar, video.channel, 34.dp, Modifier.clickable(enabled = onChannel != null) { onChannel?.invoke() })

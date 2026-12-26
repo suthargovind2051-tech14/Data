@@ -39,15 +39,18 @@ class PrivateAndWidgetTest {
         app.library.watched(video("before")); app.library.savePosition(video("before").id, 5_000)
         app.settings.private.value = true
         val d = app.library.data.value
-        app.library.watched(video("film")); app.library.played(video("tune")); app.library.addSearch("secret"); app.library.addSearch("secret song", song = true); app.library.savePosition(video("before").id, 9_000)
+        app.library.watched(video("film")); app.library.addSearch("secret"); app.library.savePosition(video("before").id, 9_000)
         assertEquals("nothing is kept here", d, app.library.data.value)
-        play("film", song = false); play("tune", song = true)
+        play("film", song = false)
         repeat(20) { shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10) }
         assertEquals("nothing is told", 0, yt.pings.size + yt.mainSongPings.size); assertEquals(0, app.account.outbox.data.seen.size + app.account.music.outbox.data.seen.size)
         var note = ""; var done = false
         kotlin.concurrent.thread { note = app.feeds.search("secret").note; app.account.searchSuggestions("secret"); done = true }
         until("the search") { done }
         assertEquals("Private mode is on, so these results are general ones.", note); assertTrue(yt.searched.isEmpty())
+        // Music goes on as always.
+        app.library.played(video("tune")); app.library.addSearch("a song", song = true); assertEquals("tune_______", app.library.data.value.songs[0].id); assertEquals("a song", app.library.data.value.songSearches[0])
+        play("tune", song = true); until("the song is told") { yt.mainSongPings.size == 2 }; yt.pings.clear()
         // Off again: everything counts as before.
         app.settings.private.value = false
         app.library.watched(video("after")); assertEquals("after______", app.library.data.value.history[0].video.id)
@@ -113,7 +116,7 @@ class PrivateAndWidgetTest {
         assertTrue(app.player.exo.playWhenReady)
         app.settings.private.value = true
         MainScope().launch { app.player.close() }
-        until("private: nothing stays") { title() == "Duet" }
+        until("private mode is for videos: the last song stays") { title() == "Kesariya" }
     }
 
     /** Drawn as a home screen would, wide and narrow. */

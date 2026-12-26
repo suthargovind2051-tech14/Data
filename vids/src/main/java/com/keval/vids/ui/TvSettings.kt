@@ -62,6 +62,7 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
     val news by s.updateNews.flow.collectAsState()
     val skipSponsors by s.skipSponsors.flow.collectAsState()
     val private by s.private.flow.collectAsState()
+    val even by s.videoEven.flow.collectAsState()
     val fromPhone by s.fromPhone.flow.collectAsState()
     val mix by s.musicMix.flow.collectAsState()
     val soundOn by s.soundOn.flow.collectAsState()
@@ -128,13 +129,14 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
                 } else {
                     item { TvSetting("Autoplay next video", "When a video ends, the next one starts after 5 seconds", on = autoplay) { s.autoplay.value = !autoplay } }
                     item { TvSetting("Skip sponsor parts", "Jumps over paid ads inside videos, where SponsorBlock's users marked them", on = skipSponsors) { s.skipSponsors.value = !skipSponsors } }
+                    item { TvSetting("Stable volume", "Quiet voices come up and loud parts go down", on = even) { s.videoEven.value = !even; app.player.retune() } }
                     item { TvSetting("Video quality", MODES[wifi.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality", "", MODES, wifi) { m -> s.wifiMode.value = m } } }
                     item { TvSetting("Video quality on mobile networks", MODES[mobile.coerceIn(0, 2)].second) { back = it; choice = Choice("Video quality on mobile networks", "", MODES, mobile) { m -> s.mobileMode.value = m } } }
                     item { TvSetting("Skip with left and right", "$skip seconds") { back = it; choice = Choice("Skip with left and right", "", listOf(5, 10, 15, 20, 30, 60).map { n -> Triple(n, "$n seconds", "") }, skip) { n -> s.skipSec.value = n } } }
                 }
                 item { TvGroup("App") }
                 item { TvSetting("Play from your phone", "A phone with $APP_NAME on the same Wi-Fi can send videos and songs here. A new phone needs a code from this screen", on = fromPhone) { s.fromPhone.value = !fromPhone } }
-                item { TvSetting("Private mode", PRIVATE_WORDS, on = private) { s.private.value = !private } }
+                if (!music) item { TvSetting("Private mode", PRIVATE_WORDS, on = private) { s.private.value = !private } }
                 item { TvSetting("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { back = it; choice = Choice("Screen layout", "The screen changes right away. You can change it back in Settings.", LAYOUTS, layout) { l -> s.layout.value = l } } }
                 item { TvSetting("Appearance", if (theme == 1) "Light" else "Dark") { back = it; choice = Choice("Appearance", "Videos always play on a dark screen.", listOf(Triple(2, "Dark", ""), Triple(1, "Light", "")), if (theme == 1) 1 else 2) { t -> s.theme.value = t } } }
                 item { TvSetting("App logo", com.keval.vids.data.Logo.of(logo).title) { back = it; choice = Choice("App logo", "The icon on the home screen changes after you leave the app.", com.keval.vids.data.Logo.entries.map { l -> Triple(l.ordinal, l.title, "") }, logo) { l -> s.logo.value = l } } }

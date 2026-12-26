@@ -1,5 +1,9 @@
 package com.keval.vids.ui
 
+import com.keval.vids.VidsApp
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -98,12 +102,21 @@ fun VideoHeader(model: AppModel, nav: Nav) {
         Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -nav.bars.away * (MARK_ROW + TAB_ROW).toPx() }.background(bg)) {
             Spacer(Modifier.height(top))
             Row(Modifier.fillMaxWidth().height(MARK_ROW).padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                VidsMark(32.dp)
-                Spacer(Modifier.width(10.dp))
+                // With the ghost there's less room: smaller buttons, and on very narrow phones no mark.
+                val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                val ghost = VidsApp.app.settings.privateButton.flow.collectAsState().value
+                if (!ghost || wide >= 356) { VidsMark(32.dp); Spacer(Modifier.width(10.dp)) }
                 SideSwitch(nav)
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = { nav.push(Page.Notifications) }) { Icon(Icons.Outlined.Notifications, "Notifications", tint = V.ink) }
-                SearchAction(nav)
+                if (ghost && wide < 396) {
+                    GhostButton(38.dp)
+                    Box(Modifier.size(38.dp).press(to = 0.85f) { nav.push(Page.Notifications) }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Notifications, "Notifications", tint = V.ink) }
+                    Box(Modifier.size(38.dp).press(to = 0.85f) { nav.push(Page.Search) }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Search, "Search", tint = V.ink) }
+                } else {
+                    GhostButton()
+                    IconButton(onClick = { nav.push(Page.Notifications) }) { Icon(Icons.Outlined.Notifications, "Notifications", tint = V.ink) }
+                    SearchAction(nav)
+                }
             }
             val row = rememberLazyListState()
             // The one you're on is in sight.

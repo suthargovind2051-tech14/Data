@@ -483,6 +483,7 @@ private fun TvPanel(kind: String, onPanel: (String?) -> Unit) {
                     }
                     item { TvPanelRow("Playback speed", if (speed == 1f) "Normal" else "${speed}x", more = true) { onPanel("speed") } }
                     item { TvPanelRow("Captions", caption?.language ?: "Off", more = true) { onPanel("captions") } }
+                    item { TvPanelRow("Sleep timer", sleepWords(player.upNext.value.song), more = true) { onPanel("sleep") } }
                     item { TvPanelRow("Loop video", if (loop) "On" else "Off") { player.setLoop(!loop) } }
                 }
                 "quality" -> {
@@ -515,6 +516,12 @@ private fun TvPanel(kind: String, onPanel: (String?) -> Unit) {
                     items(speeds) { s ->
                         TvPanelRow(if (s == 1f) "Normal" else "${s}x", selected = speed == s, fr = if (s == focusOn) first else null) { player.setSpeed(s); onPanel(null) }
                     }
+                }
+                "sleep" -> {
+                    item { TvPanelTitle("Sleep timer", "The sound goes quiet, and then it stops by itself") }
+                    item { TvPanelRow("Off", selected = player.sleep.value == null, fr = first) { player.sleepIn(null); onPanel(null) } }
+                    item { TvPanelRow("When this ends", selected = player.sleep.value?.ends == true) { player.sleepIn(0); onPanel(null) } }
+                    items(SLEEPS) { m -> TvPanelRow("$m minutes") { player.sleepIn(m); onPanel(null) } }
                 }
                 "comments" -> {
                     item { TvPanelTitle("Comments", if ((comments?.total ?: -1) > 0) VidsText.count(comments!!.total.toLong()) else "") }

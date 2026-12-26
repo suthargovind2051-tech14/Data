@@ -1,5 +1,9 @@
 package com.keval.vids.ui
 
+import com.keval.vids.data.local
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.slideOutVertically
@@ -154,6 +158,9 @@ fun SongScreen(nav: Nav) {
     val v = video ?: return
     var part by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf<Video?>(null) }
+    var share by remember { mutableStateOf(false) }
+    if (share) ShareWords(v) { share = false }
+    DisposableEffect(Unit) { onDispose { nav.words = false } }
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
     val closeAt = with(LocalDensity.current) { 150.dp.toPx() }
@@ -213,11 +220,13 @@ fun SongScreen(nav: Nav) {
         ModalBottomSheet(onDismissRequest = { part = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = V.sheet, dragHandle = null) {
             Column(Modifier.fillMaxHeight(0.86f)) {
                 PartTabs(p) { part = it }
+                if (p == PARTS[1]) WordsBar { full -> if (full) { part = null; nav.words = true } else share = true }
                 HorizontalDivider(color = V.line, thickness = 0.5.dp)
                 Box(Modifier.weight(1f)) { Part(p, nav, onMenu = { menu = it }, onLeave = { part = null }) }
             }
         }
     }
+    if (nav.words) BigWords(v) { nav.words = false }
     menu?.let { SongMenu(it, nav) { menu = null } }
 }
 
@@ -303,7 +312,8 @@ private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false,
     if (problem != null) Row(Modifier.fillMaxWidth().padding(top = gap).clickable { player.retry() }, verticalAlignment = Alignment.CenterVertically) {
         Text(problem, style = Type.body, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 10.dp))
         OutlinePill("Try again") { player.retry() }
-    } else Row(Modifier.padding(top = gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    } else if (v.local) Row(Modifier.padding(top = gap)) { Pill(Icons.Outlined.PhoneAndroid, "On this device") { nav.watchOpen = false; nav.push(Page.OnPhone) } }
+    else Row(Modifier.padding(top = gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val liked = data.likes(v.id)
         val later = data.later.any { it.id == v.id }
         Pill(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { app.library.toggleLiked(v, song = true) }
@@ -311,7 +321,7 @@ private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false,
         Pill(Icons.Outlined.MusicNote, "Radio") { nav.openSong(v, radio = true) }
     }
     val sung by app.settings.songWords.flow.collectAsState()
-    if (words && sung) LiveWords(v, Modifier.padding(top = 16.dp))
+    if (words && sung) LiveWords(v, Modifier.padding(top = 16.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Full screen lyrics") { nav.words = true })
     SongBar(v, tight, Modifier.padding(top = if (tight) 4.dp else 10.dp))
     Row(Modifier.fillMaxWidth().padding(top = if (tight) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         val loop by player.loop.collectAsState()
@@ -391,12 +401,22 @@ private fun PartTabs(on: String?, onPick: (String) -> Unit) {
     }
 }
 
+/** Over the words: make them fill the screen, or send a few lines as a picture. */
+@Composable
+private fun WordsBar(onPick: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Pill(Icons.Rounded.Fullscreen, "Full screen") { onPick(true) }
+    Pill(Icons.Outlined.Share, "Share lyrics") { onPick(false) }
+}
+
 @Composable
 private fun SidePart(nav: Nav, modifier: Modifier, onMenu: (Video) -> Unit) {
     var on by remember { mutableStateOf(PARTS[0]) }
     Column(modifier.fillMaxHeight().padding(end = 8.dp)) {
         PartTabs(on) { on = it }
         HorizontalDivider(color = V.line, thickness = 0.5.dp)
+        var share by remember { mutableStateOf(false) }
+        if (on == PARTS[1]) WordsBar { full -> if (full) nav.words = true else share = true }
+        if (share) VidsApp.app.player.video.collectAsState().value?.let { ShareWords(it) { share = false } }
         Box(Modifier.weight(1f)) { Part(on, nav, onMenu, onLeave = {}) }
     }
 }

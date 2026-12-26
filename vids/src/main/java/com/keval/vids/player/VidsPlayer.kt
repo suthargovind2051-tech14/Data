@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.os.PowerManager
 import android.os.SystemClock
 import com.google.common.util.concurrent.ListenableFuture
+import com.keval.vids.data.local
 import com.keval.music.core.VideoSource
 import com.keval.music.core.vids.Caption
 import com.keval.music.core.vids.MusicCatalog
@@ -131,6 +132,9 @@ object Sources {
             .build()
 }
 
+/** How long the sound takes to go quiet at the end of the sleep timer. */
+private const val FADE_MS = 6_000L
+
 /** How long YouTube gets to say what follows for you before everyone's suggestions stand in. */
 private const val ANSWER_MS = 12_000L
 
@@ -250,7 +254,7 @@ class VidsPlayer(
     private fun mixPlan(): Mixer.Plan? {
         val w = _watch.value ?: return null
         val up = _upNext.value
-        if (settings.musicMix.value <= 0 || !up.song || !coverOnly || _loop.value || _speed.value != 1f || w.hls.isNotBlank() || w.audioUrl.isBlank() || _error.value != null) return null
+        if (settings.musicMix.value <= 0 || !up.song || !coverOnly || _loop.value || _speed.value != 1f || _sleep.value?.ends == true || w.video.local || w.hls.isNotBlank() || w.audioUrl.isBlank() || _error.value != null) return null
         val next = up.next() ?: return null
         val now = up.current ?: return null
         if (up.title.isNotBlank() && now.thumb.isNotBlank() && now.thumb == next.thumb) return null
@@ -262,9 +266,9 @@ class VidsPlayer(
     /** This device has an equaliser (known once it was switched on). */
     val canTune: Boolean get() = tuner.can
     private fun tuning() = Tuning(
-        settings.soundOn.value && _upNext.value.song,
-        SoundShape.of(settings.soundShape.value).let { if (it == SoundShape.OWN) SoundShape.read(settings.soundOwn.value) else it.five() },
-        settings.soundBass.value, settings.soundEven.value,
+        if (_upNext.value.song) settings.soundOn.value else settings.videoEven.value,
+        if (!_upNext.value.song) SoundShape.FLAT.five() else SoundShape.of(settings.soundShape.value).let { if (it == SoundShape.OWN) SoundShape.read(settings.soundOwn.value) else it.five() },
+        if (_upNext.value.song) settings.soundBass.value else 0, if (_upNext.value.song) settings.soundEven.value else settings.videoEven.value,
     )
     fun retune() = tuner.set(tuning())
 
@@ -274,6 +278,58 @@ class VidsPlayer(
 
     /** Told what song was heard, every few seconds. */
     var heard: (Video, Long) -> Unit = { _, _ -> }
+    /** Told that something played for a few seconds, a song or a video. */
+    var ticked: (Long, Boolean) -> Unit = { _, _ -> }
+
+    // ---- Hold for 2x ----
+    private val _hurried = MutableStateFlow(false)
+    /** A finger rests on the video: it plays twice as fast until it lifts. */
+    val hurried: StateFlow<Boolean> = _hurried.asStateFlow()
+    fun hurry(on: Boolean) {
+        if (on && (!exo.isPlaying || _video.value?.live == true) || on == _hurried.value) return
+        _hurried.value = on
+        exo.playbackParameters = PlaybackParameters(if (on) 2f else _speed.value)
+    }
+
+    // ---- Sleep timer ----
+    /** When it stops: at [at] on the device's running clock, or once this one has [ends]. */
+    data class Sleep(val at: Long, val ends: Boolean = false) { val leftMs: Long get() = (at - SystemClock.elapsedRealtime()).coerceAtLeast(0) }
+    private val _sleep = MutableStateFlow<Sleep?>(null)
+    val sleep: StateFlow<Sleep?> = _sleep.asStateFlow()
+    private var sleepJob: Job? = null
+
+    /** Stops after [minutes]; 0 when this one ends, null not at all. */
+    fun sleepIn(minutes: Int?) {
+        sleepJob?.cancel(); exo.volume = 1f
+        _sleep.value = when (minutes) { null -> null; 0 -> Sleep(0, ends = true); else -> Sleep(SystemClock.elapsedRealtime() + minutes * 60_000L) }
+        val s = _sleep.value ?: return
+        if (s.ends) { setLoop(false); return }
+        sleepJob = scope.launch {
+            while (s.leftMs > FADE_MS) delay(minOf(s.leftMs - FADE_MS, 5_000L).coerceAtLeast(50))
+            // It goes quiet rather than breaking off.
+            mixer.stop()
+            for (i in 20 downTo 1) { if (exo.isPlaying) exo.volume = i / 20f; delay(FADE_MS / 20) }
+            exo.pause(); exo.volume = 1f; _sleep.value = null
+        }
+    }
+
+    private val _shape = MutableStateFlow(0f)
+    /** How wide the picture is for its height; 0 until it's known. */
+    val shape: StateFlow<Float> = _shape.asStateFlow()
+    internal fun shaped(r: Float) { _shape.value = r }
+
+    // ---- What people watch again ----
+    private val _replayed = MutableStateFlow<com.keval.music.core.vids.Replayed?>(null)
+    val replayed: StateFlow<com.keval.music.core.vids.Replayed?> = _replayed.asStateFlow()
+    internal var graph: (String) -> com.keval.music.core.vids.Replayed? = { null }
+    private var graphJob: Job? = null
+    private fun findGraph(v: Video) {
+        graphJob?.cancel(); _replayed.value = null
+        if (_upNext.value.song || v.live || v.short || v.local || v.durationSec in 1..59) return
+        graphJob = scope.launch { val g = withContext(Dispatchers.IO) { runCatching { graph(v.id) }.getOrNull() }; if (_video.value?.id == v.id) _replayed.value = g }
+    }
+    /** The next part people come back to, if one stands out ahead. */
+    fun nextPeak(): Long? = _replayed.value?.next(exo.currentPosition)?.takeIf { exo.duration <= 0 || it < exo.duration - 3_000 }
 
     private val _skips = MutableStateFlow<List<Skip>>(emptyList())
     /** The sponsor parts of this video, as marked by SponsorBlock's users. */
@@ -383,6 +439,8 @@ class VidsPlayer(
             }
 
             override fun onPlayerError(error: PlaybackException) = failed(error)
+
+            override fun onVideoSizeChanged(s: androidx.media3.common.VideoSize) { if (s.height > 0 && s.width > 0) shaped(s.width * s.pixelWidthHeightRatio / s.height) }
         })
         exo.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             // The link stopped working while there's still some loaded: a fresh one is there when that runs out.
@@ -414,6 +472,7 @@ class VidsPlayer(
                     checkHeat()
                     savePosition()
                     time.tick()
+                    ticked(5_000, _upNext.value.song)
                     if (_upNext.value.song) _upNext.value.current?.let { heard(songOf[it.id] ?: it, 5_000) }
                     checkSmooth()
                     getNextReady()
@@ -453,7 +512,7 @@ class VidsPlayer(
     val hasVideo: StateFlow<Boolean> = _hasVideo.asStateFlow()
 
     /** A video itself rather than a song's cover. */
-    private fun ownVideo(v: Video) = "ytimg.com" in v.image && !library.data.value.apart.pictureOnly(v)
+    private fun ownVideo(v: Video) = !v.local && "ytimg.com" in v.image && !library.data.value.apart.pictureOnly(v)
     private fun clipOf(v: Video): String = v.clip.ifBlank { clips[v.id].orEmpty() }.takeIf { it != v.id }.orEmpty()
     private fun seeVideo() { val v = _video.value; _hasVideo.value = v != null && _upNext.value.song && (v.id in songOf || clipOf(v).isNotBlank() || ownVideo(v)) }
 
@@ -491,7 +550,7 @@ class VidsPlayer(
     /** Asks YouTube Music whether the song playing has a music video, unless the radio already said so. */
     private fun findClip(v: Video) {
         clipJob?.cancel()
-        if (!_upNext.value.song || v.id in clips || v.clip.isNotBlank() || v.id in songOf || ownVideo(v)) { seeVideo(); return }
+        if (!_upNext.value.song || v.local || v.id in clips || v.clip.isNotBlank() || v.id in songOf || ownVideo(v)) { seeVideo(); return }
         clipJob = scope.launch {
             mixJob?.join()
             if (v.id !in clips) clips[v.id] = withContext(Dispatchers.IO) { runCatching { music().clip(v.id) }.getOrNull() } ?: return@launch
@@ -526,7 +585,7 @@ class VidsPlayer(
     }
 
     /** The radio of the song playing, from where it is. */
-    fun openRadio(v: Video) { if (elsewhere(v, null, null, true, "")) return; asked = true; _upNext.value = UpNext().open(v).inMix(emptyList(), "", MusicCatalog.RADIO + v.id); growMix() }
+    fun openRadio(v: Video) { if (v.local) return; if (elsewhere(v, null, null, true, "")) return; asked = true; _upNext.value = UpNext().open(v).inMix(emptyList(), "", MusicCatalog.RADIO + v.id); growMix() }
 
     /** "Start radio": it goes on also when songs aren't set to go on by themselves. */
     private var asked = false
@@ -538,7 +597,7 @@ class VidsPlayer(
     fun shuffle() { _upNext.value = _upNext.value.shuffled() }
 
     private fun open(pick: Video, startMs: Long?, queue: List<Video>?, from: String?, title: String, song: Boolean) {
-        if (elsewhere(pick, queue, startMs, song || _upNext.value.song && queue == null && from == null, title)) return
+        if (!pick.local && elsewhere(pick, queue, startMs, song || _upNext.value.song && queue == null && from == null, title)) return
         var v = pick
         if (!mixer.going) mixer.stop()
         _upNext.value = _upNext.value.open(v, queue, from, title).let { if (song) it.inMix(queue.orEmpty(), title, MusicCatalog.RADIO + v.id) else it }
@@ -568,7 +627,7 @@ class VidsPlayer(
         savePosition()
         time.end()
         openJob?.cancel()
-        if (!same) { skipJob?.cancel(); _skips.value = emptyList(); _jumped.value = null }
+        if (!same) { _shape.value = 0f; skipJob?.cancel(); _skips.value = emptyList(); _jumped.value = null; graphJob?.cancel(); _replayed.value = null; hurry(false) }
         _video.value = if (same) _video.value?.let { old -> v.copy(title = v.title.ifBlank { old.title }) } else v
         _watch.value = null
         _source.value = null
@@ -607,11 +666,12 @@ class VidsPlayer(
                 _video.value = full.video
                 _watch.value = full
                 findSkips(full.video)
+                findGraph(full.video)
                 _upNext.value = _upNext.value.fill(full.video)
                 if (!account.state.value.signedIn) general(full, "")
                 // A song's still picture opened from anywhere is a song too, here and to YouTube.
                 val toMusic = isSong || library.data.value.apart.pictureOnly(w.video)
-                library.watched(full.video, toMusic)
+                if (!v.local) library.watched(full.video, toMusic)
                 // A music video opened from its song is the same song on the list.
                 if (toMusic) library.played(songOf[v.id] ?: full.video)
                 val durMs = full.video.durationSec * 1000
@@ -619,7 +679,7 @@ class VidsPlayer(
                 val saved = library.position(v.id).takeIf { it > 0 } ?: v.watched.takeIf { it in 1..94 }?.let { durMs * it / 100 } ?: 0L
                 val resume = saved.takeIf { it > 5_000 && (durMs == 0L || it < durMs - 15_000) } ?: 0L
                 val start = startMs?.let { if (durMs > 0 && it > durMs - 5_000) 0L else it } ?: if (full.video.live || isSong) 0 else resume
-                time.begin(full.video, start, song = toMusic)
+                if (!v.local) time.begin(full.video, start, song = toMusic)
                 play(full, start, exo.playWhenReady)
             } catch (e: CancellationException) {
                 throw e
@@ -727,6 +787,8 @@ class VidsPlayer(
         if (up.mix.isBlank() || up.left.size > 5) return
         if (up.song && !settings.musicAutoplay.value && !asked) return
         val last = up.queue.lastOrNull()?.id ?: return
+        // YouTube knows nothing of a file on this device.
+        if (last.startsWith(com.keval.vids.data.LocalSongs.MARK)) return
         mixJob = scope.launch {
             val more = mix(up.mix, last, PlaylistItem.url(up.mix, last))
             more.forEach { m -> if (m.clip.isNotBlank()) clips[m.id] = m.clip }
@@ -744,7 +806,7 @@ class VidsPlayer(
         open(v.copy(), stoodAt?.takeIf { it.first == v.id }?.second)
     }
 
-    private fun metered(): Boolean = runCatching {
+    internal fun metered(): Boolean = runCatching {
         (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
     }.getOrDefault(true)
 
@@ -916,6 +978,7 @@ class VidsPlayer(
     }
 
     fun setSpeed(s: Float) {
+        _hurried.value = false
         _speed.value = s
         exo.playbackParameters = PlaybackParameters(s)
     }
@@ -979,6 +1042,7 @@ class VidsPlayer(
         savePosition()
         time.end()
         openJob?.cancel()
+        hurry(false); sleepIn(null); graphJob?.cancel(); _replayed.value = null
         skipJob?.cancel(); _skips.value = emptyList(); _jumped.value = null
         mixer.stop()
         tuner.release()
@@ -1021,6 +1085,7 @@ class VidsPlayer(
         val w = _watch.value ?: return
         // Watched to the end: its red bar is full, and it starts from the beginning next time.
         library.savePosition(w.video.id, w.video.durationSec * 1000)
+        if (_sleep.value?.ends == true) { _sleep.value = null; exo.pause(); return }
         if ((settings.autoplay.value || _upNext.value.song) && !_loop.value) follows()
     }
 

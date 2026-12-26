@@ -1,5 +1,10 @@
 package com.keval.vids.ui
 
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Podcasts
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.ui.semantics.selected
@@ -122,6 +127,7 @@ fun SubsScreen(model: AppModel, nav: Nav) {
         return
     }
     HeadedList(model, nav, pager.refreshing, { pager.load(refresh = true) }) { top ->
+            WithSilent(list, nav) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top)) {
                 item(key = "channels") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -148,6 +154,7 @@ fun SubsScreen(model: AppModel, nav: Nav) {
                     )
                 }
                 item { if (pager.loaded && shown.isEmpty()) EmptyBox("Nothing here", "No videos match this filter.") else ListFooter(pager) }
+            }
             }
     }
     menu?.let { v -> VideoMenu(v, onDismiss = { menu = null }, onChannel = { nav.openChannel(v.channelUrl, v.channel) }) }
@@ -195,6 +202,7 @@ fun YouScreen(nav: Nav) {
             item { ShelfRow("Liked videos", "Private", data.likedVideos.firstOrNull()?.image.orEmpty(), data.likedVideos.size, Icons.Outlined.ThumbUp) { nav.push(Page.Saved("liked")) } }
             items(data.ytPlaylists, key = { it.url }) { p -> ShelfRow(p.name, p.by.ifBlank { "Playlist" }, p.thumb, p.count.toInt(), null) { nav.push(Page.PlaylistOf(p)) } }
             item { Spacer(Modifier.height(10.dp)); ListRow(Icons.Outlined.Subscriptions, "All subscriptions") { nav.push(Page.Saved("subs")) } }
+            item { ListRow(Icons.Outlined.Schedule, "Time watched") { nav.push(Page.Time) } }
             item { Spacer(Modifier.height(24.dp)); DockRoom() }
         }
     }
@@ -266,6 +274,10 @@ fun MusicYouScreen(model: AppModel, nav: Nav) {
         item { ListRow(Icons.Outlined.History, "History") { nav.push(Page.Played) } }
         item { ListRow(Icons.Outlined.LibraryMusic, "Library") { nav.goTab(12) } }
         item { ListRow(Icons.Outlined.AutoAwesome, "Your month in music") { nav.push(Page.MonthOf) } }
+        item { java.time.LocalDate.now().let { d -> if (d.monthValue == 1) d.year - 1 else d.year }.let { y -> ListRow(Icons.Outlined.Star, "Your $y in music") { nav.push(Page.YearOf("$y")) } } }
+        item { ListRow(Icons.Outlined.PhoneAndroid, "Songs on this device") { nav.push(Page.OnPhone) } }
+        item { ListRow(Icons.Outlined.Podcasts, "Podcasts") { nav.push(Page.Podcasts) } }
+        item { ListRow(Icons.Outlined.DirectionsCar, "Drive mode") { nav.drive = true } }
         item { ListRow(Icons.Outlined.GraphicEq, "Equaliser") { nav.push(Page.Sound) } }
         if (signedIn && channel.stopped) item { ValueRow("Songs aren't sent to YouTube Music", SONGS_STOPPED) { nav.push(Page.MusicSettings) } }
         item { ListRow(Icons.Outlined.Settings, "Music settings") { nav.push(Page.MusicSettings) } }
@@ -340,7 +352,7 @@ private fun SectionHeader(title: String, action: String?, onAction: () -> Unit) 
 }
 
 @Composable
-private fun ListRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+internal fun ListRow(icon: ImageVector, title: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(52.dp).clickable(onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = V.ink, modifier = Modifier.size(24.dp))
         Text(title, style = Type.body.copy(fontSize = 15.sp), color = V.ink, modifier = Modifier.padding(start = 22.dp))
@@ -363,6 +375,8 @@ internal val SOUND_MODES = listOf(
 )
 
 /** What the microphone listens for. */
+internal val SILENT = listOf(Triple(0, "Off", ""), Triple(1, "On Wi-Fi only", "Uses no mobile data"), Triple(2, "Always", "Uses more mobile data"))
+
 val VOICE_LANGUAGES = listOf(
     Triple(0, "This device's language", "What you chose in Android's settings"),
     Triple(1, "English (India)", "Also for Hindi song names said in between"),
@@ -401,6 +415,10 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     val videosOnly by s.videosOnly.flow.collectAsState()
     val skipSponsors by s.skipSponsors.flow.collectAsState()
     val private by s.private.flow.collectAsState()
+    val ghost by s.privateButton.flow.collectAsState()
+    val silent by s.silentPlay.flow.collectAsState()
+    val even by s.videoEven.flow.collectAsState()
+    val ambient by s.ambient.flow.collectAsState()
     val mix by s.musicMix.flow.collectAsState()
     val soundOn by s.soundOn.flow.collectAsState()
     val soundShape by s.soundShape.flow.collectAsState()
@@ -461,8 +479,17 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                 item { Group("Home") }
                 item { SwitchRow("Only videos on Home", "Songs, and the channels of singers you play in Music, stay on the Music side", videosOnly) { s.videosOnly.value = it; VidsApp.app.homeAgain.value++ } }
             }
-            item { Group("Privacy") }
-            item { SwitchRow("Private mode", PRIVATE_WORDS, private) { s.private.value = it } }
+            if (!music) {
+                item { Group("Privacy") }
+                item { SwitchRow("Private mode", PRIVATE_WORDS, private) { s.private.value = it } }
+                item { SwitchRow("Show private mode button", "A ghost beside the bell switches it on and off", ghost) { s.privateButton.value = it } }
+                item { Group("Lists") }
+                item { ValueRow("Play silently while scrolling", SILENT[silent.coerceIn(0, 2)].second) { pick = "silent" } }
+                item { Group("Watching") }
+                item { SwitchRow("Stable volume", "Quiet voices come up and loud parts go down", even) { s.videoEven.value = it; app.player.retune() } }
+                item { SwitchRow("Ambient mode", "The video's colours glow softly under it, on a dark page", ambient) { s.ambient.value = it } }
+                item { ValueRow("Time watched", "How long you watch, and reminders to take a break") { nav.push(Page.Time) } }
+            }
             item { Group("App logo") }
             item { LogoChoice(logo) { s.logo.value = it } }
             if (com.keval.vids.widget.PlayerWidget.canAdd(ctx)) item { ValueRow("Home screen widget", "Cover, pause and next, in the colours of what plays. Tap to add it") { com.keval.vids.widget.PlayerWidget.add(ctx) } }
@@ -523,6 +550,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     when (pick) {
         "wifi" -> Picker("Video quality on Wi-Fi", QUALITY_MODES, wifi, onDismiss = { pick = null }) { s.wifiMode.value = it }
         "mobile" -> Picker("Video quality on mobile networks", QUALITY_MODES, mobile, onDismiss = { pick = null }) { s.mobileMode.value = it }
+        "silent" -> Picker("Play silently while scrolling", SILENT, silent, onDismiss = { pick = null }) { s.silentPlay.value = it }
         "skip" -> Picker("Double-tap to seek", listOf(5, 10, 15, 20, 30, 60).map { Triple(it, "$it seconds", "") }, skip, onDismiss = { pick = null }) { s.skipSec.value = it }
         "mix" -> Picker("Mix songs together", MIXES, mix, onDismiss = { pick = null }) { s.musicMix.value = it }
         "voice" -> Picker("Voice search language", VOICE_LANGUAGES, voice, onDismiss = { pick = null }) { s.voiceLang.value = it }
@@ -560,7 +588,7 @@ private fun LogoChoice(now: Int, onPick: (Int) -> Unit) = Column(Modifier.paddin
 internal const val SONGS_STOPPED = "Stopped, because a song also showed in your YouTube video history. Tap to choose"
 internal val MIXES = listOf(Triple(0, "Off", "Each song ends before the next begins"), Triple(4, "4 seconds", ""), Triple(8, "8 seconds", "As on the radio"), Triple(12, "12 seconds", "For a party. Songs of one album still play as they were made"))
 internal const val SPONSOR_WORDS = "Jumps over paid ads inside videos. The places come from SponsorBlock (sponsor.ajay.app), marked by its users, so not every video has them"
-internal const val PRIVATE_WORDS = "What you watch, play and search for isn't kept here or sent to YouTube until you turn this off"
+internal const val PRIVATE_WORDS = "Videos you watch and search for aren't kept here or sent to YouTube until you turn this off. Your music goes on as always"
 internal val STOPPED_CHOICES = listOf(Triple(1, "Send them anyway", "Songs then also show in the history of the YouTube app"), Triple(0, "Leave it", "Songs you play and like stay in $APP_NAME"))
 
 /** What you watched here lately and whether it's in your YouTube history, looked up there. */
@@ -618,7 +646,7 @@ private fun Group(title: String) {
 }
 
 @Composable
-private fun ValueRow(title: String, value: String, onClick: () -> Unit) {
+internal fun ValueRow(title: String, value: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(title, style = Type.body.copy(fontSize = 15.sp), color = V.ink)
         if (value.isNotBlank()) Text(value, style = Type.meta.copy(fontSize = 13.sp), color = V.ink2, modifier = Modifier.padding(top = 2.dp))
@@ -637,7 +665,7 @@ internal fun SwitchRow(title: String, detail: String, on: Boolean, onChange: (Bo
 }
 
 @Composable
-private fun Picker(title: String, options: List<Triple<Int, String, String>>, selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+internal fun Picker(title: String, options: List<Triple<Int, String, String>>, selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = V.sheet) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 18.dp)) {
             Text(title, style = Type.rowTitle.copy(fontSize = 16.sp), color = V.ink, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

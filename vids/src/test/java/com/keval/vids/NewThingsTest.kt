@@ -1,0 +1,257 @@
+package com.keval.vids
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.keval.music.core.vids.Caption
+import com.keval.music.core.vids.MusicItem
+import com.keval.music.core.vids.MusicPage
+import com.keval.music.core.vids.MusicShelf
+import com.keval.music.core.vids.Video
+import com.keval.vids.data.Clock
+import com.keval.vids.data.LocalSongs
+import com.keval.vids.data.local
+import com.keval.vids.ui.AppModel
+import com.keval.vids.ui.Host
+import com.keval.vids.ui.Nav
+import com.keval.vids.ui.Page
+import com.keval.vids.ui.Root
+import com.keval.vids.ui.SilentStage
+import com.keval.vids.ui.VidsTheme
+import kotlinx.coroutines.MainScope
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+
+/** What came with 1.0.123, each used as a finger would; pictures go to build/new-things. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = FakeApp::class, qualifiers = "w412dp-h892dp-port-night-xxhdpi")
+class NewThingsTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val app get() = rule.activity.application as FakeApp
+    private val player get() = app.player
+    private var full: Pair<Boolean, Boolean>? = null
+    private var said: ((String) -> Unit)? = null
+    private val host = object : Host { override fun setFullscreen(on: Boolean) { full = on to false }; override fun setFullscreen(on: Boolean, upright: Boolean) { full = on to upright }; override fun hideBars(hide: Boolean) {}; override fun enterPip() {}; override fun voiceSearch(onResult: (String) -> Unit) { said = onResult }; override fun askNotifications() {}; override fun lightStatusBar(light: Boolean) {} }
+    private lateinit var nav: Nav
+    private lateinit var model: AppModel
+
+    @Before fun ready() { shadowOf(app).declareComponentUnbindable(android.content.ComponentName(app, com.keval.vids.player.PlaybackService::class.java)); Pictures.install(app) }
+    @After fun stop() { rule.runOnUiThread { app.playerNow?.close() } }
+
+    private fun open(tab: Int = 0, dark: Boolean = true) {
+        nav = Nav(tab); model = rule.runOnUiThread { AppModel(MainScope()) }
+        rule.setContent { VidsTheme(dark = dark) { Root(nav, model, host, false) } }
+    }
+    private fun waitFor(what: String, check: () -> Boolean) {
+        val end = System.currentTimeMillis() + 15_000
+        while (!check()) { if (System.currentTimeMillis() > end) { runCatching { shot("failed") }; throw AssertionError("Timed out waiting for $what") }; rule.mainClock.advanceTimeBy(50); rule.waitForIdle(); Thread.sleep(10) }
+    }
+    private fun seen(t: String) = rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun has(d: String) = rule.onAllNodesWithContentDescription(d).fetchSemanticsNodes().isNotEmpty()
+    private fun shot(n: String) { rule.mainClock.advanceTimeBy(700); rule.waitForIdle(); rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/new-things/$n.png") }
+    private fun settle(ms: Long = 900) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+    private fun video(v: Video) { rule.runOnUiThread { nav.openVideo(v) }; waitFor("the video") { player.watch.value?.video?.id == v.id }; settle() }
+    private fun tapPicture() { rule.onAllNodes(isRoot()).onFirst().performTouchInput { down(androidx.compose.ui.geometry.Offset(width * 0.5f, 90 * density)); up() }; settle(350) }
+
+    // ---- Private mode ----
+
+    @Test fun theGhostBesideTheBell() {
+        open(); waitFor("Home") { model.home("All").items.isNotEmpty() }
+        assertFalse("off at first", has("Turn private mode on"))
+        rule.runOnUiThread { app.settings.privateButton.value = true }; waitFor("the ghost") { has("Turn private mode on") }; shot("ghost-off")
+        rule.onNodeWithContentDescription("Turn private mode on").performClick(); settle()
+        assertTrue(app.settings.private.value); assertFalse("the ghost says it already", seen("Turn off")); shot("ghost-on")
+        rule.runOnUiThread { nav.goTab(3) }; waitFor("the sign where there's no ghost") { seen("Private mode") && seen("Turn off") }
+        rule.runOnUiThread { nav.goTab(10) }; settle(1_500); assertFalse("nothing of it in Music", seen("Turn off"))
+        rule.runOnUiThread { nav.push(Page.MusicSettings) }; settle(); assertFalse(seen("Private mode"))
+        rule.runOnUiThread { nav.pop(); nav.goTab(0) }; settle(1_500); rule.onNodeWithContentDescription("Turn private mode off").performClick(); settle(); assertFalse(app.settings.private.value)
+        rule.runOnUiThread { nav.push(Page.Settings) }; waitFor("settings") { seen("Settings") }
+        rule.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText("Show private mode button")); shot("settings-video"); rule.onNodeWithText("Private mode").assertExists()
+        rule.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText("Time watched")); rule.onNodeWithText("Play silently while scrolling").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-port-night-xhdpi") fun theGhostOnAnOrdinaryPhone() = narrow("360")
+    @Test @Config(qualifiers = "w320dp-h569dp-port-night-xhdpi") fun theGhostOnASmallPhone() = narrow("320")
+    private fun narrow(name: String) {
+        app.settings.privateButton.value = true; app.settings.private.value = true
+        open(); waitFor("Home") { model.home("All").items.isNotEmpty() }; shot("ghost-$name")
+        val w = rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().size.width
+        listOf("Turn private mode off", "Notifications", "Search").map { rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot }.let { b -> assertTrue("$b", b.all { it.right <= w && it.width >= 70 } && b[0].right <= b[1].left + 1 && b[1].right <= b[2].left + 1) }
+    }
+
+    // ---- Live ----
+
+    @Test fun anUprightStreamFillsTheScreenWithItsChat() {
+        app.videos.live = true; app.beside.says = "start"; app.beside.note = "Subscribers-only mode"
+        open(); video(video("stream").copy(live = true))
+        waitFor("the chat under it") { seen("ROOM ID") }; shot("live-wide")
+        rule.runOnUiThread { player.shaped(9f / 16f) }; waitFor("all of the screen") { has("Leave full screen") }; settle()
+        waitFor("the chat over it") { seen("ROOM ID") && seen("Subscribers-only mode") && seen("236 watching") }; shot("live-tall"); assertNull("the phone isn't turned", full)
+        rule.onNodeWithText("Hide chat").performClick(); settle(); assertFalse(seen("ROOM ID")); rule.onNodeWithText("Show chat").performClick()
+        rule.onNodeWithContentDescription("Leave full screen").performClick(); waitFor("the page") { seen("Live chat") }; shot("live-page")
+        if (!has("Full screen")) tapPicture(); rule.onNodeWithContentDescription("Full screen").performClick(); waitFor("full again") { has("Leave full screen") }
+    }
+
+    @Test fun anUprightVideoStaysUprightInFullScreen() {
+        app.videos.glances = com.keval.music.core.vids.Glances(listOf("https://i.ytimg.com/sb/a"), 48, 27, 5, 5, 25, 12_000)
+        open(); video(video("tall")); rule.runOnUiThread { player.shaped(0.5625f) }; settle(); shot("upright-page")
+        if (!has("Full screen")) tapPicture()
+        rule.onNodeWithContentDescription("Full screen").performClick(); settle(); assertEquals(true to true, full)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertFalse(nav.fullscreen)
+        video(video("wide")); rule.runOnUiThread { player.shaped(1.78f) }; settle(); if (!has("Full screen")) tapPicture()
+        rule.onNodeWithContentDescription("Full screen").performClick(); settle(); assertEquals(true to false, full)
+    }
+
+    // ---- The player ----
+
+    @Test fun lockSleepAndTranscript() {
+        app.beside.says = "x"; app.videos.captions = listOf(Caption("English", "en", "https://www.youtube.com/api/timedtext?v=1", "text/vtt", false))
+        open(); video(video("boat"))
+        if (!has("Settings")) tapPicture(); rule.onAllNodesWithContentDescription("Settings").onLast().performClick(); waitFor("the menu") { seen("Sleep timer") }; shot("player-menu")
+        rule.onNodeWithText("Sleep timer").performClick(); waitFor("times") { seen("45 minutes") }; shot("sleep")
+        rule.onNodeWithText("30 minutes").performClick(); settle(); assertTrue(player.sleep.value!!.leftMs in 1_700_000..1_800_000)
+        rule.onNodeWithText("...more", substring = true).performClick(); waitFor("the description") { seen("Transcript") }
+        rule.onNodeWithText("Transcript").performClick(); waitFor("the words") { seen("welcome back to the workshop") }; shot("transcript")
+        rule.onNodeWithContentDescription("Look for a word").performTextInput("steam"); settle(); assertFalse(seen("welcome back")); rule.onAllNodesWithText("over steam", substring = true).onFirst().performClick(); settle()
+        assertEquals(33_000, player.exo.currentPosition)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle()
+        if (!nav.watchOpen) rule.runOnUiThread { nav.watchOpen = true }; settle()
+        if (!has("Settings")) tapPicture(); rule.onAllNodesWithContentDescription("Settings").onLast().performClick(); waitFor("the menu again") { seen("Lock screen") }
+        rule.onNodeWithText("Lock screen").performClick(); waitFor("locked") { seen("Tap here to unlock") }; shot("locked")
+        val was = player.exo.currentPosition
+        repeat(2) { rule.onAllNodes(isRoot()).onFirst().performTouchInput { doubleClickAt(width * 0.9f, height * 0.3f) } }; settle(); assertEquals("touches do nothing", was, player.exo.currentPosition)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(200); assertTrue("Back neither", nav.watchOpen)
+        rule.onNodeWithText("Tap here to unlock").performClick(); settle(); assertFalse(seen("Tap here to unlock"))
+    }
+    private fun androidx.compose.ui.test.TouchInjectionScope.doubleClickAt(x: Float, y: Float) { val o = androidx.compose.ui.geometry.Offset(x, y); down(o); up(); advanceEventTime(80); down(o); up() }
+
+    @Test fun whatPeopleWatchAgain() {
+        app.beside.says = "x"; open(); video(video("boat")); waitFor("the graph") { player.replayed.value != null }
+        assertEquals("where it starts to rise", 156_000L, player.nextPeak())
+        rule.runOnUiThread { player.exo.seekTo(290_000) }; settle(); assertNull(player.nextPeak())
+    }
+
+    @Test fun theSleepTimerStopsIt() {
+        open(); video(video("boat")); rule.runOnUiThread { player.exo.playWhenReady = true; player.sleepIn(1) }
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(50)); assertTrue(player.exo.playWhenReady)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(14)); assertFalse(player.exo.playWhenReady); assertNull(player.sleep.value); assertEquals(1f, player.exo.volume)
+        rule.runOnUiThread { player.exo.playWhenReady = true; player.sleepIn(0); player.ended() }; assertFalse(player.exo.playWhenReady); assertNull(player.coming.value)
+        rule.runOnUiThread { player.exo.playWhenReady = true; player.sleepIn(10); player.close() }; assertNull(player.sleep.value)
+    }
+
+    // ---- Channel posts, time watched ----
+
+    @Test fun aChannelsPosts() {
+        open(); rule.runOnUiThread { nav.openChannel("https://www.youtube.com/channel/UCfull", "Channel") }; waitFor("the channel") { seen("Posts") }
+        rule.onNodeWithText("Posts").performClick(); waitFor("the posts") { seen("Behind the scenes") }; shot("posts")
+        assertTrue(seen("48K votes") && seen("A tree house"))
+    }
+
+    @Test fun timeWatchedAndABreak() {
+        rule.runOnUiThread { var t = 0L; repeat(240) { t += 5_000; app.clock.played(5_000, false, t) }; app.clock.played(9 * 60_000, true, t) }
+        open(3); rule.runOnUiThread { nav.push(Page.Time) }; waitFor("the page") { seen("20 min") }; shot("time")
+        rule.onNodeWithText("Remind me to take a break").performClick(); waitFor("choices") { seen("After 15 minutes") }; rule.onNodeWithText("After 15 minutes").performClick(); settle(); assertEquals(15, app.settings.breakMin.value); assertFalse("it starts counting now", seen("Time for a break?"))
+        rule.runOnUiThread { var t = 2_000_000L; repeat(181) { t += 5_000; app.clock.played(5_000, false, t) } }; waitFor("it asks") { seen("Time for a break?") }; shot("break")
+        rule.onNodeWithText("Keep watching").performClick(); settle(); assertFalse(seen("Time for a break?"))
+    }
+
+    @Test fun theClockKeepsItsDays() {
+        val f = File.createTempFile("clock", ".txt"); var d = LocalDate.of(2026, 12, 26)
+        val c = Clock(f) { d }; c.played(60_000, false, 0); d = d.plusDays(1); c.played(30_000, true, 0); c.save()
+        val again = Clock(f) { d }; assertEquals(listOf(60_000L, 0L), again.week().takeLast(2).map { it.videoMs }); assertEquals(30_000, again.week().last().songMs)
+        assertFalse(c.tired(0)); c.played(5_000, false, 0); repeat(4) { c.played(5_000, false, 20L * 60_000 + it) }; assertFalse("ten minutes away were a break", c.tired(1))
+    }
+
+    // ---- Music ----
+
+    @Test fun lyricsOnTheWholeScreenAndAsAPicture() {
+        val song = app.music.song(2)
+        app.songs.known.put(song.id, com.keval.music.core.Lyrics(synced = listOf("Slow train, take me home", "Past the river and the rain", "Every light along the line", "Is a window with a name", "And I count them one by one", "Till the morning finds the sun").mapIndexed { i, t -> com.keval.music.core.LyricLine(i * 8_000L, t) }))
+        open(10); rule.runOnUiThread { nav.openSong(song) }; waitFor("the song") { player.watch.value != null }; settle()
+        rule.onNodeWithText("Lyrics").performClick(); waitFor("the words") { seen("Full screen") }; shot("lyrics-sheet")
+        rule.onNodeWithText("Full screen").performClick(); waitFor("large") { has("Close lyrics") }; rule.runOnUiThread { player.exo.seekTo(17_000) }; settle(1_500); shot("lyrics-full")
+        rule.onNodeWithContentDescription("Share lyrics").performClick(); waitFor("the picture") { seen("Share picture") && has("The picture") }; settle(); shot("lyrics-share")
+        rule.onAllNodesWithText("Past the river and the rain").onLast().performClick(); rule.onAllNodesWithText("Is a window with a name").onLast().performClick(); settle()
+        rule.onNodeWithText("Share picture").performClick(); waitFor("sent") { shadowOf(app).peekNextStartedActivity() != null || shadowOf(rule.activity).peekNextStartedActivity() != null }
+        File(app.cacheDir, "shared/lyrics.png").let { f -> assertTrue(f.length() > 10_000); f.copyTo(File("build/new-things/lyrics-picture.png"), overwrite = true) }
+    }
+
+    @Test fun driveMode() {
+        open(10); rule.runOnUiThread { app.library.played(app.music.song(3)); nav.drive = true }; waitFor("it") { seen("Drive mode") }
+        assertTrue(seen("Ready when you are")); rule.onNodeWithContentDescription("Leave drive mode").assertIsDisplayed()
+        rule.runOnUiThread { nav.openSong(app.music.song(2), (0 until 6).map { app.music.song(it) }, "Mine") }; waitFor("the song") { player.watch.value != null }; shot("drive")
+        rule.onNodeWithContentDescription("Next song").performClick(); waitFor("next") { player.video.value?.id == app.music.song(3).id }
+        rule.onAllNodes(isRoot()).onLast().performTouchInput { down(androidx.compose.ui.geometry.Offset(width * 0.2f, height * 0.4f)); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.08f, 0f)) }; up() }; waitFor("a swipe goes back") { player.video.value?.id == app.music.song(2).id }
+        rule.onNodeWithText("Say a song").performClick(); assertTrue(said != null)
+        rule.onNodeWithContentDescription("Leave drive mode").performClick(); settle(); assertFalse(nav.drive)
+    }
+
+    @Test @Config(qualifiers = "w892dp-h412dp-land-night-xxhdpi") fun driveModeOnItsSide() { open(10); rule.runOnUiThread { nav.openSong(app.music.song(2)); nav.drive = true }; waitFor("it") { seen("Say a song") && player.watch.value != null }; shot("drive-side"); rule.onNodeWithText("Say a song").assertIsDisplayed() }
+
+    @Test fun songsOnThisDevice() {
+        app.signIn(); waitFor("sync") { app.account.state.value.lastSync > 0 && !app.account.state.value.syncing }
+        open(10); rule.runOnUiThread { nav.push(Page.OnPhone) }; waitFor("it asks") { seen("Allow") }; shot("device-ask")
+        val s = (1..3L).map { LocalSongs.song(it, "My file $it", "Me", 1, 200_000) }; assertTrue(s[0].local); assertFalse(app.music.song(1).local)
+        val asked = app.videos.opened.size
+        rule.runOnUiThread { nav.openSong(s[0], s, "On this device") }; waitFor("it plays") { player.watch.value?.audioUrl == "content://media/external/audio/media/1" }; settle(); shot("device-song")
+        assertEquals("My file 1", player.video.value!!.title); assertEquals("YouTube isn't asked", asked, app.videos.opened.size); assertTrue(app.music.radios.none { "local" in it }); assertFalse(seen("Radio"))
+        assertTrue(app.library.data.value.history.none { it.video.local }); rule.runOnUiThread { player.next() }; waitFor("the next file") { player.watch.value?.video?.id == s[1].id }
+        assertTrue(app.youTube.pings.isEmpty())
+    }
+
+    @Test fun podcastsAndYourYear() {
+        open(13); rule.runOnUiThread { nav.push(Page.Podcasts) }; waitFor("shows") { seen("Morning stories") && seen("Episode 1") }; shot("podcasts")
+        rule.onNodeWithText("Episode 1", substring = true).performClick(); waitFor("it plays") { player.video.value?.id == "episode1___" }; assertTrue(player.upNext.value.song)
+        rule.runOnUiThread { nav.watchOpen = false; (0 until 9).forEach { i -> repeat(9 - i) { app.months.heard(app.music.song(i), 200_000L, again = true) } }; nav.push(Page.YearOf("${LocalDate.now().year}")) }; waitFor("the year") { seen("You listened for") }; shot("year")
+    }
+
+    @Test fun didYouMeanAndTheRightSong() {
+        fun s(id: String, t: String, by: String, plays: String, made: MusicItem.Made = MusicItem.Made.SONG, place: MusicItem.Place = MusicItem.Place.LIST) = MusicItem.Song(Video(id.padEnd(11, '_'), t, by, thumb = "https://lh3.googleusercontent.com/$id=w544-h544", durationSec = 216), made = made, place = place, plays = plays)
+        app.signIn(); waitFor("sync") { app.account.state.value.lastSync > 0 && !app.account.state.value.syncing }
+        app.music.plain = MusicPage(listOf(MusicShelf("Top result", listOf(s("vid", "Cigarette", "Mr. Doss, Farhan Khan", "", MusicItem.Made.VIDEO, MusicItem.Place.CARD), s("farhan", "Cigarette", "Farhan Khan, Mr Doss", "9.9M plays")))), meant = "cigarettes")
+        open(10); rule.runOnUiThread { nav.look("cigarette") }; waitFor("the song on top") { seen("9.9M plays") }; settle(); shot("search")
+        rule.onNodeWithText("Song • Farhan Khan, Mr Doss • 3:36 • 9.9M plays").assertExists(); assertTrue(seen("Did you mean")); rule.onNodeWithText("cigarettes").performClick(); waitFor("asked again") { app.music.asked.last() == "cigarettes" }
+    }
+
+    // ---- Silent videos ----
+
+    @Test fun theOneInTheMiddlePlaysSilently() {
+        val st = SilentStage(); fun r(t: Float) = androidx.compose.ui.geometry.Rect(0f, t, 400f, t + 225f)
+        st.at["a"] = video("a") to r(-60f); st.at["b"] = video("b") to r(260f); st.at["c"] = video("c").copy(live = true) to r(330f); st.at["d"] = video("d") to r(560f)
+        assertEquals(video("b").id, st.nearest(100f, 800f)!!.id); st.at.remove("b"); assertEquals("d", st.nearest(100f, 800f)!!.id.trimEnd('_')); assertNull(st.nearest(100f, 700f))
+        app.settings.silentPlay.value = 2
+        open(); waitFor("Home") { model.home("All").items.isNotEmpty() }; waitFor("one is asked for") { app.videos.opened.isNotEmpty() }
+        assertNull("it isn't the player's", player.video.value); assertTrue("nor watched", app.library.data.value.history.isEmpty())
+        val n = app.videos.opened.size; video(video("film")); settle(3_000); assertTrue("nothing beside an open video", app.videos.opened.size <= n + 2)
+    }
+}

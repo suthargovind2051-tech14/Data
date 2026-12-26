@@ -72,6 +72,7 @@ fun HomeScreen(model: AppModel, nav: Nav) {
     PicturesAhead(state, remember(pager.items) { pager.items.map { (it as? Hit.V)?.video?.image.orEmpty() } })
 
     HeadedList(model, nav, pager.refreshing, { pager.load(refresh = true) }) { top ->
+            WithSilent(state, nav) {
             LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top)) {
                 if (pager.note.isNotBlank()) item(key = "note") { NoteBar(pager.note, Modifier.padding(bottom = 6.dp)) { pager.load(refresh = true) } }
                 // What you didn't finish comes after the first videos.
@@ -100,6 +101,7 @@ fun HomeScreen(model: AppModel, nav: Nav) {
                     }
                 }
                 item { ListFooter(pager) }
+            }
             }
     }
     menu?.let { v -> VideoMenu(v, onDismiss = { menu = null }, onChannel = { nav.openChannel(v.channelUrl, v.channel) }) }

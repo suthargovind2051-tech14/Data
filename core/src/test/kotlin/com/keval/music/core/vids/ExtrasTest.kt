@@ -1,0 +1,73 @@
+package com.keval.music.core.vids
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import okhttp3.OkHttpClient
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ExtrasTest {
+    private fun o(s: String) = Json.parseToJsonElement(s) as JsonObject
+
+    @Test fun `the graph, and where to jump`() {
+        val heat = MutableList(100) { 0.3f }; heat[0] = 1f; heat[40] = 0.5f; heat[41] = 0.9f; heat[42] = 0.6f; heat[80] = 0.38f
+        val r = ExtrasParse.replayed(o("""{"x":[{"markersList":{"markerType":"MARKER_TYPE_CHAPTERS","markers":[]}},{"markersList":{"markerType":"MARKER_TYPE_HEATMAP","markers":[${heat.joinToString(",") { """{"startMillis":"0","durationMillis":"2000","intensityScoreNormalized":$it}""" }}]}}]}"""))!!
+        assertEquals(100, r.heat.size)
+        assertEquals(78_000, r.next(0)); assertEquals(78_000, r.next(60_000)); assertNull(r.next(79_000), "already there"); assertNull(r.next(120_000), "nothing stands out after it")
+        assertNull(Replayed(List(100) { 0.5f }, 2000).next(0)); assertNull(ExtrasParse.replayed(o("{}")))
+    }
+
+    @Test fun `a live chat's messages`() {
+        val p = ExtrasParse.chat(o("""{"continuationContents":{"liveChatContinuation":{"continuations":[{"invalidationContinuationData":{"timeoutMs":10000,"continuation":"NEXT"}}],"actions":[
+          {"addChatItemAction":{"item":{"liveChatTextMessageRenderer":{"id":"1","message":{"runs":[{"text":"hi "},{"emoji":{"emojiId":"😂"}},{"emoji":{"emojiId":"UC/x","isCustomEmoji":true,"shortcuts":[":wave:"]}}]},"authorName":{"simpleText":"@a"},"authorBadges":[{"liveChatAuthorBadgeRenderer":{"icon":{"iconType":"MODERATOR"}}}]}}}},
+          {"addChatItemAction":{"item":{"liveChatPlaceholderItemRenderer":{"id":"x"}}}},{"addChatItemAction":{"item":{"liveChatViewerEngagementMessageRenderer":{"id":"w","message":{"runs":[{"text":"Welcome"}]}}}}},
+          {"addChatItemAction":{"item":{"liveChatPaidMessageRenderer":{"id":"2","purchaseAmountText":{"simpleText":"₹40.00"},"authorName":{"simpleText":"@b"},"authorBadges":[{"liveChatAuthorBadgeRenderer":{"customThumbnail":{},"tooltip":"Member"}}]}}}},
+          {"removeChatItemAction":{"targetItemId":"0"}}],"actionPanel":{"liveChatRestrictedParticipationRenderer":{"message":{"runs":[{"text":"Subscribers-only mode"}]}}}}}}"""))
+        assertEquals(listOf("hi 😂:wave:", ""), p.lines.map { it.text }); assertEquals(listOf("Mod", "Member"), p.lines.map { it.sign }); assertEquals("₹40.00", p.lines[1].paid)
+        assertEquals("NEXT", p.next); assertEquals(5_000, p.waitMs); assertEquals(setOf("0"), p.gone); assertEquals("Subscribers-only mode", p.note)
+        assertNull(ExtrasParse.chat(o("{}")).next, "the stream is over")
+        assertNull(ExtrasParse.chatStart(o("{}")))
+    }
+
+    @Test fun `a transcript from captions, also from a machine's that say everything twice`() {
+        val l = Transcript.read("WEBVTT\nKind: captions\n\n00:00:01.000 --> 00:00:03.000 align:start\n \nhello<00:00:01.500><c> there</c>\n\n00:00:03.000 --> 00:00:03.010\nhello there\n \n\n00:00:03.010 --> 00:00:05.000\nhello there\nhow are &amp; you\n\n01:00:00.500 --> 01:00:02.000\nend")
+        assertEquals(listOf(Said(1_000, "hello there"), Said(3_010, "how are & you"), Said(3_600_500, "end")), l)
+        assertEquals(listOf(Said(1_000, "hello there how are & you"), Said(3_600_500, "end")), Transcript.lines(l))
+    }
+
+    @Test fun `a year out of its months`() {
+        var month = "2026-11"; val m = Months(File.createTempFile("months", ".json").also { it.delete() }) { month }
+        val a = Video("a", "A", "X"); val b = Video("b", "B", "Y")
+        m.heard(a, 40_000); month = "2026-12"; m.heard(b, 35_000); m.heard(a, 50_000); month = "2027-01"; m.heard(b, 31_000)
+        val y = Month.year(m.all, "2026")!!
+        assertEquals("2026", y.key); assertEquals(3, y.times); assertEquals("a", y.top.first().video.id); assertEquals(90_000, y.top.first().ms); assertNull(Month.year(m.all, "2025"))
+    }
+
+    /** Against YouTube itself: LIVE_TESTS=1. */
+    @Test fun `as YouTube answers today`() {
+        assumeTrue(System.getenv("LIVE_TESTS") == "1")
+        val x = Extras(OkHttpClient())
+        assertNotNull(x.replayed("dQw4w9WgXcQ")).let { println("LIVE heat ${it.heat.size} x ${it.stepMs}, jump to ${it.next(0)}") }
+        x.posts("UCX6OQ3DkcsbYNE6H8uQQuVA").let { f -> println("LIVE posts ${f.items.size}, more ${f.hasMore}: ${f.items.first().let { it.by + " / " + it.time + " / " + it.likes + " / " + it.pictures.size }}"); assertTrue(f.items.isNotEmpty() && f.items.first().pictures.first().startsWith("https")); println("LIVE posts, page 2: ${f.more().items.size}") }
+        val id = System.getenv("LIVE_ID") ?: return
+        var t = x.chat(id); println("LIVE chat starts: ${t != null}")
+        repeat(2) { t?.let { k -> x.chatPage(k).let { p -> println("LIVE chat ${p.lines.size} lines, wait ${p.waitMs}, note '${p.note}'"); t = p.next }; Thread.sleep(3_000) } }
+    }
+
+    @Test fun `the search as YouTube Music answers today`() {
+        assumeTrue(System.getenv("LIVE_TESTS") == "1")
+        val m = MusicCatalog(OkHttpClient())
+        for (q in listOf("cigarette", "tum hi ho", "kal ho na ho", "arijit singh", "gehra hua", "tum hi ho slowed")) {
+            val p = m.searchPlain(q)
+            println("LIVE == $q" + if (p.meant.isNotBlank()) " (did you mean ${p.meant})" else "")
+            MusicParse.found(p.shelves.flatMap { it.items }, q, p.meant, songs = if (MusicParse.version(q).isEmpty()) m.search(q, MusicFilter.SONGS).shelves.flatMap { it.items } else emptyList()).take(5).forEach { i -> println("LIVE   " + if (i is MusicItem.Song) "${i.place} ${i.made} ${i.title} | ${i.sub} | ${i.video.durationSec}s ${i.plays} ${i.label}" else "${i.title} | ${i.sub}") }
+            Thread.sleep(700)
+        }
+        m.podcasts().let { println("LIVE podcasts " + it.shelves.take(4).map { s -> s.title + " " + s.items.size }) ; val show = it.shelves.flatMap { s -> s.items }.filterIsInstance<MusicItem.Group>().first { g -> g.kind == MusicItem.Kind.PODCAST }; val o = m.open(show); println("LIVE show ${show.title}: ${o.title}, ${o.shelves.map { s -> s.title + " " + s.items.size }}, first ${o.songs.firstOrNull()?.title} ${o.songs.firstOrNull()?.durationSec}s") }
+    }
+}

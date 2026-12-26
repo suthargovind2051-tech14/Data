@@ -47,6 +47,8 @@ import com.keval.vids.VidsApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private const val POSTS = "Posts"
+
 @Composable
 fun ChannelScreen(url: String, name: String, nav: Nav) {
     val app = VidsApp.app
@@ -65,11 +67,14 @@ fun ChannelScreen(url: String, name: String, nav: Nav) {
         if (page != null) return@LaunchedEffect
         error = null
         runCatching { withContext(Dispatchers.IO) { app.catalog.channel(url) } }
-            .onSuccess { p -> page = p; if (tab !in p.tabs) tab = p.tabs.firstOrNull() ?: ChannelTab.VIDEOS }
+            .onSuccess { p -> page = p; if (tab !in p.tabs && tab != POSTS) tab = p.tabs.firstOrNull() ?: ChannelTab.VIDEOS }
             .onFailure { error = VidsText.problem(it, "Couldn't open this channel.") }
     }
     val p = page
-    val pager = p?.let { cp -> pagers.getOrPut(tab) { Pager(scope, ::hitKey) { app.catalog.channelTab(cp, tab) } } }
+    val postsFrom = p?.channel?.url?.substringAfter("/channel/", "")?.substringBefore('/').orEmpty()
+    val posts = keep("posts") { Pager(scope, { x: com.keval.music.core.vids.Post -> x.id }) { app.extras.posts(page!!.channel.url.substringAfter("/channel/").substringBefore('/')) } }
+    LaunchedEffect(tab, postsFrom) { if (tab == POSTS && postsFrom.isNotBlank()) posts.ensure() }
+    val pager = p?.takeIf { tab != POSTS }?.let { cp -> pagers.getOrPut(tab) { Pager(scope, ::hitKey) { app.catalog.channelTab(cp, tab) } } }
     LaunchedEffect(pager) { pager?.ensure() }
     val list = rememberLazyListState()
     if (pager != null) LoadMore(list, pager)
@@ -112,10 +117,10 @@ fun ChannelScreen(url: String, name: String, nav: Nav) {
                     SubscribeButton(subscribed, onToggle = { lib.toggleSub(c) }, modifier = Modifier.fillMaxWidth(), name = c.name)
                 }
             }
-            if (p.tabs.size > 1) item(key = "tabs") {
+            if (p.tabs.size > 1 || postsFrom.isNotBlank()) item(key = "tabs") {
                 Column {
                     LazyRow(Modifier.fillMaxWidth()) {
-                        items(p.tabs) { t ->
+                        items(if (postsFrom.isBlank()) p.tabs else p.tabs + POSTS) { t ->
                             val on = t == tab
                             Column(Modifier.clickable { tab = t }.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(t, style = Type.button.copy(fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium), color = if (on) V.ink else V.ink2, modifier = Modifier.padding(vertical = 12.dp))
@@ -127,7 +132,10 @@ fun ChannelScreen(url: String, name: String, nav: Nav) {
                     Spacer(Modifier.height(8.dp))
                 }
             }
-            if (pager != null) {
+            if (tab == POSTS) {
+                items(posts.items, key = { "post" + it.id }) { PostCard(it, nav) }
+                item { if (posts.loaded && posts.items.isEmpty()) EmptyBox("No posts", "This channel hasn't posted anything.") else ListFooter(posts); LaunchedEffect(posts.items.size) { posts.more() } }
+            } else if (pager != null) {
                 if (tab == ChannelTab.SHORTS) {
                     val shorts = pager.items.mapNotNull { (it as? Hit.V)?.video }
                     items(shorts.chunked(perRow), key = { row -> "s" + row.first().id }) { row ->

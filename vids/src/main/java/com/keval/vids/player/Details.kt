@@ -19,7 +19,7 @@ class Details(private val scope: CoroutineScope, private val catalog: VideoCatal
         kept[id]?.let { k -> if (clock() - k.at < FRESH_MS && !k.failed()) return k.watch }
         kept.remove(id)
         while (kept.size >= MOST) kept.remove(kept.keys.first())
-        return scope.async(Dispatchers.IO) { runCatching { catalog.watch(id) } }.also { kept[id] = Kept(clock(), it) }
+        return scope.async(Dispatchers.IO) { runCatching { if (id.startsWith(com.keval.vids.data.LocalSongs.MARK)) com.keval.vids.data.LocalSongs.watch(id) else catalog.watch(id) } }.also { kept[id] = Kept(clock(), it) }
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

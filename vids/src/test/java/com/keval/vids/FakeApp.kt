@@ -59,10 +59,14 @@ class FakeApp : VidsApp() {
     override fun onCreate() {
         FakeKeys.install()
         super.onCreate()
+        // Tests that are about it switch it on.
+        settings.silentPlay.value = 0
     }
 
     override fun client(): OkHttpClient = OkHttpClient.Builder().addInterceptor(drive).addInterceptor(youTube).build()
     val music = FakeMusic()
+    val beside = FakeExtras()
+    override val extras get() = beside
     override fun musicCatalog(http: OkHttpClient, country: String): com.keval.music.core.vids.MusicCatalog = music
     override fun catalog(http: OkHttpClient, country: String): VideoCatalog = videos.also { it.http = http }
 
@@ -74,11 +78,29 @@ fun video(id: String, title: String = "Video $id", channel: String = "Channel", 
 
 val Hit.v: Video get() = (this as Hit.V).video
 
+/** Chats, posts and graphs, made up. */
+class FakeExtras : com.keval.music.core.vids.Extras(OkHttpClient()) {
+    @Volatile var says: String? = null
+    @Volatile var note = ""
+    override fun replayed(id: String): com.keval.music.core.vids.Replayed? = if (says == null) null else com.keval.music.core.vids.Replayed(List(100) { i -> (0.25f + 0.1f * kotlin.math.sin(i / 3f) + (if (i in 55..61) 0.6f - 0.12f * kotlin.math.abs(i - 58) else 0f)).coerceIn(0f, 1f) }, 3_000)
+    override fun chat(id: String) = says
+    override fun chatPage(token: String) = com.keval.music.core.vids.ChatPage(
+        if (token != "start") emptyList() else listOf("Mohit_Plays" to "AAP GIAN NHI HAAP NOOB H", "Sunaina" to "sunaina ko bula lo please", "Gaming Star" to "ROOM ID 3001860938", "Ravi" to "nice match 🔥🔥", "Asha" to "hello from Pune", "Night Owl" to "what phone do you use for the stream? it looks so smooth on my side")
+            .mapIndexed { i, (by, t) -> com.keval.music.core.vids.ChatLine("c$i", "@$by", t, sign = listOf("", "Member", "Owner", "Mod", "", "")[i], paid = if (i == 4) "₹40.00" else "") }, "next", 60_000, note = note)
+    override fun posts(channelId: String) = Feed(listOf(
+        com.keval.music.core.vids.Post("p1", "Channel", "", "Behind the scenes of the new video.\nWhich part did you like most?", "2 days ago", "133K", listOf("https://yt3.ggpht.com/a")),
+        com.keval.music.core.vids.Post("p2", "Channel", "", "What should we build next?", "5 days ago", "12K", poll = listOf("A boat" to "", "A tree house" to ""), pollVotes = "48K votes")))
+    override fun transcript(url: String) = (0..30).map { com.keval.music.core.vids.Said(it * 11_000L, listOf("Hello and welcome back to the workshop", "today we build a small wooden boat", "first we choose the right planks", "and then we bend them over steam")[it % 4]) }
+}
+
 class FakeCatalog : VideoCatalog(OkHttpClient()) {
     var http: OkHttpClient? = null
     @Volatile var offline = false
     val opened = CopyOnWriteArrayList<String>()
 
+    /** The next videos are live streams. */
+    @Volatile var live = false
+    @Volatile var captions = emptyList<com.keval.music.core.vids.Caption>()
     @Volatile var glances: com.keval.music.core.vids.Glances? = null
     /** Where a video's sound really comes from, for tests that load it. */
     @Volatile var sound: ((String) -> String)? = null
@@ -103,9 +125,10 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
         if (gone.any { id.startsWith(it) }) throw VidsException("This video can't be played here.")
         opened += id
         val v = Video(id, Samples.title(id, "Full title of $id"), Samples.channel(id, "Full channel"), "https://www.youtube.com/channel/UCfull", durationSec = 300)
+        if (live) return Watch(v.copy(live = true, durationSec = 0, views = 236), "", 1000, 5000, emptyList(), emptyList(), emptyList(), "", "", 0, "https://manifest.googlevideo.com/live", emptyList(), 0)
         sound?.let { url -> return Watch(v, "", 0, 0, emptyList(), emptyList(), emptyList(), url(id), "audio/wav", 128, "", emptyList(), 0) }
         val source = VideoSource(720, 30, "https://r1.googlevideo.com/v?id=$id", "video/mp4", "avc1.4d401f", false, Long.MAX_VALUE)
-        return Watch(v, "About it", 1200, 5000, emptyList(), (1..6).map { video("rel$it", "Everyone's next $it") }, listOf(source), "https://r1.googlevideo.com/a?id=$id", "audio/mp4", 128, "", emptyList(), 0, glances = glances)
+        return Watch(v, "About it", 1200, 5000, emptyList(), (1..6).map { video("rel$it", "Everyone's next $it") }, listOf(source), "https://r1.googlevideo.com/a?id=$id", "audio/mp4", 128, "", captions, 0, glances = glances)
     }
     override fun comments(id: String): Feed<Comment> = Feed(emptyList())
     override fun channel(url: String): ChannelPage { net(); return ChannelPage(Channel(url, "Channel"), "", "", listOf(ChannelTab.VIDEOS, ChannelTab.SHORTS)) }
@@ -141,6 +164,11 @@ class FakeMusic : com.keval.music.core.vids.MusicCatalog(OkHttpClient()) {
     }
     val asked = CopyOnWriteArrayList<String>()
     override fun search(query: String, filter: com.keval.music.core.vids.MusicFilter): MusicPage { net(); asked += query; if (query == "nothing at all") return MusicPage(emptyList()); if (query == "gehra hua") return gehra(); return MusicPage(listOf(MusicShelf("", listOf(MusicItem.Song(song(0, "found").copy(title = "$query song")), MusicItem.Group("MPREf", "$query album", "Album", "x"), MusicItem.Group("UCf", "$query singer", "Artist", "x"), MusicItem.Group("VLf", "$query list", "Playlist", "x")), rows = true))) }
+    @Volatile var plain: MusicPage? = null
+    override fun searchPlain(query: String): MusicPage = plain ?: search(query, com.keval.music.core.vids.MusicFilter.ALL)
+    override fun podcasts(): MusicPage { net(); return MusicPage(listOf(
+        MusicShelf("Popular shows", listOf("Morning stories", "The long talk", "Cricket today", "Science at night").mapIndexed { i, t -> MusicItem.Group("MPSPshow$i", t, "Somebody", "https://lh3.googleusercontent.com/show$i=w544-h544") }),
+        MusicShelf("Popular episodes", (1..3).map { MusicItem.Song(Video("episode$it".padEnd(11, '_'), "Episode $it: how rivers find their way to the sea", thumb = "https://i.ytimg.com/vi/e$it/hq.jpg"), made = MusicItem.Made.EPISODE, plays = "257K views · 1 hr") }))) }
     /** As YouTube Music answers: its video on top, other versions beside it, the song below. */
     private fun gehra(): MusicPage {
         fun x(id: String, title: String, by: String, made: MusicItem.Made, place: MusicItem.Place = MusicItem.Place.LIST) = MusicItem.Song(Video(id.padEnd(11, '_'), title, by, thumb = if (made == MusicItem.Made.SONG) "https://lh3.googleusercontent.com/$id=w544-h544" else ""), made = made, place = place, label = if (place == MusicItem.Place.MORE) (if ("Slowed" in title) "Remix" else if ("Acoustic" in title) "Cover" else "Live") else "")

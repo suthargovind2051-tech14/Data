@@ -22,7 +22,15 @@ data class Month(val key: String, val songs: List<Heard> = emptyList()) {
         songs.forEach { h -> SPLIT.split(h.video.channel.removeSuffix(" - Topic")).map { it.trim() }.filter { it.isNotBlank() }.distinct().forEach { n -> val k = n.lowercase(); by[k] = (by[k]?.first ?: n) to (by[k]?.second ?: 0L) + h.ms } }
         return by.values.sortedByDescending { it.second }
     }
-    private companion object { val SPLIT = Regex(",| & | x ") }
+    companion object {
+        /** A whole year out of its months, or null when nothing was heard in it. */
+        fun year(all: List<Month>, year: String): Month? {
+            val of = all.filter { it.key.startsWith("$year-") }.flatMap { it.songs }
+            if (of.isEmpty()) return null
+            return Month(year, of.groupBy { it.video.id }.values.map { l -> Heard(l.first().video, l.sumOf { it.ms }, l.sumOf { it.times }) })
+        }
+        private val SPLIT = Regex(",| & | x ")
+    }
 }
 
 /** Counts what you hear, month by month, in a file on the device; nothing of it is sent anywhere. */
@@ -50,7 +58,7 @@ class Months(private val file: File, private val now: () -> String) {
         val slim = Video(v.id, v.title.ifBlank { had?.video?.title.orEmpty() }, v.channel.ifBlank { had?.video?.channel.orEmpty() }, thumb = v.thumb.ifBlank { had?.video?.thumb.orEmpty() }, durationSec = v.durationSec)
         val new = Heard(slim, (had?.ms ?: 0) + ms, (had?.times ?: 0) + if (once) 1 else 0)
         val songs = (month.songs.filter { it.video.id != v.id } + new).let { l -> if (l.size > MOST) l.sortedByDescending { it.ms }.take(MOST - 50).let { k -> if (k.any { it.video.id == v.id }) k else k + new } else l }
-        all = (listOf(month.copy(songs = songs)) + all.filter { it.key != key }).sortedByDescending { it.key }.take(12)
+        all = (listOf(month.copy(songs = songs)) + all.filter { it.key != key }).sortedByDescending { it.key }.take(25)
         onChange(all)
         if (once) save()
     }

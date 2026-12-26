@@ -70,13 +70,29 @@ class Songs(val catalog: MusicCatalog, private val library: Library, private val
     }
     fun rest(token: String): Feed<MusicShelf> = catalog.more(token).feed()
     fun library(): Feed<MusicShelf> = Feed(catalog.library())
-    fun related(id: String): Feed<MusicShelf> = Feed(catalog.related(id))
+    fun related(id: String): Feed<MusicShelf> = if (id.startsWith(LocalSongs.MARK)) Feed(emptyList()) else Feed(catalog.related(id))
 
     fun search(q: String, filter: MusicFilter): Feed<MusicItem> {
         fun feed(p: MusicPage): Feed<MusicItem> = Feed(p.shelves.flatMap { it.items }.distinctBy { it.key }, p.next?.let { n -> { feed(catalog.searchMore(n)) } })
-        val f = feed(catalog.search(q, filter))
-        return if (filter == MusicFilter.ALL) Feed(MusicParse.found(f.items), if (f.hasMore) { { f.more() } } else null) else f
+        if (filter != MusicFilter.ALL) return feed(catalog.search(q, filter))
+        // Signed in, the account's answer sometimes has a singer or another song on top and misses the
+        // song everybody means, so everybody's answer is asked for beside it.
+        val plain = if (account.state.value.signedIn) java.util.concurrent.CompletableFuture.supplyAsync({ runCatching { catalog.searchPlain(q) }.getOrNull() }, beside) else null
+        val mine = runCatching { catalog.search(q, filter) }
+        // The right song is on top already: nobody waits for the other answer.
+        val sure = mine.getOrNull()?.let { m -> MusicParse.sure(m.shelves.flatMap { it.items }, q, m.meant) } == true
+        val everybody = runCatching { plain?.get(if (sure) 0 else if (mine.isSuccess) 4 else 15, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()
+        val p = mine.getOrElse { e -> everybody ?: throw e }
+        val f = feed(p)
+        val say = p.meant.ifBlank { everybody?.meant.orEmpty() }
+        if (say.isNotBlank() && !say.equals(q, ignoreCase = true)) meant[q] = say
+        // Still not on top: the list of songs alone knows it.
+        val songs = if (MusicParse.sure(f.items, q, say) || MusicParse.version(q).isNotEmpty()) emptyList() else runCatching { catalog.search(q, MusicFilter.SONGS).shelves.flatMap { it.items } }.getOrDefault(emptyList())
+        return Feed(MusicParse.found(f.items, q, say, everybody?.shelves?.flatMap { it.items }.orEmpty(), songs), if (f.hasMore) { { f.more() } } else null)
     }
+    /** "Did you mean", by what was searched for. */
+    val meant = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val beside = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r, "search").apply { isDaemon = true } }
 
     /** The words of [v], in time with the song where they're known; null when nobody has them. */
     fun words(v: Video): Lyrics? = known.get(v.id) ?: find(v)?.also { known.put(v.id, it) }
@@ -86,7 +102,7 @@ class Songs(val catalog: MusicCatalog, private val library: Library, private val
         val track = Track(v.id, v.title, v.channel, durationSec = v.durationSec)
         val timed = runCatching { lyrics.fetch(track) }.getOrNull()
         if (timed != null && timed.synced.isNotEmpty()) return timed
-        return timed ?: runCatching { catalog.words(v.id) }.getOrNull()?.let { Lyrics(plain = it) }
+        return timed ?: runCatching { if (v.local) null else catalog.words(v.id) }.getOrNull()?.let { Lyrics(plain = it) }
     }
 
     companion object {

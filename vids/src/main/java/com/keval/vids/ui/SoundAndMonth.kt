@@ -147,31 +147,36 @@ fun MonthScreen(nav: Nav) {
         else LazyColumn(Modifier.weight(1f)) {
             if (some.size > 1) item { ChipRow(some.map { monthName(it.key) + if (it.key.take(4) != some[0].key.take(4)) " " + it.key.take(4) else "" }, some.indexOf(m).let { i -> monthName(some[i].key) + if (some[i].key.take(4) != some[0].key.take(4)) " " + some[i].key.take(4) else "" }, onSelect = { l -> key = some.firstOrNull { l.startsWith(monthName(it.key)) && (l == monthName(it.key) || l.endsWith(it.key.take(4))) }?.key }, modifier = Modifier.padding(bottom = 14.dp)) }
             item { MonthCard(m, nav) }
-            val singers = m.singers.take(5)
-            if (singers.isNotEmpty()) {
-                item { Text("Top singers", style = Type.header, color = V.ink, modifier = Modifier.padding(start = 18.dp, top = 26.dp, bottom = 10.dp)) }
-                item { Column(Modifier.widthIn(max = 640.dp).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) { singers.forEachIndexed { i, (n, ms) -> SingerBar(i + 1, n, ms, singers[0].second) { nav.look(n) } } } }
-            }
-            val top = m.top.take(25)
-            item {
-                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 28.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Top songs", style = Type.header, color = V.ink, modifier = Modifier.weight(1f))
-                    Row(Modifier.press { nav.openSong(top[0].video, top.map { it.video }, "Your ${monthName(m.key)}") }.height(38.dp).clip(RoundedCornerShape(50)).background(V.on).padding(start = 10.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.PlayArrow, null, tint = V.onInk, modifier = Modifier.size(22.dp)); Text("Play all", style = Type.button, color = V.onInk, modifier = Modifier.padding(start = 3.dp))
-                    }
-                }
-            }
-            itemsIndexed(top, key = { _, h -> h.video.id }) { i, h ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${i + 1}", style = Type.rowTitle, color = V.ink2, modifier = Modifier.width(40.dp).padding(start = 18.dp))
-                    SongRow(h.video, onClick = { nav.openSong(h.video, top.map { it.video }, "Your ${monthName(m.key)}") }, onMore = { menu = h.video }, modifier = Modifier.weight(1f), note = if (h.times == 1) "once" else "${h.times} times")
-                }
-            }
-            item { Text("Counted on this device only, from half a minute of a song on. Private mode isn't counted.", style = Type.meta, color = V.ink2, modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) }
+            tops(m, "Your ${monthName(m.key)}", nav) { menu = it }
+            item { Text("Counted on this device only, from half a minute of a song on.", style = Type.meta, color = V.ink2, modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) }
             item { DockRoom() }
         }
     }
     menu?.let { SongMenu(it, nav) { menu = null } }
+}
+
+/** The singers and songs heard most. */
+internal fun androidx.compose.foundation.lazy.LazyListScope.tops(m: Month, name: String, nav: Nav, onMenu: (Video) -> Unit) {
+    val singers = m.singers.take(5)
+    if (singers.isNotEmpty()) {
+        item { Text("Top singers", style = Type.header, color = V.ink, modifier = Modifier.padding(start = 18.dp, top = 26.dp, bottom = 10.dp)) }
+        item { Column(Modifier.widthIn(max = 640.dp).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) { singers.forEachIndexed { i, (n, ms) -> SingerBar(i + 1, n, ms, singers[0].second) { nav.look(n) } } } }
+    }
+    val top = m.top.take(25)
+    item {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 28.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Top songs", style = Type.header, color = V.ink, modifier = Modifier.weight(1f))
+            Row(Modifier.press { nav.openSong(top[0].video, top.map { it.video }, name) }.height(38.dp).clip(RoundedCornerShape(50)).background(V.on).padding(start = 10.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = V.onInk, modifier = Modifier.size(22.dp)); Text("Play all", style = Type.button, color = V.onInk, modifier = Modifier.padding(start = 3.dp))
+            }
+        }
+    }
+    itemsIndexed(top, key = { _, h -> h.video.id }) { i, h ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${i + 1}", style = Type.rowTitle, color = V.ink2, modifier = Modifier.width(40.dp).padding(start = 18.dp))
+            SongRow(h.video, onClick = { nav.openSong(h.video, top.map { it.video }, name) }, onMore = { onMenu(h.video) }, modifier = Modifier.weight(1f), note = if (h.times == 1) "once" else "${h.times} times")
+        }
+    }
 }
 
 @Composable

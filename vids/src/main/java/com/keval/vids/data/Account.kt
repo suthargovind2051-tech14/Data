@@ -108,7 +108,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
 
     /** Songs, told to YouTube Music and never as videos. */
     val music = MusicSide(app, library, client, country, { vault.load() }, scope,
-        ready = { state.value.signedIn && !state.value.ended }, record = { recordSongs() && !quiet() }, mainHistory = { call { watchHistory(60) }.videos.map { it.id } }, toast = ::toast)
+        ready = { state.value.signedIn && !state.value.ended }, record = { recordSongs() }, mainHistory = { call { watchHistory(60) }.videos.map { it.id } }, toast = ::toast)
 
     private val syncLock = Mutex()
     /** True while something plays (the history helper waits until it stops). */

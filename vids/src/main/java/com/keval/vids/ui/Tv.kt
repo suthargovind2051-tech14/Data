@@ -161,7 +161,7 @@ private fun TvPages(nav: Nav, model: AppModel, host: Host) = TvScale {
                         Page.Settings, Page.Notifications -> TvSettings(nav)
                         Page.MusicSettings -> TvSettings(nav, music = true)
                         // Reached by touch only: on a TV these are choices in the settings and a row on You.
-                        Page.Sound, Page.MonthOf -> TvSettings(nav, music = true)
+                        Page.Sound, Page.MonthOf, is Page.YearOf, Page.Time, Page.OnPhone, Page.Podcasts -> TvSettings(nav, music = true)
                         Page.Played -> TvPlayed(nav)
                         Page.Update -> TvUpdate()
                         is Page.MusicOf -> TvMusicGroup(p.group, model, nav)
@@ -185,7 +185,7 @@ private fun TvPages(nav: Nav, model: AppModel, host: Host) = TvScale {
         // Never over a video, and not on top of the update page itself.
         val shorts = nav.tab == 1 && nav.stack.isEmpty()
         if (offer && !playing && !shorts && menu == null && nav.stack.lastOrNull() != Page.Update) TvOffer(nav)
-        if (VidsApp.app.settings.private.flow.collectAsState().value) PrivateSign(Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 30.dp), tv = true)
+        if (!nav.music && VidsApp.app.settings.private.flow.collectAsState().value) PrivateSign(Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 30.dp), tv = true)
     }
 }
 

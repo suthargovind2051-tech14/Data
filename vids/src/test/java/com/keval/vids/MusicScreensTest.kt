@@ -387,6 +387,8 @@ class MusicScreensTest {
         assertTrue(player.upNext.value.song)
         rule.runOnUiThread { nav.watchOpen = false; app.settings.private.value = true; app.settings.theme.value = 1 }
         rule.mainClock.advanceTimeBy(900); rule.waitForIdle(); shot("search-private")
+        assertFalse("private mode has no place in Music", seen("Turn off"))
+        rule.runOnUiThread { nav.pop(); nav.goTab(3) }; waitFor("the sign on the Video side") { seen("Turn off") }
         rule.onNodeWithText("Turn off").performClick(); rule.waitForIdle(); assertFalse(app.settings.private.value)
     }
 
@@ -412,7 +414,7 @@ class MusicScreensTest {
             for (i in 0 until 8) repeat(9 - i) { app.months.heard(app.music.song(i), 200_000L - i * 9_000, again = true) }
         }
         waitFor("the month") { seen("Song of the month") }
-        assertEquals("private isn't counted", 8, app.heardMonths.value[0].top[1].times)
+        assertEquals("private mode is for videos: songs always count", 9, app.heardMonths.value[0].top[1].times)
         shot("month"); assertTrue(seen("Top singers"))
         rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(hasText("Top singers"))).performScrollToNode(hasText("Play all")); rule.waitForIdle(); shot("month-songs")
         rule.onNodeWithText("Play all").performClick(); waitFor("they play") { player.upNext.value.queue.size == 8 && player.upNext.value.song }

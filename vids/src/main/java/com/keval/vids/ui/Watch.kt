@@ -1,5 +1,8 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -235,30 +238,36 @@ fun WatchScreen(nav: Nav, host: Host) {
     var left by remember(landscape, film) { mutableStateOf(!film) }
     val full = nav.fullscreen || (landscape && !left)
     var sheet by remember { mutableStateOf<String?>(null) }
+    // The shape of the picture, known once it plays.
+    val upright = rememberUpright(v)
+    // A stream filmed upright fills an upright screen by itself, with its chat over it.
+    var small by remember(v.id) { mutableStateOf(false) }
+    val tallLive = v.live && upright && !landscape && !film && !small
+    var locked by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
     val closeAt = with(LocalDensity.current) { 150.dp.toPx() }
     val tall = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
 
-    LaunchedEffect(full) { host.hideBars(full) }
+    LaunchedEffect(full, tallLive) { host.hideBars(full && !tallLive) }
     DisposableEffect(Unit) { nav.pull = 0f; onDispose { host.hideBars(false); nav.pull = 0f } }
     BackHandler {
-        if (full) { left = true; nav.fullscreen = false; host.setFullscreen(false) } else nav.watchOpen = false
+        if (full && !tallLive) { left = true; nav.fullscreen = false; host.setFullscreen(false) } else nav.watchOpen = false
     }
     fun toggleFull() {
         left = full
         nav.fullscreen = !full
-        host.setFullscreen(nav.fullscreen)
+        host.setFullscreen(nav.fullscreen, upright)
     }
 
-    if (full) {
+    if (tallLive) TallLive(v, nav, onSheet = { sheet = it }, onSmall = { small = true }) else if (full) {
         var pulled by remember { mutableFloatStateOf(0f) }
         Box(
             Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
                 detectVerticalDragGestures(onDragEnd = { if (pulled > closeAt * 0.8f) toggleFull(); pulled = 0f }, onDragCancel = { pulled = 0f }) { _, dy -> pulled += dy }
             },
         ) {
-            PlayerBox(Modifier.fillMaxSize(), fullscreen = true, onCollapse = { toggleFull() }, onFullscreen = { toggleFull() }, onSheet = { sheet = it })
+            PlayerBox(Modifier.fillMaxSize(), fullscreen = true, onCollapse = { toggleFull() }, onFullscreen = { toggleFull() }, onSheet = { if (it == "lock") locked = true else sheet = it }, locked = locked)
         }
     } else if (sideTabs) {
         // A wide screen out of full screen: the video and its details, with what's next beside it.
@@ -303,14 +312,22 @@ fun WatchScreen(nav: Nav, host: Host) {
                 },
             ) {
                 PlayerBox(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f), fullscreen = false,
-                    onCollapse = { nav.watchOpen = false }, onFullscreen = { toggleFull() }, onSheet = { sheet = it },
+                    // An upright video gets a taller box than a wide one.
+                    Modifier.fillMaxWidth().aspectRatio(if (upright) 0.98f else 16f / 9f), fullscreen = false,
+                    onCollapse = { nav.watchOpen = false }, onFullscreen = { if (upright && v.live) small = false else toggleFull() }, onSheet = { sheet = it },
                 )
             }
-            Box(Modifier.weight(1f).arrive(y = 36.dp, ms = 460)) { WatchDetails(v, nav, onSheet = { sheet = it }) }
+            Box(Modifier.weight(1f)) {
+                Ambient(player.watch.collectAsState().value?.glances, Modifier.fillMaxWidth().height(330.dp))
+                Box(Modifier.arrive(y = 36.dp, ms = 460)) { WatchDetails(v, nav, onSheet = { sheet = it }) }
+            }
         }
     }
+    if (locked) LockCover { locked = false }
     when (sheet) {
+        "lock" -> LaunchedEffect(Unit) { sheet = null; if (!full && !tallLive) toggleFull(); locked = true }
+        "sleep" -> SleepSheet(song = false) { sheet = null }
+        "transcript" -> TranscriptSheet { sheet = null }
         "settings" -> SettingsSheet(onDismiss = { sheet = null }, open = { sheet = it })
         "quality" -> QualitySheet(onDismiss = { sheet = null }, open = { sheet = it }, onSettings = { sheet = null; nav.push(Page.Settings) })
         "advanced" -> AdvancedSheet(onDismiss = { sheet = null })
@@ -318,7 +335,7 @@ fun WatchScreen(nav: Nav, host: Host) {
         "captions" -> CaptionsSheet(onDismiss = { sheet = null })
         "comments" -> CommentsSheet(v.id, onDismiss = { sheet = null })
         "tv" -> LaunchedEffect(Unit) { sheet = null; nav.tvOpen = true }
-        "description" -> DescriptionSheet(v, nav, onDismiss = { sheet = null })
+        "description" -> DescriptionSheet(v, nav, onDismiss = { sheet = null }, onTranscript = { sheet = "transcript" })
     }
 }
 
@@ -384,6 +401,8 @@ private fun PlayerBox(
     onCollapse: () -> Unit,
     onFullscreen: () -> Unit,
     onSheet: (String) -> Unit,
+    /** The screen is locked: no buttons show. */
+    locked: Boolean = false,
 ) {
     val app = VidsApp.app
     val player = app.player
@@ -412,6 +431,11 @@ private fun PlayerBox(
     var seekSide by remember { mutableIntStateOf(0) }
     var seekTotal by remember { mutableIntStateOf(0) }
     var seekKey by remember { mutableIntStateOf(0) }
+    // After skipping ahead: where people go back to most.
+    var peak by remember(video?.id) { mutableStateOf<Long?>(null) }
+    var peakKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(peakKey) { if (peak != null) { delay(4_000); peak = null } }
+    val replayed by player.replayed.collectAsState()
     val zoomScope = rememberCoroutineScope()
     val zoom = remember { ZoomState(zoomScope) }
     var ratio by remember { mutableFloatStateOf(exo.videoSize.let { if (it.height > 0) it.width * it.pixelWidthHeightRatio / it.height else 16f / 9f }) }
@@ -435,6 +459,7 @@ private fun PlayerBox(
             delay(250)
         }
     }
+    LaunchedEffect(locked) { if (locked) controls = false }
     LaunchedEffect(controls, playing, poke) { if (controls && playing) { delay(3_000); controls = false } }
     LaunchedEffect(seekKey) { if (seekSide != 0) { delay(700); seekSide = 0; seekTotal = 0 } }
 
@@ -445,11 +470,15 @@ private fun PlayerBox(
         seekSide = side
         seekKey++
         controls = false
+        if (side > 0) player.nextPeak()?.let { peak = it; peakKey++ }
     }
 
     Box(
         modifier.background(Color.Black).onGloballyPositioned { PictureAt.set(it.boundsInWindow()); zoom.measure(Size(it.size.width.toFloat(), it.size.height.toFloat()), ratio) }.clipToBounds().pinchToZoom(zoom).pointerInput(skipSec) {
             detectTapGestures(
+                // Held down it plays at 2x, until the finger lifts.
+                onLongPress = { player.hurry(true); if (player.hurried.value) { controls = false; hands.performHapticFeedback(HapticFeedbackType.LongPress) } },
+                onPress = { try { tryAwaitRelease() } finally { player.hurry(false) } },
                 onTap = { if (seekSide != 0) { seek(if (it.x < size.width / 2f) -1 else 1) } else { controls = !controls; poke++ } },
                 onDoubleTap = { o ->
                     when {
@@ -506,6 +535,7 @@ private fun PlayerBox(
                     }
                     if (fullscreen) Text(video?.title.orEmpty(), color = Color.White, style = Type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     else Spacer(Modifier.weight(1f))
+                    if (fullscreen) IconButton(onClick = { onSheet("lock") }) { Icon(Icons.Outlined.Lock, "Lock screen", tint = Color.White, modifier = Modifier.size(22.dp)) }
                     if (fullscreen) IconButton(onClick = { zoom.toggleFill() }) { Text(if (zoom.zoomed) "Fit" else "Fill", color = Color.White, style = Type.button) }
                     AutoplaySwitch(autoplay) { goesOn.value = !autoplay }
                     IconButton(onClick = { onSheet("tv") }) { Icon(Icons.Outlined.Tv, "Play on TV", tint = Color.White, modifier = Modifier.size(23.dp)) }
@@ -551,6 +581,11 @@ private fun PlayerBox(
                 }
             }
         }
+        // Over the line while you look for a place: what people watch again.
+        val lift by animateFloatAsState(if (controls && held != null) 1f else 0f, tween(180), label = "hill")
+        if (lift > 0f && dur > 0) replayed?.let { r ->
+            HeatHill(r, held ?: (pos.toFloat() / dur), Modifier.align(Alignment.BottomStart).padding(horizontal = if (fullscreen) 14.dp else 0.dp).padding(bottom = if (fullscreen) 31.dp else 3.dp).fillMaxWidth().height(if (fullscreen) 40.dp else 26.dp).graphicsLayer { alpha = lift; scaleY = lift; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) })
+        }
         // The red bar along the bottom edge: a scrubber while the controls show, a thin line otherwise.
         if (dur > 0 && watch?.hls.isNullOrBlank() && coming == null) {
             SeekBar(
@@ -572,7 +607,77 @@ private fun PlayerBox(
             )
         }
         SponsorSkipped(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (fullscreen) 78.dp else 54.dp))
+        HurryPill(Modifier.align(Alignment.TopCenter).padding(top = if (fullscreen) 24.dp else 14.dp))
+        JumpAhead(peak, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (fullscreen) 78.dp else 54.dp)) { peak?.let { exo.seekTo(it); pos = it }; peak = null }
         Coming(coming, Modifier.fillMaxSize())
+    }
+}
+
+/** The picture is taller than it's wide: a Short, or a video or stream filmed upright. */
+@Composable
+private fun rememberUpright(v: Video): Boolean = VidsApp.app.player.shape.collectAsState().value.let { if (it > 0f) it < 0.9f else v.short }
+
+/** A live stream filmed upright, as on YouTube: all of the screen, who it is on top, and the chat running over it. */
+@Composable
+private fun TallLive(v: Video, nav: Nav, onSheet: (String) -> Unit, onSmall: () -> Unit) {
+    val app = VidsApp.app
+    val player = app.player
+    val watch by player.watch.collectAsState()
+    val data by app.library.data.collectAsState()
+    val error by player.error.collectAsState()
+    val loading by player.loading.collectAsState()
+    val buffering by player.buffering.collectAsState()
+    val playing by player.playing.collectAsState()
+    val chat = rememberChat(v.id)
+    var talk by remember { mutableStateOf(true) }
+    var tapped by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tapped) { if (tapped > 0 && player.playing.value) { delay(2_200); tapped = 0 } }
+    Box(Modifier.fillMaxSize().background(Color.Black).onGloballyPositioned { PictureAt.set(it.boundsInWindow()) }) {
+        PlayerSurface(player.exo, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { tapped++ } })
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x99000000), 0.18f to Color.Transparent, 0.55f to Color.Transparent, 1f to Color(0xB3000000))))
+        if ((loading || buffering) && error == null) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.align(Alignment.Center).size(44.dp))
+        else if (error != null && error != "retry") Column(Modifier.align(Alignment.Center).padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(error.orEmpty(), color = Color.White, style = Type.body, textAlign = TextAlign.Center)
+            Text("Tap to retry", color = Color.White, style = Type.button, modifier = Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).background(Color(0x33FFFFFF)).clickable { player.retry() }.padding(horizontal = 16.dp, vertical = 8.dp))
+        } else AnimatedVisibility(tapped > 0 || !playing, enter = fadeIn(tween(120)), exit = fadeOut(tween(200)), modifier = Modifier.align(Alignment.Center)) {
+            Box(Modifier.size(68.dp).clip(CircleShape).background(Color(0x66000000)).press(to = 0.88f) { player.toggle(); tapped++ }, contentAlignment = Alignment.Center) { PlayPauseIcon(playing, Color.White, Modifier.size(44.dp)) }
+        }
+        val subscribed = data.subs.any { it.url.trimEnd('/') == v.channelUrl.trimEnd('/') }
+        val liked = data.likes(v.id)
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { nav.watchOpen = false }) { Icon(Icons.Rounded.KeyboardArrowDown, "Minimise", tint = Color.White, modifier = Modifier.size(30.dp)) }
+                Row(Modifier.weight(1f).clickable(enabled = v.channelUrl.isNotBlank()) { nav.openChannel(v.channelUrl, v.channel) }, verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(v.channelAvatar, v.channel, 36.dp)
+                    Column(Modifier.padding(start = 9.dp)) {
+                        Text(v.channel, color = Color.White, style = Type.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(V.red))
+                            val likes = watch?.likes?.takeIf { it >= 0 }?.let { VidsText.count(it + if (liked) 1 else 0) + " likes" }
+                            Text("  " + listOfNotNull(VidsText.watching(v.views).ifBlank { "Live" }, likes).joinToString(" · "), color = Color(0xE6FFFFFF), style = Type.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (v.channelUrl.isNotBlank()) Text(
+                    if (subscribed) "Subscribed" else "Subscribe", color = if (subscribed) Color.White else Color.Black, style = Type.button,
+                    modifier = Modifier.padding(horizontal = 4.dp).press { app.library.toggleSub(Channel(v.channelUrl, v.channel, v.channelAvatar, watch?.subscribers ?: -1, v.verified)) }.clip(RoundedCornerShape(50)).background(if (subscribed) Color(0x40FFFFFF) else Color.White).padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+                IconButton(onClick = { onSheet("settings") }) { Icon(Icons.Outlined.Settings, "Settings", tint = Color.White, modifier = Modifier.size(23.dp)) }
+            }
+            Spacer(Modifier.weight(1f))
+            if (talk) ChatList(chat, over = true, Modifier.fillMaxWidth().fillMaxHeight(0.42f).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+                drawContent(); drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            })
+            if (talk && chat.note.isNotBlank()) Text(chat.note, color = Color(0xD9FFFFFF), style = Type.meta, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+            Text(v.title, color = Color.White, style = Type.cardTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().clickable { onSheet("description") }.padding(horizontal = 14.dp, vertical = 8.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (talk) "Hide chat" else "Show chat", color = Color.White, style = Type.button, modifier = Modifier.padding(start = 8.dp).press { talk = !talk }.clip(RoundedCornerShape(50)).background(Color(0x40FFFFFF)).padding(horizontal = 16.dp, vertical = 9.dp))
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { app.library.toggleLiked(v) }) { Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, "Like", tint = Color.White, modifier = Modifier.size(23.dp).hop(liked)) }
+                IconButton(onClick = { onSheet("tv") }) { Icon(Icons.Outlined.Tv, "Play on TV", tint = Color.White, modifier = Modifier.size(23.dp)) }
+                IconButton(onClick = onSmall) { Icon(Icons.Rounded.FullscreenExit, "Leave full screen", tint = Color.White, modifier = Modifier.size(27.dp)) }
+            }
+        }
     }
 }
 
@@ -809,7 +914,8 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
                 }
             }
         }
-        if (!v.live) item(key = "comments") {
+        if (v.live) item(key = "chat") { ChatCard(v.id) }
+        else item(key = "comments") {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(V.chip).clickable { onSheet("comments") }.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -985,6 +1091,9 @@ private fun SettingsSheet(onDismiss: () -> Unit, open: (String) -> Unit) {
         }
         ValueRow(Icons.Outlined.Tune, "Quality", quality) { open("quality") }
         ValueRow(Icons.Outlined.SlowMotionVideo, "Playback speed", if (speed == 1f) "Normal" else speedText(speed)) { open("speed") }
+        val song = player.upNext.collectAsState().value.song
+        ValueRow(Icons.Outlined.Bedtime, "Sleep timer", sleepWords(song)) { open("sleep") }
+        ValueRow(Icons.Outlined.Lock, "Lock screen", "Touches do nothing") { open("lock") }
         ValueRow(Icons.Outlined.ClosedCaption, "Captions", caption?.let { it.language + if (it.auto) " (auto-generated)" else "" } ?: "Off") { open("captions") }
         Row(Modifier.fillMaxWidth().clickable { player.setLoop(!loop) }.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Repeat, null, tint = V.ink, modifier = Modifier.size(24.dp))
@@ -1101,7 +1210,7 @@ private fun CaptionsSheet(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun DescriptionSheet(v: Video, nav: Nav, onDismiss: () -> Unit) {
+private fun DescriptionSheet(v: Video, nav: Nav, onDismiss: () -> Unit, onTranscript: () -> Unit) {
     val player = VidsApp.app.player
     val watch by player.watch.collectAsState()
     val w = watch
@@ -1120,6 +1229,12 @@ private fun DescriptionSheet(v: Video, nav: Nav, onDismiss: () -> Unit) {
                         Stat(if (v.views >= 0) NumberFormat.getIntegerInstance().format(v.views) else "", if (v.live) "Watching now" else "Views")
                         val date = v.uploadedAt.takeIf { it > 0 }?.let { Date(it) }
                         Stat(date?.let { SimpleDateFormat("d MMM", Locale.getDefault()).format(it) } ?: v.uploaded, date?.let { SimpleDateFormat("yyyy", Locale.getDefault()).format(it) } ?: "")
+                    }
+                }
+                if (!v.live) item {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(RoundedCornerShape(14.dp)).background(V.chip).clickable(onClick = onTranscript).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text("Transcript", style = Type.rowTitle, color = V.ink); Text("Read what's said, and look for a word", style = Type.meta, color = V.ink2) }
+                        Icon(Icons.Rounded.KeyboardArrowRight, null, tint = V.ink2)
                     }
                 }
                 item {

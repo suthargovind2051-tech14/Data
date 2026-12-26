@@ -128,10 +128,10 @@ class MusicTest {
             card("vid________", "Gehra Hua", "Video • Arijit Singh, Armaan Khan • 422M views • 3:51", "OMV", one("mix________", "Gehra Hua (Slowed + Reverb)", "SR Lofi • 175K views • 4:26", "UGC") + "," + one("cov________", "Gehra Hua - Female Acoustic", "Shruti • 2:34", "UGC")),
             row("vocals_____", "Gehra Hua - Vocals Only", "Song • Arijit Singh", "ATV"), row("song_______", "Gehra Hua (From 'Dhurandhar')", "Song • Shashwat Sachdev & Arijit Singh", "ATV"), row("up_________", "Gehra Hua lyrics", "Video • Somebody • 3.2M views", "UGC"), row("ep_________", "A talk", "Episode • Feb 14 • Somebody", "PODCAST_EPISODE"),
         ).map { it as MusicItem.Song }
-        assertEquals(listOf("song", "mix", "cov", "vid", "vocals", "up"), l.map { it.video.id.trimEnd('_') })
-        assertEquals(listOf(MusicItem.Place.CARD, MusicItem.Place.MORE, MusicItem.Place.MORE, MusicItem.Place.LIST, MusicItem.Place.LIST, MusicItem.Place.LIST), l.map { it.place })
-        assertEquals(listOf("", "Remix", "Cover", "", "", ""), l.map { it.label })
-        assertEquals(listOf(MusicItem.Made.SONG, MusicItem.Made.UPLOAD, MusicItem.Made.UPLOAD, MusicItem.Made.VIDEO, MusicItem.Made.SONG, MusicItem.Made.UPLOAD), l.map { it.made })
+        assertEquals(listOf("song", "mix", "cov", "vid", "vocals", "up", "ep"), l.map { it.video.id.trimEnd('_') })
+        assertEquals(listOf(MusicItem.Place.CARD, MusicItem.Place.MORE, MusicItem.Place.MORE, MusicItem.Place.LIST, MusicItem.Place.LIST, MusicItem.Place.LIST, MusicItem.Place.LIST), l.map { it.place })
+        assertEquals(listOf("", "Remix", "Cover", "", "", "", ""), l.map { it.label })
+        assertEquals(listOf(MusicItem.Made.SONG, MusicItem.Made.UPLOAD, MusicItem.Made.UPLOAD, MusicItem.Made.VIDEO, MusicItem.Made.SONG, MusicItem.Made.UPLOAD, MusicItem.Made.EPISODE), l.map { it.made })
         assertEquals("Shashwat Sachdev & Arijit Singh", l[0].sub)
     }
 
@@ -148,5 +148,58 @@ class MusicTest {
         val l = found(top, row("song_______", "Tum Hi Ho", "Song • Arijit Singh", "ATV")).map { it as MusicItem.Song }
         assertEquals(listOf("song_______", "slow_______", "Umqb9KENgmk"), l.map { it.video.id }); assertEquals("Arijit Singh", l[2].sub)
         assertEquals("Umqb9KENgmk", (found(top, row("other______", "Else", "Song • Y", "ATV"))[0] as MusicItem.Song).video.id)
+    }
+
+    private fun items(json: String) = MusicParse.page(Json.parseToJsonElement("""{"contents":[$json]}""") as JsonObject).shelves.flatMap { it.items }
+    private fun names(l: List<MusicItem>) = l.map { (it as? MusicItem.Song)?.video?.id?.trimEnd('_') ?: it.title }
+    private fun singer(name: String, vararg songs: String) = """{"musicCardShelfRenderer":{"title":{"runs":[{"text":"$name","navigationEndpoint":{"browseEndpoint":{"browseId":"UCx"}}}]},"subtitle":{"runs":[{"text":"Artist"}]},"contents":[${songs.joinToString(",")}]}}"""
+    private fun rel(id: String, title: String, by: String, plays: String) = row(id.padEnd(11, '_'), title, "Song • $by • $plays", "ATV")
+
+    /** The owner's screenshots of 26 December 2026: the account's answer had a singer on top and the song nowhere. */
+    @Test fun `the song everybody means takes the card when the account's answer misses it`() {
+        val mine = items(singer("Cigarettes After Sex", one("sweet______", "Sweet", "Song", "ATV"), one("cry________", "Cry", "Song", "ATV")) + "," + rel("jaid", "Cigarettes", "Jaid Joice", "1M plays") + "," + rel("tsew", "Cigarette", "Tsew The Kid", "20M plays"))
+        val plain = items(card("vid________", "Cigarette", "Video • Mr. Doss & Farhan Khan • 3.9M views • 3:41", "OMV", one("smoke______", "Smoke", "X", "UGC")) + "," + rel("farhan", "Cigarette", "Farhan Khan & Mr Doss", "9.9M plays") + "," + rel("shaya", "Cigarette", "Shaya Zamora", "7.4M plays") + "," + row("legacy_____", "CIGARETTE - Farhan Khan | Legacy | Alif Laila", "Video • Farhan Khan • 2.7M views", "OMV"))
+        val l = MusicParse.found(mine, "cigarette", "", plain)
+        assertEquals(listOf("farhan", "Cigarettes After Sex", "vid", "legacy", "sweet", "cry", "jaid", "tsew", "shaya"), names(l))
+        assertEquals(MusicItem.Place.CARD, (l[0] as MusicItem.Song).place); assertEquals("9.9M plays", (l[0] as MusicItem.Song).plays)
+        assertEquals("Cigarettes After Sex", (l[4] as MusicItem.Song).sub, "songs beside a singer say whose they are")
+        assertEquals(1, l.count { (it as? MusicItem.Song)?.place == MusicItem.Place.CARD })
+        // Without everybody's answer it's the most played one of that name.
+        assertEquals("tsew", names(MusicParse.found(mine, "cigarette")).first())
+        // The list of songs alone has the last word, as when everybody's answer is about something else.
+        val songs = items(rel("farhan", "Cigarette", "Farhan Khan", "9.9M plays") + "," + rel("nineteen", "Aakhiri Cigarette", "THE 9TEEN", "30M plays"))
+        assertEquals("farhan", names(MusicParse.found(mine, "cigarette", "", items(card("night______", "CIGARETTE", "Song • Night Lovell", "ATV", one("smoke______", "Smoke", "X", "UGC"))), songs)).first())
+        assertEquals(false, MusicParse.sure(mine, "cigarette")); assertTrue(MusicParse.sure(mine, "cigarettes after sex")); assertTrue(MusicParse.sure(l, "Cigarette"))
+    }
+
+    @Test fun `another song on top gives way, and not to a cover`() {
+        val more = one("slow_______", "Tum Hi Ho (Slowed + Reverb)", "Vansh Lofi • 64M views • 5:16", "UGC")
+        val mine = items(card("aashiqui___", "Tu Hi Hai Aashiqui", "Song • Arijit Singh", "ATV", more) + "," + rel("irfan", "Tum Hi Ho", "Mohammed Irfan", "2M plays"))
+        val ep = """{"musicResponsiveListItemRenderer":{"overlay":{"x":{"watchEndpoint":{"videoId":"official___"}}},"navigationEndpoint":{"browseEndpoint":{"browseId":"MPEDofficial"}},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Tum Hi Ho"}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Episode"},{"text":" • "},{"text":"Mar 23, 2013"},{"text":" • "},{"text":"Arijit Singh"}]}}}]}}"""
+        val plain = items(rel("arijit", "Tum Hi Ho", "Arijit Singh", "1.3B plays") + """,{"itemSectionRenderer":{"contents":[$ep]}}""")
+        val l = MusicParse.found(mine, "tum hi ho", "", plain)
+        assertEquals(listOf("arijit", "slow", "aashiqui", "official", "irfan"), names(l))
+        (l[3] as MusicItem.Song).let { assertEquals(MusicItem.Made.EPISODE, it.made); assertEquals("Arijit Singh", it.sub) }
+        assertEquals(MusicItem.Place.MORE, (l[1] as MusicItem.Song).place); assertEquals("Remix", (l[1] as MusicItem.Song).label)
+    }
+
+    @Test fun `did you mean, singers and versions`() {
+        val p = MusicParse.page(Json.parseToJsonElement("""{"contents":[{"itemSectionRenderer":{"contents":[{"didYouMeanRenderer":{"correctedQuery":{"runs":[{"text":"kal ho naa ho"}]}}}]}},${rel("kal", "Kal Ho Naa Ho", "Sonu Nigam", "595M plays")},${rel("sad", "Kal Ho Naa Ho (Sad)", "Alka Yagnik", "9M plays")}]}""") as JsonObject)
+        assertEquals("kal ho naa ho", p.meant)
+        assertEquals("kal", names(MusicParse.found(p.shelves.flatMap { it.items }, "kal ho na ho", p.meant)).first())
+        assertEquals("Arijit Singh", names(MusicParse.found(items(singer("Arijit Singh", one("x__________", "Arijit Singh", "Song", "ATV"))), "arijit singh")).first())
+        val l = items(rel("plain", "Tum Hi Ho", "Arijit Singh", "1B plays") + "," + rel("live", "Tum Hi Ho (Live)", "Arijit Singh", "1M plays"))
+        assertEquals("live", names(MusicParse.found(l, "tum hi ho live")).first())
+        assertEquals("plain", names(MusicParse.found(l, "tum hi ho arijit singh")).first())
+        assertEquals(listOf("plain", "live"), names(MusicParse.found(l, "songs for a rainy evening")), "words, not a name: as YouTube Music has it")
+    }
+
+    @Test fun `podcasts only where they belong`() {
+        val j = Json.parseToJsonElement("""{"contents":[{"musicCarouselShelfRenderer":{"header":{"h":{"title":{"runs":[{"text":"Popular shows"}]}}},"contents":[{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"A show"}]},"subtitle":{"runs":[{"text":"Somebody"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"MPSPPL1"}}}}]}},
+            {"musicCarouselShelfRenderer":{"header":{"h":{"title":{"runs":[{"text":"Popular episodes"}]}}},"contents":[{"musicMultiRowListItemRenderer":{"onTap":{"watchEndpoint":{"videoId":"episode____"}},"title":{"runs":[{"text":"One"}]},"subtitle":{"runs":[{"text":"257K views"},{"text":" • "}]},"playbackProgress":{"musicPlaybackProgressRenderer":{"durationText":{"runs":[{"text":" • "},{"text":"1 hr 12 min"}]}}}}}]}}]}""") as JsonObject
+        val p = MusicParse.page(j, podcasts = true)
+        assertEquals(MusicItem.Kind.PODCAST, (p.shelves[0].items[0] as MusicItem.Group).kind)
+        (p.shelves[1].items[0] as MusicItem.Song).let { assertEquals(4_320, it.video.durationSec); assertEquals("257K views · 1 hr 12 min", it.plays) }
+        assertTrue(MusicParse.page(j).shelves.isEmpty())
     }
 }

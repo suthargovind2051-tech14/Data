@@ -63,12 +63,18 @@ open class VidsApp : Application() {
     val receiver by lazy { com.keval.vids.tv.TvReceiver(this) }
     /** What you heard, month by month; only on this device. */
     val months by lazy { com.keval.music.core.vids.Months(File(filesDir, "months.json")) { java.time.YearMonth.now().toString() }.also { m -> heardMonths.value = m.all; m.onChange = { heardMonths.value = it } } }
+    /** Live chats, posts and what people watch again. */
+    open val extras by lazy { com.keval.music.core.vids.Extras(http, country(this)) }
+    /** How long you watched, day by day. */
+    val clock by lazy { com.keval.vids.data.Clock(File(filesDir, "clock.txt")) }
     val heardMonths = kotlinx.coroutines.flow.MutableStateFlow<List<com.keval.music.core.vids.Month>>(emptyList())
     private val made = lazy {
         VidsPlayer(this, catalog, library, settings, account) { songs.catalog }.also { p ->
             val list = com.keval.music.core.vids.Sponsors(http)
             p.sponsors = list::of
-            p.heard = { v, ms -> if (!settings.private.value) months.heard(v, ms) }
+            p.heard = { v, ms -> months.heard(v, ms) }
+            p.graph = extras::replayed
+            p.ticked = { ms, song -> clock.played(ms, song, android.os.SystemClock.elapsedRealtime()) }
             com.keval.vids.widget.PlayerWidget.follow(this, p, scope)
             p.toTv = { !p.inCar && remote.on }
             p.elsewhere = { v, l, ms, song, title -> !p.inCar && remote.send(v, l, ms ?: 0, song, title) }
@@ -81,7 +87,7 @@ open class VidsApp : Application() {
     val speaker by lazy { com.keval.vids.player.Speaker(this) }
 
     /** YouTube Music (a stand-in in tests). */
-    open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country, quiet = { settings.private.value })
+    open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country)
 
     /** Goes up when Home has to be loaded again, because a setting changed what's on it. */
     val homeAgain = kotlinx.coroutines.flow.MutableStateFlow(0)

@@ -153,7 +153,7 @@ fun SearchScreen(model: AppModel, nav: Nav, host: Host) {
             }
         } else if (found != null) {
             ChipRow(MusicFilter.entries.map { it.label }, kind.label, onSelect = { l -> kind = MusicFilter.entries.first { it.label == l } }, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-            MusicResults(found, list, nav, Modifier.weight(1f))
+            MusicResults(found, list, nav, Modifier.weight(1f), meant = if (found.loaded && kind == MusicFilter.ALL) app.songs.meant[query.orEmpty()].orEmpty() else "") { submit(app.songs.meant[query.orEmpty()].orEmpty()) }
         } else if (pager != null) {
             ChipRow(SearchFilter.entries.map { it.label }, filter.label, onSelect = { l -> filter = SearchFilter.entries.first { it.label == l } }, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
             LazyColumn(state = list, modifier = Modifier.weight(1f)) {

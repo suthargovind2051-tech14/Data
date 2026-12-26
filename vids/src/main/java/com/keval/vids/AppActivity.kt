@@ -232,6 +232,9 @@ class AppActivity : ComponentActivity(), Host {
         }
     }
 
+    /** Asked for in drive mode: nothing opens over the big buttons, it just plays. */
+    fun driveAsk(words: String) = heard(words) { q -> playAsked(CarVoice.reply(CarAsk.Search(q), BuildConfig.APP_NAME)) { menus.voice(CarAsk.Search(q)) } }
+
     /** The microphone or search button on a remote or a keyboard. */
     private fun listen() {
         if (Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(packageManager) == null) nav.look(null)
@@ -345,6 +348,10 @@ class AppActivity : ComponentActivity(), Host {
     }
 
     // ---- Host ----
+
+    override fun setFullscreen(on: Boolean, upright: Boolean) {
+        if (!on || !upright || isTv) setFullscreen(on) else hideBars(true)
+    }
 
     override fun setFullscreen(on: Boolean) {
         if (isTv) return

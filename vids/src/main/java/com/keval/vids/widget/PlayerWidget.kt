@@ -75,7 +75,7 @@ class PlayerWidget : AppWidgetProvider() {
         internal fun shownNow(): Shown {
             val app = VidsApp.app
             app.playerNow?.let { p -> p.video.value?.let { return Shown(it, p.playing.value) } }
-            return Shown(if (app.settings.private.value) null else app.library.data.value.songs.firstOrNull(), false)
+            return Shown(app.library.data.value.songs.firstOrNull(), false)
         }
 
         /** Keeps it in step with the player for as long as the app runs. */

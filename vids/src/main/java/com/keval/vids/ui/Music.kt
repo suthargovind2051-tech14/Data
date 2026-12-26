@@ -1,5 +1,8 @@
 package com.keval.vids.ui
 
+import com.keval.vids.data.local
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.LinearEasing
@@ -366,7 +369,7 @@ private fun LazyListScope.videosAndLists(all: List<MusicItem>, columns: Int, nav
 
 @Composable
 private fun MusicLine(i: MusicItem, nav: Nav, onMenu: (Video) -> Unit) = when (i) {
-    is MusicItem.Song -> SongRow(i.video, onClick = { nav.openSong(i.video) }, onMore = { onMenu(i.video) })
+    is MusicItem.Song -> if (i.made == MusicItem.Made.EPISODE) EpisodeRow(i, nav) else SongRow(i.video, onClick = { nav.openSong(i.video) }, onMore = { onMenu(i.video) })
     is MusicItem.Group -> GroupRow(i) { nav.openMusic(i) }
 }
 
@@ -458,11 +461,16 @@ private fun BigPill(icon: ImageVector, text: String, on: Boolean, modifier: Modi
 
 /** What a search found on the Music side. */
 @Composable
-fun MusicResults(pager: Pager<MusicItem>, list: LazyListState, nav: Nav, modifier: Modifier) {
+fun MusicResults(pager: Pager<MusicItem>, list: LazyListState, nav: Nav, modifier: Modifier, meant: String = "", onMeant: () -> Unit = {}) {
     var menu by remember { mutableStateOf<Video?>(null) }
     val card = pager.items.firstOrNull()?.let { it as? MusicItem.Song }?.takeIf { it.place == MusicItem.Place.CARD }
     val more = if (card == null) emptyList() else pager.items.filterIsInstance<MusicItem.Song>().filter { it.place == MusicItem.Place.MORE }
     LazyColumn(state = list, modifier = modifier) {
+        if (meant.isNotBlank()) item(key = "meant") {
+            Row(Modifier.fillMaxWidth().clickable(onClick = onMeant).padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp)) {
+                Text("Did you mean: ", style = Type.body.copy(fontSize = 16.sp), color = V.ink2); Text(meant, style = Type.cardTitle.copy(fontSize = 16.sp), color = V.link, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         if (card != null) item(key = "card") { TopCard(card, more, nav) { menu = it } }
         items(pager.items.filter { it !== card && it !in more }, key = { it.key }) { i ->
             if (i is MusicItem.Song) FoundRow(i, nav) { menu = i.video } else MusicLine(i, nav) { menu = it }
@@ -514,8 +522,9 @@ private fun FoundRow(i: MusicItem.Song, nav: Nav, big: Boolean = false, onMore: 
             Text(v.title, style = Type.rowTitle, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (i.label.isNotBlank()) Text(i.label.uppercase(), style = Type.meta.copy(fontSize = 10.5.sp, fontWeight = Type.button.fontWeight), color = V.bg, maxLines = 1, modifier = Modifier.padding(end = 7.dp).clip(RoundedCornerShape(3.dp)).background(V.ink2).padding(horizontal = 5.dp, vertical = 1.dp))
-                val kind = if (i.place == MusicItem.Place.MORE) "" else if (wide) "Video" else "Song"
-                Text(listOf(kind, v.channel).filter { it.isNotBlank() }.joinToString(" • "), style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val kind = if (i.place == MusicItem.Place.MORE) "" else if (i.made == MusicItem.Made.EPISODE) "Episode" else if (wide) "Video" else "Song"
+                val beside = if (big) listOf(VidsText.duration(v.durationSec), i.plays) else if (i.place == MusicItem.Place.MORE) listOf(VidsText.duration(v.durationSec)) else emptyList()
+                Text((listOf(kind, v.channel) + beside).filter { it.isNotBlank() }.joinToString(" • "), style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onMore), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MoreVert, "More", tint = V.ink, modifier = Modifier.size(20.dp)) }
@@ -543,6 +552,8 @@ fun SongMenu(v: Video, nav: Nav, onDismiss: () -> Unit) {
     val now by app.player.video.collectAsState()
     var saving by remember { mutableStateOf(false) }
     if (saving) { SaveSheet(v, onDismiss = onDismiss); return }
+    var sleeping by remember { mutableStateOf(false) }
+    if (sleeping) { SleepSheet(song = true, onDismiss = onDismiss); return }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = V.sheet) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 10.dp)) {
             Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -552,16 +563,18 @@ fun SongMenu(v: Video, nav: Nav, onDismiss: () -> Unit) {
                     Text(v.channel, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (now?.id == v.id) SheetRow(Icons.Outlined.Bedtime, sleepWords(true).let { if (it == "Off") "Sleep timer" else "Sleep timer: $it" }) { sleeping = true }
+            if (now?.id == v.id) SheetRow(Icons.Outlined.DirectionsCar, "Drive mode") { onDismiss(); nav.watchOpen = false; nav.drive = true }
             if (now?.id == v.id) SheetRow(Icons.Outlined.GraphicEq, "Equaliser") { onDismiss(); nav.watchOpen = false; nav.push(Page.Sound) }
-            SheetRow(Icons.Outlined.Radio, "Start radio") { onDismiss(); nav.openSong(v, radio = true) }
+            if (!v.local) SheetRow(Icons.Outlined.Radio, "Start radio") { onDismiss(); nav.openSong(v, radio = true) }
             if (now != null && now?.id != v.id) {
                 SheetRow(Icons.AutoMirrored.Outlined.PlaylistPlay, "Play next") { app.player.playNext(v); onDismiss() }
                 SheetRow(Icons.AutoMirrored.Outlined.QueueMusic, "Add to queue") { app.player.enqueue(listOf(v)); onDismiss() }
             }
             val liked = data.likes(v.id)
-            SheetRow(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Remove from liked" else "Like") { app.library.toggleLiked(v, song = true); onDismiss() }
-            SheetRow(Icons.AutoMirrored.Outlined.PlaylistAdd, "Save to playlist") { saving = true }
-            SheetRow(Icons.Outlined.Share, "Share") { share(ctx, v.title, "https://music.youtube.com/watch?v=${v.id}"); onDismiss() }
+            if (!v.local) SheetRow(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Remove from liked" else "Like") { app.library.toggleLiked(v, song = true); onDismiss() }
+            if (!v.local) SheetRow(Icons.AutoMirrored.Outlined.PlaylistAdd, "Save to playlist") { saving = true }
+            if (!v.local) SheetRow(Icons.Outlined.Share, "Share") { share(ctx, v.title, "https://music.youtube.com/watch?v=${v.id}"); onDismiss() }
             SheetRow(Icons.Outlined.Settings, "Music settings") { onDismiss(); nav.push(Page.MusicSettings) }
         }
     }

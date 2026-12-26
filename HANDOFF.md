@@ -22,7 +22,7 @@ Duet plays YouTube videos without ads, on phones, tablets, rear seat screens tha
 |---|---|
 | App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.122, versionCode 122 |
+| This version | 1.0.123, versionCode 123 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -33,21 +33,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 
 **The owner's list (nothing here is built yet, 26 December 2026)**
 
-**Confirmed, from 1.0.123 on:**
-1. **Private mode only on the Video side:** gone from the Music settings, and songs are never held back by it. In the Video settings a new switch, off by default: show the private mode button. When it's shown, a button at the top of the Video side turns private mode on (closed eye, highlighted) and off (normal). The owner's pick ("4 ghost, A beside bell"): a ghost, beside the bell; white circle behind it while on. Check it on narrow screens. With the button showing, the small sign at the bottom goes; without the button the sign stays. The drawing: outline ghost in a 24 box, `M5 20V10.5a7 7 0 0 1 14 0V20l-2.35-1.7L14.3 20 12 18.3 9.7 20l-2.35-1.7Z`, stroke 1.9, eyes at 9.5,11 and 14.5,11, radius 1.3.
-2. **Search on the Music side must give what YouTube Music's own app gives** (the owner's screenshots of both, 26 December 2026, on 1.0.121 or later):
-   - "cigarette": YouTube Music has the song "Cigarette" (Farhan Khan & Mr Doss) in the card, then the artist Cigarettes After Sex, two Farhan Khan videos, Jaid Joice, Isaac Pedersen, Sweet, Cry. Duet's All has no card, the artist first and Farhan Khan nowhere, though he is first under Songs.
-   - "tum hi ho": the card must be Tum Hi Ho (Arijit Singh), then AGAR TUM SAATH HO, the "Episode" Tum Hi Ho, Tum Hi Ho (Arijit Singh). Duet's card is another song, "Tu Hi Hai Aashiqui", and the real one is missing from what shows.
-   - "kal ho na ho": "Did you mean: kal ho naa ho" above the card; Duet never shows it (not parsed).
-   - Seen in the code: songs listed under an artist's card come without their singer ("Sweet, Song"); rows marked "Episode" are thrown away (`MusicParse`), so the official Tum Hi Ho video is lost; the card has no length or number of plays.
-   - Likely, not proven: Duet asks as YouTube Music's website (`YtSite.MUSIC`, WEB_REMIX), and the phone app gets another order. To compare with live answers first. YouTube refused searches from the build machine that day (403, "Sorry" page). Safety net whatever the answer: when the card isn't a song with the searched name, the first match under Songs whose name is what was typed takes the card. The same pick must hold for voice and Android Auto (`CarSongs.best`).
-
-3. **Upright live streams, as on YouTube** (the owner's recording, 26 December 2026): a stream filmed upright shows as a small strip in a 16:9 box, and full screen turns the phone sideways (`PlayerBox` in `ui/Watch.kt` always takes 16:9; `setFullscreen` in `AppActivity`). Wanted, as in YouTube's app: it opens upright over the whole screen, with the channel, how many watch, likes and Subscribe on top, and the live chat running over the lower part, new messages by themselves. Reading works signed out (`live_chat/get_live_chat`); writing and the heart need the account and a test, and "Subscribers-only mode" has to be said. Sideways streams keep the normal page, with the chat under the video. Other upright videos: full screen stays upright too.
-
-4. **Everything from the "Possible" group** ("Add possible points to confirmed list", 26 December 2026):
-   - Video: hold for 2x; lock screen; sleep timer; silent autoplay while scrolling; stable volume (Android 9 and up); ambient mode; time watched and break reminders (Duet's own time); most replayed graph (only where YouTube has one); jump ahead (our own, from that graph); live chat to read (with point 3); a channel's posts to read; transcript made from captions.
-   - Music: full screen lyrics (moving when timed); lyrics as a picture to share; sleep timer; drive mode; songs stored on the phone (asks for permission); yearly recap (our own, from `months.json`, counted from 1.0.122); a podcast section (FEmusic_non_music_audio).
-   - The "Likely, needs a test" group isn't confirmed. All of it goes into one version, 1.0.123 ("Put all points in 1 build 123").
+**Confirmed:** nothing left; all of it is in 1.0.123.
 
 **Checked 26 December 2026, what of YouTube and YouTube Music could be added :** answers from YouTube, signed out: the most replayed graph (`next`, MARKER_TYPE_HEATMAP, 100 points), live chat (`live_chat/get_live_chat`), a channel's posts (backstagePostRenderer), Music's podcasts (FEmusic_non_music_audio) and taste page (FEmusic_tastebuilder) all come. `get_transcript` answered 400 (captions can serve instead); FEmusic_immersive for Samples 400. Not tried, as they need an account: Not interested, the bell, liking comments, renaming and ordering playlists. Left out: downloads (YouTube's terms), casting to YouTube's receiver, AI features, humming, 1080p Premium and 256 kbps without Premium.
 **Search again, same day, signed out, India:** "cigarette" has Mr. Doss & Farhan Khan's video in the card and the song next; "tum hi ho" has an "Episode" in the card and the song after three uploads; "kal ho na ho" has the album in the card and `didYouMeanRenderer`. So the website's answer does differ from the phone app's card, and the owner's Duet got yet another one (signed in).
@@ -55,6 +41,15 @@ It started inside the Vibe Music project and shares that project's `core` engine
 **Others**
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening": square pictures from edge to edge, no gaps, no rounded corners; Continue watching with red lines, big videos, Shorts, topics as words with a red line, a flat bar along the bottom. Picture: `docs/design/video-evening-edge.jpg`. No yes to the last preview yet.
 2. **Offered, not chosen:** the features that need a test with the account or real playback (Not interested, liking comments, chat writing, playlist editing, dubbed sound, translated captions, 360, the bell, skipping silence).
+
+**1.0.123: everything on the list in one version ("Put all points in 1 build 123", 26 December 2026)**
+- **Private mode is only for videos.** `Library.quiet` holds back videos and video searches, never songs; Music's record, searches, months and widget don't look at it. `privateButton` (off at first) shows the ghost (`GhostButton`) in `VideoHeader`; the sign at the bottom shows only where the ghost doesn't. Under 396 dp the buttons are smaller, under 356 dp the mark goes.
+- **Search on the Music side** (`MusicParse.found(mine, query, meant, plain, songs)`, `Songs.search`): signed in, everybody's answer is asked for beside the account's; if the card isn't the song that was typed, the list under Songs decides. "Episode" rows are kept, songs beside a singer have their name, the card has length and plays, "Did you mean" can be tapped. Checked against YouTube Music with the owner's three searches: the right song is on top each time.
+- **Live** (`TallLive`, `ChatCard`, `rememberChat`, `Extras.chatPage`): upright streams fill the screen without turning the phone; the chat runs over them, or under a wide one. Reading only. The chat's starting token is the plain one in `continuations`; those in its menu are refused (400). `VidsPlayer.shape` is the picture's shape; upright videos get a taller box, and full screen stays upright (`Host.setFullscreen(on, upright)`).
+- **Video:** hold for 2x (`hurry`), lock screen (`LockCover`), sleep timer (`sleepIn`, both sides and TV), silent play in lists (`Silent.kt`; Wi-Fi only at first, one small player, no sound loaded, nothing counted as watched), stable volume (`videoEven`), ambient mode (`Ambient`, from the small preview pictures, dark pages only), time watched and breaks (`Clock`, `TimeScreen`), most replayed (`HeatHill` while dragging) and "Jump ahead" after skipping forward (`Replayed.next`), posts (`PostCard`, a tab on channels), transcript (from captions, in the description).
+- **Music:** lyrics on the whole screen and as a picture (`BigWords`, `WordsPicture`), drive mode (`DriveMode`), songs on the device (`LocalSongs`, ids start with "local:", never asked for or told anywhere), your year (`Month.year`), podcasts (`PodcastsScreen`).
+- Not on TV: live chat, transcript, posts, silent play, lyrics as a picture, drive mode, songs on the device.
+- Not testable here: real streams and their shape, silent play and 2x on a real phone, the sound of stable volume, real music files.
 
 **1.0.122: songs that fade together, an equaliser, your month, and Play on TV (26 December 2026)**
 - **Mix songs together** (`player/Mixer.kt`, off at first; 4, 8 or 12 seconds): the end of a song is handed to a second player with the same audio session, the main one opens the next song and comes up under it. With a slow connection the old song goes on meanwhile. Not for videos, repeat, other speeds, or songs of one album (same cover, one list). Tested with simulated players against the clock (`MixerTest`), as this machine's sound runs faster than time.
@@ -108,7 +103,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
 - Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.122, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.123, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 

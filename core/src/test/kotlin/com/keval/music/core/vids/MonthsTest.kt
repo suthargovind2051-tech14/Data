@@ -28,7 +28,7 @@ class MonthsTest {
         file.writeText("{oops"); val m = Months(file) { key }; assertTrue(m.all.isEmpty())
         repeat(700) { m.heard(v("s$it"), 1_000L + it) }
         assertTrue(m.all[0].songs.size in 400..500); assertTrue(m.all[0].songs.any { it.video.id == "s699" })
-        repeat(20) { n -> key = "20%02d-01".format(n + 10); m.heard(v("a"), 40_000) }; assertEquals(12, m.all.size)
+        repeat(20) { n -> key = "20%02d-01".format(n + 10); m.heard(v("a"), 40_000) }; assertEquals(21, m.all.size, "the whole of last year stays for its recap")
     }
 
     @Test fun soundShapes() {

@@ -129,6 +129,8 @@ import kotlinx.coroutines.delay
 /** What the activity does for the screens. */
 interface Host {
     fun setFullscreen(on: Boolean)
+    /** [upright]: the video is taller than wide, so the screen stays as it is held. */
+    fun setFullscreen(on: Boolean, upright: Boolean) = setFullscreen(on)
     fun hideBars(hide: Boolean)
     fun enterPip()
     fun voiceSearch(onResult: (String) -> Unit)
@@ -150,6 +152,13 @@ sealed interface Page {
     /** The equaliser, and what you heard this month. */
     data object Sound : Page
     data object MonthOf : Page
+    /** A whole year of songs, like "2026". */
+    data class YearOf(val year: String) : Page
+    /** How long you watched. */
+    data object Time : Page
+    /** The music files on this device. */
+    data object OnPhone : Page
+    data object Podcasts : Page
     data object Notifications : Page
     data object Update : Page
     /** An album, playlist, artist or mood on the Music side. */
@@ -167,6 +176,10 @@ class Nav(start: Int = 0) {
 
     /** The page to play on a TV. */
     var tvOpen by mutableStateOf(false)
+    /** The song's words fill the screen. */
+    var words by mutableStateOf(false)
+    /** Big buttons over everything, for on the road. */
+    var drive by mutableStateOf(false)
 
     /** Where the switch's two halves are in the window. */
     val halves = arrayOfNulls<androidx.compose.ui.geometry.Offset>(2)
@@ -493,6 +506,10 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
                         Page.Played -> PlayedScreen(nav)
                         Page.Sound -> SoundScreen(nav)
                         Page.MonthOf -> MonthScreen(nav)
+                        is Page.YearOf -> YearScreen(t.year, nav)
+                        Page.Time -> TimeScreen(nav)
+                        Page.OnPhone -> OnPhoneScreen(nav)
+                        Page.Podcasts -> PodcastsScreen(nav)
                         Page.Update -> UpdateScreen(nav)
                         Page.Notifications -> NotificationsScreen(model, nav)
                         is Page.MusicOf -> MusicGroupScreen(t.group, nav)
@@ -543,7 +560,9 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
         LaunchedEffect(nav.watchOpen, video == null, tv != null) { if (tv != null && nav.watchOpen && video == null) { nav.watchOpen = false; nav.flight = null; nav.tvOpen = true } }
         if (!onShorts) SideTheme(nav.music) {
             Column(Modifier.align(Alignment.BottomStart).padding(start = if (wide) 100.dp else 12.dp, end = 12.dp, bottom = room(nav.music) + 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (VidsApp.app.settings.private.flow.collectAsState().value) PrivateSign(Modifier)
+                // The ghost beside the bell says it already, where it shows.
+                val ghost = VidsApp.app.settings.privateButton.flow.collectAsState().value && nav.stack.isEmpty() && (nav.tab == 0 || nav.tab == 2)
+                if (!nav.music && !ghost && VidsApp.app.settings.private.flow.collectAsState().value) PrivateSign(Modifier)
                 if (tv != null) TvStrip(tv.name, { nav.tvOpen = true }, Modifier)
             }
         }
@@ -557,6 +576,8 @@ fun Root(nav: Nav, model: AppModel, host: Host, inPip: Boolean) {
         SwapLight(nav)
         nav.flight?.let { f -> FlyingPicture(f, { if (f.home) MiniAt.now else PictureAt.now }, { if (!f.home) PictureAt.corner else if (nav.music) look.corner else 14.dp }) { if (nav.flight === f) nav.flight = null } }
     }
+    if (nav.drive) SideTheme(true) { DriveMode(host) { nav.drive = false } }
+    SideTheme(nav.music) { BreakAsk() }
     if (nav.tvOpen) SideTheme(nav.music) { TvSheet { nav.tvOpen = false } }
     // Never over a video, and not on top of the update page itself.
     val offer by VidsApp.app.updater.offer.collectAsState()

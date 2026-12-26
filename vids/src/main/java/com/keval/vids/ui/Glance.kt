@@ -59,10 +59,11 @@ internal fun Modifier.along(frac: Float) = layout { m, c ->
     layout(c.maxWidth, p.height) { p.placeRelative(x, 0) }
 }
 
-private suspend fun sheet(context: Context, url: String): ImageBitmap? {
+internal suspend fun glanceSheet(context: Context, url: String): android.graphics.Bitmap? {
     val ask = ImageRequest.Builder(context).data(url).size(Size.ORIGINAL).allowHardware(false).build()
-    return (SingletonImageLoader.get(context).execute(ask) as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()
+    return (SingletonImageLoader.get(context).execute(ask) as? SuccessResult)?.image?.toBitmap()
 }
+private suspend fun sheet(context: Context, url: String): ImageBitmap? = glanceSheet(context, url)?.asImageBitmap()
 
 /** The picture at [ms] with its time, while you look for a place in the video. Only the time when YouTube has no pictures. */
 @Composable
@@ -105,7 +106,7 @@ internal fun SponsorSkipped(modifier: Modifier, big: Boolean = false) {
     }
 }
 
-/** Always to be seen while private mode is on. */
+/** Always to be seen while private mode is on, unless the ghost says so already. */
 @Composable
 internal fun PrivateSign(modifier: Modifier, tv: Boolean = false) {
     val on = VidsApp.app.settings.private
