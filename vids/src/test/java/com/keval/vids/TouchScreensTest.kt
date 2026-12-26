@@ -646,14 +646,19 @@ class TouchScreensTest {
         start(dark = dark)
         rule.runOnIdle { nav.goSide(true); nav.push(Page.MusicSettings) }
         rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
-        rule.onNodeWithText("Music channel").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Where your songs go").performScrollTo().assertIsDisplayed()
+        assertTrue("nothing to set up", seen("To your YouTube Music. One song goes first as a test, the others once it has arrived"))
         shot("$name-12-music-off")
+        rule.onNodeWithText("Where your songs go").performClick(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        rule.onNodeWithText("A separate channel").assertIsDisplayed(); shot("$name-12b-music-main-choices")
+        rule.onNodeWithText("Nowhere").performClick(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+        assertEquals(com.keval.vids.data.MusicTo.NOWHERE, app.account.music.state.value.to); assertTrue(seen("Nowhere. Songs you play and like stay in Duet"))
         rule.runOnUiThread { MainScope().launch { app.account.music.choose(made) } }
         waitFor("the channel") { app.account.music.state.value.channel != null }
         rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
-        assertTrue(seen("Songs go to My Music, videos stay on your main channel"))
+        assertTrue(seen("To My Music, a channel of their own"))
         shot("$name-13-music-on")
-        rule.onNodeWithText("Music channel").performClick()
+        rule.onNodeWithText("Where your songs go").performClick()
         rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
         rule.onNodeWithText("Copy my liked songs to it").assertIsDisplayed()
         shot("$name-14-music-choices")

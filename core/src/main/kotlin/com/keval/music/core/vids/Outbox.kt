@@ -216,15 +216,15 @@ class Outbox(private val file: File, private val clock: () -> Long = System::cur
                 last.isEmpty() -> "Play a song, and the app checks that it arrives"
                 missed == last.size -> "YouTube Music doesn't show the songs sent to it yet"
                 waiting > 0 -> if (listed > 0) "${n(listed)} arrived, ${n(waiting)} waiting" else "${n(waiting)} waiting to be sent"
-                listed == 0 -> "Sent. Checking your music channel"
-                listed == 1 -> "The last song you played is in your music channel"
-                else -> "$listed of the last ${last.size} songs are in your music channel"
+                listed == 0 -> "Sent. Checking YouTube Music"
+                listed == 1 -> "The last song you played is in YouTube Music"
+                else -> "$listed of the last ${last.size} songs are in YouTube Music"
             }
         }
 
         fun word(s: Seen, song: Boolean = false): String = when {
             s.unsent && s.state != Reached.SENT -> "Waiting to be sent"
-            s.state == Reached.LISTED -> if (song) "In your music channel" else "In your YouTube history"
+            s.state == Reached.LISTED -> if (song) "In YouTube Music" else "In your YouTube history"
             s.state == Reached.PAGE -> "Added when nothing is playing"
             s.state == Reached.MISSED -> "Not shown by YouTube"
             else -> "Sent, not seen there yet"

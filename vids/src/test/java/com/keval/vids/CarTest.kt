@@ -127,7 +127,7 @@ class CarTest {
         val had = app.music.radios.size
         car.sendCustomCommand(SessionCommand("com.keval.vids.RADIO", Bundle.EMPTY), Bundle.EMPTY)
         until("its own radio") { app.music.radios.size > had && app.music.radios.last() == now && car.mediaItemCount > 5 }
-        assertTrue("songs only ever go to the music channel", app.youTube.pings.isEmpty())
+        assertTrue("songs are never told as videos", app.youTube.pings.isEmpty())
     }
 
     @Test fun searchAndVoice() {

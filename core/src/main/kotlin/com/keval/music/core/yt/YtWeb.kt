@@ -520,12 +520,19 @@ class YtWeb(
     fun viewing(videoId: String): WebViewing? {
         val ask = buildJsonObject {
             put("videoId", videoId)
-            putJsonObject("playbackContext") { putJsonObject("contentPlaybackContext") { put("html5Preference", "HTML5_PREF_WANTS") } }
+            putJsonObject("playbackContext") {
+                putJsonObject("contentPlaybackContext") {
+                    put("html5Preference", "HTML5_PREF_WANTS")
+                    // YouTube Music's player names its version, by the day; without it it may give no links.
+                    if (site == YtSite.MUSIC) put("signatureTimestamp", (clock() + clockOff) / 86_400_000L - 1)
+                }
+            }
             put("racyCheckOk", true)
             put("contentCheckOk", true)
         }
         // The website's own player first; YouTube's TV and mobile apps hand the links out more often.
-        val tracking = listOf(null, TV, MOBILE).firstNotNullOfOrNull { client ->
+        // A song is only ever played in YouTube Music: with their links it would count as a video on YouTube.
+        val tracking = (if (site == YtSite.MUSIC) listOf(null) else listOf(null, TV, MOBILE)).firstNotNullOfOrNull { client ->
             runCatching { post("player", ask, "", client).obj("playbackTracking") }.getOrElse { e ->
                 if (client == null && e is YtWebException && e.signedOut) throw e else null
             }
@@ -557,11 +564,16 @@ class YtWeb(
     private fun ping(url: String, v: WebViewing, at: Double, extra: Map<String, String>) {
         val c = cookies() ?: throw YtWebException(401, "Sign in to YouTube first.")
         val b = url.toHttpUrl().newBuilder()
-        (mapOf("ver" to "2", "cpn" to v.key, "cmt" to sec(at), "el" to "detailpage") + extra).forEach { (k, x) -> b.setQueryParameter(k, x) }
+        // Which player this was: that's how YouTube tells a song in YouTube Music from a video.
+        val who = if (site == YtSite.MUSIC) mapOf("c" to site.clientName, "cver" to site.clientVersion) else emptyMap()
+        (mapOf("ver" to "2", "cpn" to v.key, "cmt" to sec(at), "el" to "detailpage") + who + extra).forEach { (k, x) -> b.setQueryParameter(k, x) }
         val req = Request.Builder().url(b.build()).header("Cookie", c).header("User-Agent", USER_AGENT).header("Referer", site.origin + "/").header("Origin", site.origin)
         if (page.isNotBlank()) {
             // Said as clearly as in every other call: this is the other channel's, not the main one's.
-            req.header("X-Goog-PageId", page).header("X-Goog-AuthUser", "0")
+            req.header("X-Goog-PageId", page)
+        }
+        if (page.isNotBlank() || site == YtSite.MUSIC) {
+            req.header("X-Goog-AuthUser", "0")
             YtAuth.sapisid(c)?.let { req.header("Authorization", YtAuth.header(it, site.origin, (clock() + clockOff) / 1000)) }
         }
         http.newCall(req.build()).execute().use { r ->

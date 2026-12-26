@@ -90,7 +90,10 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
     /** Home for a topic ("All" is your suggestions). */
     suspend fun home(topic: String): Feed<Hit> = allOf(topic).videosOnly()
 
-    private fun onVideoSide(h: Hit) = h !is Hit.V || !library.data.value.apart.offHome(h.video)
+    /** Music is kept off the Video side's Home (Settings). */
+    var videosOnly: () -> Boolean = { true }
+
+    private fun onVideoSide(h: Hit) = h !is Hit.V || !videosOnly() || !library.data.value.apart.offHome(h.video)
 
     /** Without songs that are only a cover, and without what you played in Music. A page of nothing else is passed over. */
     private fun Feed<Hit>.videosOnly(pages: Int = 3): Feed<Hit> {

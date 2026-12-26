@@ -492,7 +492,7 @@ private fun TvYou(nav: Nav) {
                     Row(Modifier.padding(start = TV_START), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         TvTile(Icons.Outlined.History, "History", videos(data.videos.size), first) { nav.push(Page.Saved("history")) }
                         TvTile(Icons.Outlined.WatchLater, "Watch later", videos(data.later.size)) { nav.push(Page.Saved("later")) }
-                        TvTile(Icons.Outlined.ThumbUp, "Liked videos", videos(data.liked.size)) { nav.push(Page.Saved("liked")) }
+                        TvTile(Icons.Outlined.ThumbUp, "Liked videos", videos(data.likedVideos.size)) { nav.push(Page.Saved("liked")) }
                         TvTile(Icons.Outlined.Subscriptions, "Channels", "${data.subs.size} followed") { nav.push(Page.Saved("subs")) }
                     }
                 }
@@ -505,7 +505,7 @@ private fun TvYou(nav: Nav) {
                 }
             }
             if (data.later.isNotEmpty()) item(key = "later") { TvShelf("Watch later", data.later, nav, list = true) }
-            if (data.liked.isNotEmpty()) item(key = "liked") { TvShelf("Liked videos", data.liked, nav, list = true) }
+            if (data.likedVideos.isNotEmpty()) item(key = "liked") { TvShelf("Liked videos", data.likedVideos, nav, list = true) }
         }
     }
 }

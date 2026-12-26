@@ -49,6 +49,8 @@ data class LibraryData(
     fun likes(id: String): Boolean = liked.any { it.id == id } || likedSongs.any { it.id == id }
     /** Tells songs from videos in [history], which has both, as YouTube's has. */
     val apart: SongsApart by lazy { SongsApart(history, songs) }
+    /** Liked videos without the songs: YouTube has one list for both. */
+    val likedVideos: List<Video> by lazy { liked.filter { !apart.inMusic(it) && likedSongs.none { s -> s.id == it.id && apart.pictureOnly(it) } } }
     /** The Video side's history: [history] without the songs. */
     val videos: List<Watched> by lazy { history.filter { !apart.inMusic(it.video) } }
 }
@@ -330,6 +332,8 @@ class Settings(context: Context) {
     val theme = IntPref("theme", 0)
     /** Links you share start at the moment the video was at. */
     val shareMoment = BoolPref("shareMoment", false)
+    /** Music stays off the Video side's Home. */
+    val videosOnly = BoolPref("videosOnly", true)
     /** The app's logo: its place in [Logo]. */
     val logo = IntPref("logo", 0)
     /** The side of the app you were on: Video or Music. */

@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import com.keval.vids.data.MusicTo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.widthIn
@@ -190,7 +191,7 @@ fun YouScreen(nav: Nav) {
             }
             item { Text("Library", style = Type.section, color = V.ink, modifier = Modifier.padding(start = 16.dp, top = 22.dp, bottom = 8.dp)) }
             item { ShelfRow("Watch later", "Private", data.later.firstOrNull()?.image.orEmpty(), data.later.size, Icons.Outlined.WatchLater) { nav.push(Page.Saved("later")) } }
-            item { ShelfRow("Liked videos", "Private", data.liked.firstOrNull()?.image.orEmpty(), data.liked.size, Icons.Outlined.ThumbUp) { nav.push(Page.Saved("liked")) } }
+            item { ShelfRow("Liked videos", "Private", data.likedVideos.firstOrNull()?.image.orEmpty(), data.likedVideos.size, Icons.Outlined.ThumbUp) { nav.push(Page.Saved("liked")) } }
             items(data.ytPlaylists, key = { it.url }) { p -> ShelfRow(p.name, p.by.ifBlank { "Playlist" }, p.thumb, p.count.toInt(), null) { nav.push(Page.PlaylistOf(p)) } }
             item { Spacer(Modifier.height(10.dp)); ListRow(Icons.Outlined.Subscriptions, "All subscriptions") { nav.push(Page.Saved("subs")) } }
             item { Spacer(Modifier.height(24.dp)); DockRoom() }
@@ -263,7 +264,7 @@ fun MusicYouScreen(model: AppModel, nav: Nav) {
         if (signedIn || data.likedSongs.isNotEmpty()) item { ListRow(Icons.Outlined.ThumbUp, "Liked songs") { nav.push(Page.MusicOf(com.keval.music.core.vids.MusicCatalog.LIKED)) } }
         item { ListRow(Icons.Outlined.History, "History") { nav.push(Page.Played) } }
         item { ListRow(Icons.Outlined.LibraryMusic, "Library") { nav.goTab(12) } }
-        if (signedIn) item { ValueRow("Music channel", musicLine(channel)) { if (channel.channel == null) setUpMusic(ctx) else nav.push(Page.MusicSettings) } }
+        if (signedIn && channel.stopped) item { ValueRow("Where your songs go", musicLine(channel)) { nav.push(Page.MusicSettings) } }
         item { ListRow(Icons.Outlined.Settings, "Music settings") { nav.push(Page.MusicSettings) } }
         item { Spacer(Modifier.height(24.dp)); DockRoom() }
     }
@@ -394,6 +395,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     val songMobile by s.musicMobile.flow.collectAsState()
     val logo by s.logo.flow.collectAsState()
     val news by s.updateNews.flow.collectAsState()
+    val videosOnly by s.videosOnly.flow.collectAsState()
     val dock by s.musicDock.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
     val voice by s.voiceLang.flow.collectAsState()
@@ -423,9 +425,9 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                     ) { account.syncNow() }
                 }
                 if (music) {
-                    item { ValueRow("Music channel", musicLine(channel)) { if (channel.channel == null) setUpMusic(ctx) else pick = "music" } }
-                    if (channel.channel != null) item { SwitchRow("Add to YouTube Music history", "Songs you play here teach YouTube Music your taste", songHistory) { s.musicHistory.value = it } }
-                    if (channel.channel != null && !channel.stopped) item { ValueRow("Your songs on YouTube Music", Outbox.songs(songsSent)) { pick = "songs" } }
+                    item { ValueRow("Where your songs go", musicLine(channel)) { pick = "music" } }
+                    if (channel.to != MusicTo.NOWHERE) item { SwitchRow("Add to YouTube Music history", "Songs you play here teach YouTube Music your taste", songHistory) { s.musicHistory.value = it } }
+                    if (channel.to != MusicTo.NOWHERE && !channel.stopped) item { ValueRow("Your songs on YouTube Music", Outbox.songs(songsSent)) { pick = "songs" } }
                 } else {
                     item { SwitchRow("Add to YouTube history", "What you watch and search for here goes into your YouTube history", ytHistory) { s.ytHistory.value = it } }
                     item { ValueRow("Your videos on YouTube", Outbox.line(sent)) { pick = "sent" } }
@@ -444,6 +446,10 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
             if (!music) {
                 item { Group("Autoplay") }
                 item { SwitchRow("Autoplay next video", "When a video ends, the next one starts after 5 seconds", autoplay) { s.autoplay.value = it } }
+            }
+            if (!music) {
+                item { Group("Home") }
+                item { SwitchRow("Only videos on Home", "Songs, and the channels of singers you play in Music, stay on the Music side", videosOnly) { s.videosOnly.value = it; VidsApp.app.homeAgain.value++ } }
             }
             item { Group("App logo") }
             item { LogoChoice(logo) { s.logo.value = it } }
@@ -512,7 +518,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
         "songMobile" -> Picker("Sound quality on mobile networks", SOUND_MODES, songMobile, onDismiss = { pick = null }) { s.musicMobile.value = it; app.player.soundChanged() }
         "sent" -> SentSheet(onDismiss = { pick = null })
         "songs" -> SentSheet(songs = true, onDismiss = { pick = null })
-        "music" -> Picker("Music channel", MUSIC_CHOICES, -1, onDismiss = { pick = null }) { musicChoice(it, ctx) }
+        "music" -> Picker("Where your songs go", musicChoices(app.account.music.state.collectAsState().value), -1, onDismiss = { pick = null }) { musicChoice(it, ctx) }
     }
 }
 
@@ -536,21 +542,25 @@ private fun LogoChoice(now: Int, onPick: (Int) -> Unit) = Column(Modifier.paddin
 
 /** One line on where songs go. */
 internal fun musicLine(m: com.keval.vids.data.MusicState): String = when {
-    m.channel == null -> "Set up a channel for your songs. Until then, songs aren't added to YouTube"
-    m.stopped -> "Stopped: YouTube put a song into your video history. Pick the channel again to retry"
-    else -> "Songs go to ${m.channel.name}, videos stay on your main channel"
+    m.stopped -> "Stopped: a song also turned up in your YouTube video history. Tap to choose what to do"
+    m.to == MusicTo.NOWHERE -> "Nowhere. Songs you play and like stay in $APP_NAME"
+    m.channel != null -> "To ${m.channel.name}, a channel of their own"
+    !m.proved -> "To your YouTube Music. One song goes first as a test, the others once it has arrived"
+    else -> "To your YouTube Music, as from its own app"
 }
 
-internal val MUSIC_CHOICES = listOf(
-    Triple(1, "Change channel", "Pick another channel or make a new one"),
-    Triple(2, "Copy my liked songs to it", "YouTube Music then knows your taste from the start. Your main channel keeps them too"),
-    Triple(3, "Stop using a music channel", "The channel stays on YouTube, but songs aren't added to it"),
+internal fun musicChoices(m: com.keval.vids.data.MusicState) = listOfNotNull(
+    Triple(5, "Send them anyway", "Songs then also show in the history of the YouTube app").takeIf { m.stopped },
+    Triple(4, "My YouTube Music", "Your normal account. Nothing to set up").takeIf { m.to != MusicTo.MAIN },
+    if (m.channel != null) Triple(1, "Change channel", "Pick another channel or make a new one") else Triple(1, "A separate channel", "Keeps songs fully apart from your videos. YouTube Music's app must be on that channel too"),
+    if (m.channel != null) Triple(2, "Copy my liked songs to it", "From your normal account, which keeps them too") else Triple(2, "Bring my likes from ${m.before}", "The songs you liked while they went to that channel").takeIf { m.before.isNotBlank() && m.to == MusicTo.MAIN },
+    Triple(3, "Nowhere", "Songs you play and like stay in $APP_NAME").takeIf { m.to != MusicTo.NOWHERE },
     Triple(0, "Cancel", ""),
 )
 
 internal fun musicChoice(n: Int, ctx: android.content.Context) {
     val account = VidsApp.app.account
-    when (n) { 1 -> setUpMusic(ctx); 2 -> account.copyLikes(); 3 -> account.music.drop() }
+    when (n) { 1 -> setUpMusic(ctx); 2 -> account.copyLikes(); 3 -> account.music.send(MusicTo.NOWHERE); 4 -> account.music.send(MusicTo.MAIN); 5 -> account.music.sendAnyway() }
 }
 
 internal fun setUpMusic(ctx: android.content.Context) = ctx.startActivity(android.content.Intent(ctx, MusicChannelActivity::class.java))

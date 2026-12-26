@@ -108,7 +108,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
     /** Screens ask for sign-in here; the activity opens the sign-in page. */
     val signInRequests: SharedFlow<Unit> = _signInRequests.asSharedFlow()
 
-    /** Songs on a channel of their own, apart from your videos. */
+    /** Songs, told to YouTube Music and never as videos. */
     val music = MusicSide(app, library, client, country, { vault.load() }, scope,
         ready = { state.value.signedIn && !state.value.ended }, record = { recordSongs() }, mainHistory = { call { watchHistory(60) }.videos.map { it.id } }, toast = ::toast)
 
@@ -166,7 +166,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
         val kept = vault.save(cookies)
         val first = !prefs.getBoolean("signedIn", false)
         // Someone else's account: nothing that waited for the other one goes into it.
-        if (me != null && (prefs.getString("email", "").orEmpty() to prefs.getString("handle", "").orEmpty()).let { (e, h) -> e.isNotBlank() && me.email.isNotBlank() && e != me.email || h.isNotBlank() && me.handle.isNotBlank() && h != me.handle }) { outbox.clear(); music.drop() }
+        if (me != null && (prefs.getString("email", "").orEmpty() to prefs.getString("handle", "").orEmpty()).let { (e, h) -> e.isNotBlank() && me.email.isNotBlank() && e != me.email || h.isNotBlank() && me.handle.isNotBlank() && h != me.handle }) { outbox.clear(); music.signedOut() }
         prefs.edit().putBoolean("signedIn", true).putBoolean("merged", !first && prefs.getBoolean("merged", false)).apply()
         if (me != null) saveMe(me)
         _state.update { it.copy(signedIn = true, signingIn = false, error = null, ended = false, details = "", signIns = it.signIns + 1) }
@@ -195,7 +195,7 @@ class YtAccount(private val app: Context, private val library: Library, private 
         _disliked.value = emptySet()
         asked = null
         outbox.clear()
-        music.drop()
+        music.signedOut()
         library.clearYouTube()
         _state.value = AccountState()
     }
@@ -471,11 +471,11 @@ class YtAccount(private val app: Context, private val library: Library, private 
         CookieManager.getInstance().getCookie("https://www.youtube.com")?.takeIf { YtAuth.signedIn(it) && it != vault.load() }?.let { vault.save(it) }
     }
 
-    /** Copies your liked songs to the music channel, because you asked for it. */
+    /** Copies your liked songs to where songs go now, because you asked for it: from the main account to the channel, or from the channel you had to the main account. */
     fun copyLikes() {
         scope.launch {
-            val n = runCatching { music.copyLikes(mainMusic) }.getOrElse { if (it is CancellationException) throw it; toast("Couldn't read your liked songs. Try again."); return@launch }
-            toast(if (n == 0) "Your music channel already has them all" else "Copying $n liked songs to your music channel")
+            val n = runCatching { music.copyLikes(if (music.state.value.channel != null) mainMusic else music.before() ?: return@launch) }.getOrElse { if (it is CancellationException) throw it; toast("Couldn't read your liked songs. Try again."); return@launch }
+            toast(if (n == 0) "They're all there already" else "Copying $n liked songs")
         }
     }
 

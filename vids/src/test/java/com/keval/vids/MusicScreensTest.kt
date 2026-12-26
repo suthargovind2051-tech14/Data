@@ -397,7 +397,7 @@ class MusicScreensTest {
         waitFor("your music") { seen("Recently played") && seen("Playlists") }
         shot("own-1-you")
         rule.onNodeWithContentDescription("Music settings").performClick(); rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
-        assertTrue(seen("Music channel") && !seen("Add to YouTube history"))
+        assertTrue(seen("Where your songs go") && !seen("Add to YouTube history"))
         shot("own-2-settings")
         rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("Clear played songs"))
         assertTrue(seen("6 songs") && !seen("Clear watch history"))
@@ -405,7 +405,7 @@ class MusicScreensTest {
         rule.onNodeWithText("Clear music searches").performScrollTo().performClick(); rule.waitForIdle()
         assertEquals(listOf<String>() to listOf("a film"), app.library.data.value.let { it.songSearches to it.searches })
         rule.runOnUiThread { nav.goSide(false); nav.openSettings() }; rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
-        assertTrue(seen("Add to YouTube history") && !seen("Music channel"))
+        assertTrue(seen("Add to YouTube history") && !seen("Where your songs go"))
         rule.runOnUiThread { nav.goSide(true); nav.push(Page.Search) }; rule.waitForIdle()
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("lata")
         waitFor("YouTube Music's suggestions") { rule.mainClock.advanceTimeBy(100); seen("lata live") }

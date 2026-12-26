@@ -204,6 +204,9 @@ class FakeYouTube : Interceptor {
     val songHistory = CopyOnWriteArrayList<String>()
     val songLikes = CopyOnWriteArrayList<String>()
     val songPings = CopyOnWriteArrayList<okhttp3.HttpUrl>()
+    /** What the main channel played in YouTube Music. */
+    val mainSongs = CopyOnWriteArrayList<String>()
+    val mainSongPings = CopyOnWriteArrayList<okhttp3.HttpUrl>()
     /** Liked music on the main channel. */
     val mainLikedSongs = CopyOnWriteArrayList((1..3).map { "old$it".padEnd(11, '_') })
     /** YouTube puts what the second channel plays into the main one's history. */
@@ -256,6 +259,7 @@ class FakeYouTube : Interceptor {
             path.endsWith("account_menu") -> """{"activeAccountHeaderRenderer":{"accountName":{"simpleText":"Test Person"},"channelHandle":{"simpleText":"@test"}}}"""
             path.endsWith("accounts_list") -> """{"contents":[${profile("Test Person", "@test", "")},${profile("My Music", "@mymusic", PAGE)}]}"""
             id == "VLLM" -> songRows(mainLikedSongs)
+            id == "FEmusic_history" -> songRows(mainSongs)
             path.endsWith("feedback") -> {
                 val t = Regex(""""feedbackTokens":\["([^"]+)"""").find(body)!!.groupValues[1]
                 if (t == "CLEAR") history.clear() else history.remove(t.removePrefix("RM:"))
@@ -272,6 +276,7 @@ class FakeYouTube : Interceptor {
             }
             path.endsWith("/next") && token != null -> list("more", "More beside", token.substringAfter(':').toInt(), 3)
             path.endsWith("/next") -> """{"secondaryResults":${list("mine", "Picked for you", 1, 1) { if (mixes && it == 2) mix("mixbeside__") + "," else "" }.dropLast(2)},${next("beside:1")}]},"likeStatus":"INDIFFERENT","autoplayVideo":{"watchEndpoint":{"videoId":"${pick ?: "mine13".padEnd(11, '_')}"}}}"""
+            "/like/" in path && "\"WEB_REMIX\"" in body -> { mainLikedSongs.remove(vid); if (path.endsWith("like/like")) mainLikedSongs.add(0, vid); "{}" }
             "/like/" in path -> { changes += path.substringAfterLast('/') + " " + vid; liked.remove(vid); if (path.endsWith("like/like")) liked.add(0, vid); "{}" }
             "/subscription/" in path -> { changes += path.substringAfterLast('/') + " " + Regex(""""channelIds":\["([^"]+)"""").find(body)?.groupValues?.get(1); "{}" }
             path.endsWith("edit_playlist") -> { changes += (if ("ACTION_ADD" in body) "later " else "notlater ") + vid; "{}" }
@@ -306,6 +311,12 @@ class FakeYouTube : Interceptor {
             if (req.header("X-Goog-PageId") == PAGE) {
                 songPings += req.url
                 if (req.url.encodedPath.endsWith("playback")) req.url.queryParameter("docid")!!.let { id -> (if (mixesUp) history else songHistory).let { it.remove(id); it.add(0, id) } }
+                return Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(204).message("x").body("".toResponseBody(null)).build()
+            }
+            if (req.url.queryParameter("c") == "WEB_REMIX") {
+                check(req.header("Authorization") != null) { "signed, as YouTube Music's own page does" }
+                mainSongPings += req.url
+                if (req.url.encodedPath.endsWith("playback")) req.url.queryParameter("docid")!!.let { id -> mainSongs.remove(id); mainSongs.add(0, id); if (mixesUp) { history.remove(id); history.add(0, id) } }
                 return Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(204).message("x").body("".toResponseBody(null)).build()
             }
             pings += req.url

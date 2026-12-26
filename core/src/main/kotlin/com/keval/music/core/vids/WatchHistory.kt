@@ -24,10 +24,18 @@ class SongsApart(history: List<Watched>, played: List<Video>) {
     /** Belongs in Music's history: played there last, or a song's still picture you didn't open as a video. */
     fun inMusic(v: Video): Boolean = v.id !in asVideo && (v.id in songs || pictureOnly(v))
 
-    /** Kept off the Video side's Home. */
-    fun offHome(v: Video): Boolean = pictureOnly(v) || inMusic(v)
+    private val singers = played.flatMapTo(HashSet()) { s -> s.channel.split(", ", " & ", " and ", " x ").map(::plain).filter { it.length > 3 } }
 
-    private companion object { const val TOPIC = " - Topic" }
+    /** A singer's own channel: YouTube's "Vevo" ones, and those of singers you play in Music. */
+    private fun singer(v: Video): Boolean = v.channel.endsWith("VEVO", ignoreCase = true) || plain(v.channel) in singers
+
+    /** Music kept off the Video side's Home. What you opened as a video yourself is a video. */
+    fun offHome(v: Video): Boolean = pictureOnly(v) || inMusic(v) || v.id !in asVideo && singer(v)
+
+    private companion object {
+        const val TOPIC = " - Topic"
+        fun plain(name: String) = name.lowercase().removeSuffix(" - topic").removeSuffix("vevo").removeSuffix(" official").filter { it.isLetterOrDigit() }
+    }
 }
 
 /**

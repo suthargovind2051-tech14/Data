@@ -27,22 +27,34 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
-/** The channel your songs go to. */
+/** Where the songs you play and like go. */
+enum class MusicTo {
+    /** Your own YouTube Music, as its app does it. */
+    MAIN,
+    /** Another channel of the same Google account. */
+    CHANNEL,
+    /** Nowhere: they stay in the app. */
+    NOWHERE,
+}
+
 data class MusicState(
-    /** Null until you pick one: songs are then not reported anywhere. */
+    /** The channel for songs, when they go to one of their own. */
     val channel: WebProfile? = null,
     /** YouTube put a song into the video history instead, so nothing more is sent. */
     val stopped: Boolean = false,
-    /** A song was seen in the music channel, and not in the video history. */
+    /** A song was seen in YouTube Music, and not in the video history. */
     val proved: Boolean = false,
+    val to: MusicTo = MusicTo.MAIN,
+    /** The name of the channel songs went to before, when there was one. */
+    val before: String = "",
 )
 
 /**
- * Songs on a channel of their own. YouTube and YouTube Music share one history per channel, so
- * songs played on your main channel fill its video suggestions with still pictures. Here songs you
- * play and like go to YouTube Music as another channel of the same Google account, whose taste is
- * then only about music. Nothing about a song is ever told to the main channel: without a music
- * channel it isn't sent at all, and YouTube's own page (which acts as the main one) never adds it.
+ * The songs you play and like, in step with YouTube Music. They go to your own account the way
+ * YouTube Music's app does it: only ever as songs played there ([YtSite.MUSIC]), never as videos
+ * on YouTube, which is what filled the video suggestions up to 1.0.112. YouTube's own watch page
+ * never adds one. The first song is a trial: if it turns up in the video history, nothing more is
+ * sent until you say so. A channel of their own for songs, or nowhere, are choices in Settings.
  */
 class MusicSide internal constructor(
     private val app: Context, private val library: Library, private val client: OkHttpClient, private val country: String,
@@ -58,18 +70,34 @@ class MusicSide internal constructor(
     private val prefs = app.getSharedPreferences("music_channel", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(
         MusicState(
-            prefs.getString("page", "").orEmpty().takeIf { it.isNotBlank() }?.let { WebProfile(prefs.getString("name", "").orEmpty(), prefs.getString("handle", "").orEmpty(), prefs.getString("photo", "").orEmpty(), it) },
-            prefs.getBoolean("stopped", false), prefs.getBoolean("proved", false),
+            prefs.getString("page", "").orEmpty().takeIf { it.isNotBlank() && goes() == MusicTo.CHANNEL }?.let { WebProfile(prefs.getString("name", "").orEmpty(), prefs.getString("handle", "").orEmpty(), prefs.getString("photo", "").orEmpty(), it) },
+            goes() != null && prefs.getBoolean("stopped", false), goes() != null && prefs.getBoolean("proved", false), goes() ?: MusicTo.MAIN,
+            prefs.getString(if (goes() == null) "name" else "beforeName", "").orEmpty(),
         ),
     )
+    /** Null for a version up to 1.0.119, which only knew a channel for songs or none. */
+    private fun goes(): MusicTo? = prefs.getString("to", null)?.let { t -> MusicTo.entries.firstOrNull { it.name == t } }
     val state: StateFlow<MusicState> = _state.asStateFlow()
     /** What the music channel still has to hear. */
     val outbox = Outbox(java.io.File(app.filesDir, "music.json"))
     private val _sent = MutableStateFlow(outbox.data).also { f -> outbox.onChange = { f.value = it } }
     val sent: StateFlow<OutboxData> = _sent.asStateFlow()
-    /** YouTube Music as the music channel; null without one. */
-    @Volatile var web: YtWeb? = state.value.channel?.let { webOf(it.pageId) }
+    /** YouTube Music as the one songs go to; null when they go nowhere. */
+    @Volatile var web: YtWeb? = webFor(state.value)
         private set
+
+    init {
+        if (goes() == null) {
+            val page = prefs.getString("page", "").orEmpty(); val name = prefs.getString("name", "").orEmpty()
+            // What was still waiting was meant for that channel.
+            if (page.isNotBlank()) outbox.clear() else library.data.value.likedSongs.asReversed().forEach { outbox.changed(Change.RATING, it.id, Change.LIKE) }
+            prefs.edit().clear().putString("to", MusicTo.MAIN.name).putString("beforePage", page).putString("beforeName", name).apply()
+        }
+    }
+
+    private fun webFor(s: MusicState): YtWeb? = when (s.to) { MusicTo.MAIN -> webOf(""); MusicTo.CHANNEL -> s.channel?.let { webOf(it.pageId) }; MusicTo.NOWHERE -> null }
+    /** YouTube Music as the channel songs went to before. */
+    internal fun before(): YtWeb? = prefs.getString("beforePage", "").orEmpty().takeIf { it.isNotBlank() }?.let(::webOf)
 
     private fun webOf(page: String) = YtWeb(client, YtSite.MUSIC, cookies, gl = country, page = page)
 
@@ -89,24 +117,45 @@ class MusicSide internal constructor(
         if (before?.pageId != c.pageId) {
             outbox.clear()
             // Songs liked before there was a channel go to it now; another channel's own likes don't.
-            if (before != null) library.setLikedSongs(emptyList())
+            if (before != null || state.value.to == MusicTo.MAIN) library.setLikedSongs(emptyList())
             else library.data.value.likedSongs.asReversed().forEach { outbox.changed(Change.RATING, it.id, Change.LIKE) }
         }
-        prefs.edit().clear().putString("page", c.pageId).putString("name", c.name).putString("handle", c.handle).putString("photo", c.photo).apply()
+        prefs.edit().clear().putString("to", MusicTo.CHANNEL.name).putString("page", c.pageId).putString("name", c.name).putString("handle", c.handle).putString("photo", c.photo).apply()
         trial = null; links.clear()
         web = webOf(c.pageId)
-        _state.value = MusicState(c)
+        _state.value = MusicState(c, to = MusicTo.CHANNEL)
         scope.launch { sync() }
     }
 
-    /** No music channel any more: songs aren't sent anywhere. The channel itself stays on YouTube. */
-    fun drop() {
-        web = null
-        trial = null; links.clear()
-        outbox.clear()
-        prefs.edit().clear().apply()
+    /** Songs go to your own account, or nowhere. A channel they went to stays on YouTube. */
+    fun send(to: MusicTo) {
+        if (to == MusicTo.CHANNEL || to == state.value.to) return
+        val old = state.value.channel
+        val page = old?.pageId ?: prefs.getString("beforePage", "").orEmpty(); val name = old?.name ?: state.value.before
+        trial = null; links.clear(); outbox.clear()
+        prefs.edit().clear().putString("to", to.name).putString("beforePage", page).putString("beforeName", name).apply()
+        // Likes kept only here go along; those that came from an account stay there.
+        if (state.value.to != MusicTo.NOWHERE) library.setLikedSongs(emptyList())
+        else library.data.value.likedSongs.asReversed().forEach { outbox.changed(Change.RATING, it.id, Change.LIKE) }
+        _state.value = MusicState(to = to, before = name)
+        web = webFor(state.value)
+        scope.launch { sync() }
+    }
+
+    /** You saw that songs show among your videos on YouTube as well, and want them sent all the same. */
+    fun sendAnyway() {
+        prefs.edit().putBoolean("stopped", false).putBoolean("proved", true).apply()
+        _state.update { it.copy(stopped = false, proved = true) }
+        flush()
+    }
+
+    /** Signed out: nothing of yours stays for the next account. */
+    internal fun signedOut() {
+        trial = null; links.clear(); outbox.clear()
+        prefs.edit().clear().putString("to", MusicTo.MAIN.name).apply()
         library.setLikedSongs(emptyList())
         _state.value = MusicState()
+        web = webFor(state.value)
     }
 
     // ---- What you play and like ----
@@ -125,10 +174,10 @@ class MusicSide internal constructor(
         flush()
     }
 
-    /** Likes on the music channel what you already liked on the main one, oldest first so the order stays. */
-    suspend fun copyLikes(main: YtWeb): Int {
+    /** Likes, where songs go now, what's liked at [from], oldest first so the order stays. */
+    suspend fun copyLikes(from: YtWeb): Int {
         val w = web ?: return 0
-        val theirs = withContext(Dispatchers.IO) { main.liked(500) }
+        val theirs = withContext(Dispatchers.IO) { from.liked(500) }
         val mine = withContext(Dispatchers.IO) { w.liked(500) }.mapTo(HashSet()) { it.id }
         val new = theirs.filter { it.id !in mine }
         if (w !== web) return 0
@@ -283,7 +332,7 @@ class MusicSide internal constructor(
         outbox.forget()
         prefs.edit().putBoolean("stopped", true).apply()
         _state.update { it.copy(stopped = true) }
-        toast("YouTube put a song into your video history, so no more songs are sent.")
+        toast("A song also turned up in your YouTube video history, so no more songs are sent. See Music settings.")
     }
 
     internal companion object {

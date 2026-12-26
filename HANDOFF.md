@@ -22,7 +22,7 @@ Duet plays YouTube videos without ads, on phones, tablets, rear seat screens tha
 |---|---|
 | App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.119, versionCode 119 |
+| This version | 1.0.120, versionCode 120 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -32,10 +32,17 @@ It started inside the Vibe Music project and shares that project's `core` engine
 ## 3. What it does today
 
 **The owner's list (nothing here is built yet, 26 December 2026)**
-0. **Written, goes with 1.0.120 (not built yet):** sharp covers. The owner's screenshot of 26 December 2026: a song's cover was blurred on the player. YouTube Music's lists of what you played and liked give tiny covers, and those were used as they came; more of them since history comes in (1.0.119). `Video.image` now asks for at least 544 px (`Covers.kt`), which also mends the ones already stored, and the player's big cover lays a 1200 px one over it (`Video.largeImage`; YouTube's largest picture for a music video).
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening" (greeting, Continue watching with red lines, big videos, Shorts). "i dont want rounded corners i want suqare and stick to edges no gaps": square pictures from edge to edge, Continue watching and Shorts side by side with a hairline between, topics as words with a red line, a flat bar with words along the bottom that slides away as you scroll, the small player flush with the edge, square boxes on the video's page. Picture: `docs/design/video-evening-edge.jpg`. The owner hasn't said yes to it yet.
-2. **Confirmed for 1.0.120, not written yet ("add this to confirmed list", 26 December 2026; "just add", so ask before building): music on the main account, without a channel.** The owner doesn't want a separate channel, wants Duet's music fully in step with YouTube Music, and no effect on the video history or feed. Plan: songs go to the main account only as YouTube Music plays (`YtSite.MUSIC`, `WEB_REMIX`); up to 1.0.112 they were sent as `WEB`, as videos on YouTube, which is probably why they filled the video section. `YtWeb.viewing` falls back to the TV and mobile players for its links: never for songs, and that may also be why songs don't show in YouTube Music now. First one song as a trial, with the video history read before and after (`MusicSide.Trial`); stop and say so if it shows there. History, likes and playlists both ways, `SongsApart` keeps the Video side clean. Google says the watch history settings are shared; whether music plays change video suggestions isn't known. The owner agreed to this plan by confirming it. The rule in CLAUDE.md that no song goes to the main channel holds until this is written; change it then, together with the trial song and the stop.
-3. **Offered, not chosen yet:** videos that play silently in the list, skipping sponsor parts, sleep timer, widget, private mode, songs that fade into each other, equaliser, full screen lyrics, month in music, previews while seeking, play on TV, drive mode.
+2. **Offered, not chosen yet:** videos that play silently in the list, skipping sponsor parts, sleep timer, widget, private mode, songs that fade into each other, equaliser, full screen lyrics, month in music, previews while seeking, play on TV, drive mode.
+
+**1.0.120: music on your own account, and sharp covers (26 December 2026)**
+- **No channel any more.** The owner: "I dont want to add channel also i dont want it to affect my video history or feed and i want it to be completely in sync with yotube music", then confirmed the plan and said "Build". `MusicSide` has three places for songs (`MusicTo`): MAIN (the standard, also for everyone coming from 1.0.119 or older), CHANNEL and NOWHERE; "Where your songs go" in Music settings.
+- **How it isn't a video:** up to 1.0.112 songs were told to YouTube as `WEB`, as videos. Now `YtSite.MUSIC` says `c=WEB_REMIX` with each play, signs the call, gives the player version (`signatureTimestamp`) as ytmusicapi does, and never falls back to the TV or mobile player. These may also be why songs didn't show in YouTube Music before.
+- **The test song:** only one song goes until it's seen in YouTube Music's history. If it's in the video history as well, sending stops (`stopped`), and the settings offer "Send them anyway", a channel, or nowhere. YouTube may well keep one history for both: then this will happen, and the owner has to choose.
+- **Coming from a channel:** what was waiting for it is dropped, its likes can be brought along ("Bring my likes from ..."), nothing is copied unasked.
+- **Video side:** `SongsApart.offHome` also keeps singers' channels off Home ("Only videos on Home", on), and Liked videos leaves out songs (`likedVideos`), as YouTube has one list of likes.
+- **Sharp covers:** YouTube Music's lists of what you played and liked give tiny covers. `Video.image` asks for at least 544 px (`Covers.kt`), and the player's big cover lays the largest one over it.
+- Not testable here: all of this on a real account.
 
 **1.0.119: ten things from the owner's list (26 December 2026)**
 - `data/News.kt`: with the app closed Android runs `NewsJob` about every 3 hours (it decides when; there's no server that could send word). One notification for each version, with its notes; a tap opens the update page (`EXTRA_OPEN_UPDATE`). With the app open it's looked for every hour and `UpdateSheet` tells. "Tell me about new versions" in both settings (`updateNews`, on). When Android blocks notifications the settings say so. TVs often don't show an app's notifications: there the message in the app does it.
@@ -63,7 +70,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
 - Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.119, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.120, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 

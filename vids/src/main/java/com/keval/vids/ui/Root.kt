@@ -355,6 +355,7 @@ class AppModel(val scope: CoroutineScope, private val tv: () -> Boolean = { fals
                 if (subs.loaded) subs.load()
             }
         }
+        scope.launch { app.homeAgain.drop(1).collect { homePagers.clear(); homeLists.clear(); account++ } }
         // Another channel for songs: YouTube Music's lists are that channel's now.
         scope.launch {
             app.account.music.state.map { it.channel?.pageId }.distinctUntilChanged().drop(1).collect {
@@ -814,11 +815,11 @@ fun SavedScreen(kind: String, nav: Nav) {
 
 /** A saved list as it shows: what's on the device, then the rest from YouTube. */
 fun savedVideos(data: LibraryData, kind: String, rest: Pager<Video>?): List<Video> {
-    val here = when (kind) { "history" -> data.videos.map { it.video }; "later" -> data.later; else -> data.liked }
+    val here = when (kind) { "history" -> data.videos.map { it.video }; "later" -> data.later; else -> data.likedVideos }
     val more = rest?.items.orEmpty()
     if (more.isEmpty()) return here
     val seen = here.mapTo(HashSet()) { it.id }
-    return here + more.filter { it.id !in seen && (kind != "history" || it.id !in data.hidden.removed) }
+    return here + more.filter { it.id !in seen && (kind != "history" || it.id !in data.hidden.removed) && (kind != "liked" || !data.apart.inMusic(it)) }
 }
 
 /** Loads [rest] once the end of what's on the device is near, and then more as you scroll. */

@@ -62,8 +62,10 @@ open class VidsApp : Application() {
     val speaker by lazy { com.keval.vids.player.Speaker(this) }
 
     /** YouTube Music (a stand-in in tests). */
-    open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country, other = { account.mainMusic.takeIf { account.music.web != null } })
+    open fun musicCatalog(http: OkHttpClient, country: String): MusicCatalog = MusicCatalog(http, { account.musicWeb }, country, other = { account.mainMusic.takeIf { account.music.state.value.channel != null } })
 
+    /** Goes up when Home has to be loaded again, because a setting changed what's on it. */
+    val homeAgain = kotlinx.coroutines.flow.MutableStateFlow(0)
     /** The app's screens that are open now. */
     @Volatile var screens = 0
     /** Ends the process, once what was written down is on disk, unless the app was opened again. */
@@ -86,7 +88,7 @@ open class VidsApp : Application() {
             a.recordSongs = { settings.musicHistory.value }
             a.watching = { player.video.value?.id }
         }
-        feeds = Feeds(catalog, library, account, LastHome(File(filesDir, "home.json")))
+        feeds = Feeds(catalog, library, account, LastHome(File(filesDir, "home.json"))).also { it.videosOnly = { settings.videosOnly.value } }
         songs = Songs(musicCatalog(http, country), library, account, LyricsApi(http), country)
         pictures(http)
         // Asking Android which videos it can decode takes a moment the first time: done before the first video needs it.

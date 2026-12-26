@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** Songs go to their own channel and never to the main one, whatever happens. */
+/** Songs go to YouTube Music, on your own account or a channel of theirs, and are never told to YouTube as videos. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = FakeApp::class)
 class MusicChannelTest {
@@ -54,10 +54,81 @@ class MusicChannelTest {
         assertNull(side.state.value.channel)
     }
 
-    @Test fun withoutAMusicChannelSongsAreToldToNobody() {
+    private fun nowhere() { app.runOnMain { side.send(com.keval.vids.data.MusicTo.NOWHERE) } }
+    private fun FakeApp.runOnMain(work: () -> Unit) { work(); until("quiet") { true } }
+
+    /** The usual way: your own account, as YouTube Music's app does it. */
+    @Test fun songsGoToYourOwnYouTubeMusic() {
+        val videos = yt.history.toList()
+        assertEquals(com.keval.vids.data.MusicTo.MAIN, side.state.value.to); assertNull(side.state.value.channel)
+        play("song", song = true)
+        until("the song went") { yt.mainSongPings.size == 2 }
+        assertTrue(yt.mainSongPings.all { it.queryParameter("c") == "WEB_REMIX" })
+        assertEquals(listOf(id("song")), yt.mainSongs.toList())
+        assertEquals("never told as a video", 0, yt.pings.size); assertEquals(videos, yt.history.toList()); assertEquals(0, yt.songPings.size)
+        play("second", song = true); sent()
+        assertEquals("one is tried first", 2, yt.mainSongPings.size)
+        assertNull(wait { side.look() })
+        until("the rest follows") { side.state.value.proved && yt.mainSongs.toList() == listOf(id("second"), id("song")) }
+        play("film", song = false); until("a video goes as a video") { yt.history[0] == id("film") }
+        assertFalse(id("film") in yt.mainSongs)
+        // And the other way: played and liked in YouTube Music's own app.
+        yt.mainSongs.add(0, id("theirs"))
+        assertNull(wait { app.account.sync() })
+        until("it came in") { app.library.data.value.songs.firstOrNull()?.id == id("theirs") }
+        assertEquals(yt.mainLikedSongs.toList(), app.library.data.value.likedSongs.map { it.id })
+        app.library.toggleLiked(video("tune"), song = true)
+        until("liked there") { yt.mainLikedSongs[0] == id("tune") }
+        assertTrue(app.library.data.value.videos.none { it.video.id == id("theirs") })
+    }
+
+    @Test fun theTestSongStopsItOnYourOwnAccountToo() {
+        yt.mixesUp = true
+        play("song", song = true); until("sent") { yt.mainSongPings.size == 2 }
+        assertNull(wait { side.look() })
+        assertTrue(side.state.value.stopped)
+        play("another", song = true); sent()
+        assertEquals("nothing more is sent", 2, yt.mainSongPings.size)
+        // Only when you say so.
+        side.sendAnyway(); play("third", song = true)
+        until("sent again") { yt.mainSongs[0] == id("third") }
+        assertFalse(side.state.value.stopped)
+    }
+
+    /** YouTube Music gives no links: the song isn't sent another way, as a TV's or a phone's video. */
+    @Test fun aSongNeverGoesAsSomethingElse() {
+        yt.tracking = false
+        play("song", song = true); sent()
+        until("given up") { side.outbox.data.seen.single().state == Reached.MISSED }
+        assertEquals(0, yt.pings.size + yt.songPings.size + yt.mainSongPings.size)
+        assertEquals("asked once, as YouTube Music", 1, yt.asked.count { it.contains("/player") && it.endsWith(id("song")) })
+    }
+
+    /** From 1.0.119 with a channel for songs: they go to your own account now, and the channel's likes can come along. */
+    @Test fun anOlderVersionsChannelIsLeft() {
+        app.getSharedPreferences("music_channel", 0).edit().clear().putString("page", PAGE).putString("name", "My Music").putBoolean("proved", true).commit()
+        yt.songLikes.add(id("there"))
+        val s = com.keval.vids.data.MusicSide(app, app.library, app.http, "IN", { "SID=abc; SAPISID=sap; __Secure-3PSID=x" }, MainScope(), { true }, { true }, { yt.history.toList() }, {})
+        assertEquals(com.keval.vids.data.MusicTo.MAIN, s.state.value.to); assertNull(s.state.value.channel)
+        assertFalse("tried again there", s.state.value.proved); assertEquals("My Music", s.state.value.before)
+        assertNull(wait { s.copyLikes(s.before()!!) })
+        until("they came along") { yt.mainLikedSongs[0] == id("there") }
+    }
+
+    @Test fun homeKeepsToVideos() {
+        app.library.played(video("tune", channel = "Atif Aslam, Shreya Ghoshal"))
+        val a = app.library.data.value.apart
+        listOf("Shreya Ghoshal", "Atif Aslam Official", "ShreyaGhoshalVEVO", "ColdplayVEVO", "Someone - Topic").forEach { assertTrue(it, a.offHome(video("x", channel = it))) }
+        listOf("Slow Trains", "Shreya's Kitchen", "Wild Hours").forEach { assertFalse(it, a.offHome(video("x", channel = it))) }
+        app.library.watched(video("live"), song = false)
+        assertFalse("opened as a video", app.library.data.value.apart.offHome(video("live", channel = "Shreya Ghoshal")))
+    }
+
+    @Test fun nowhereMeansNobodyIsTold() {
+        nowhere()
         val before = yt.history.toList()
         play("song", song = true); sent()
-        assertEquals(0, yt.pings.size); assertEquals(0, yt.songPings.size)
+        assertEquals(0, yt.pings.size); assertEquals(0, yt.songPings.size); assertEquals(0, yt.mainSongPings.size)
         assertEquals(before, yt.history.toList())
         play("clip", song = false)
         until("the video went") { yt.pings.size == 2 }
@@ -96,7 +167,7 @@ class MusicChannelTest {
     }
 
     @Test fun aChannelYouTubeDoesntSwitchToIsNotUsed() {
-        yt.deaf = true
+        yt.deaf = true; nowhere()
         val e = wait { side.choose(channels().first { !it.main }) }
         assertEquals("YouTube didn't switch to that channel, so nothing was changed.", e?.message)
         assertNull(side.state.value.channel)
@@ -106,6 +177,7 @@ class MusicChannelTest {
 
     /** Before there's a channel for songs, a liked song stays in the app; choosing one takes it along. */
     @Test fun likesFromBeforeStayHereAndComeAlong() {
+        nowhere()
         val main = yt.liked.toList()
         app.library.toggleLiked(video("early1"), song = true)
         app.library.toggleLiked(video("early2"), song = true)
@@ -150,7 +222,7 @@ class MusicChannelTest {
         until("sent later") { yt.songHistory.contains(id("song")) }
         assertFalse(id("song") in yt.history)
         app.account.signOut()
-        assertNull(side.state.value.channel); assertNull(side.web)
+        assertNull(side.state.value.channel); assertFalse(side.on)
         assertEquals(0, side.outbox.data.seen.size)
     }
 
