@@ -138,7 +138,7 @@ class MusicSide internal constructor(
         return new.size
     }
 
-    /** Brings in what's liked on the music channel. */
+    /** Brings in what's liked and played on the music channel, also from YouTube Music's own app. */
     internal suspend fun sync() {
         val w = web ?: return
         if (!ready()) return
@@ -148,6 +148,10 @@ class MusicSide internal constructor(
             val waiting = outbox.pending(Change.RATING, asked)
             val here = library.data.value.likedSongs
             library.setLikedSongs(here.filter { waiting[it.id] == Change.LIKE && liked.none { l -> l.id == it.id } } + liked.filter { waiting[it.id] != Change.NONE }.map { it.toVideo() })
+        }
+        val played = runCatching { withContext(Dispatchers.IO) { w.history(HISTORY) } }.getOrElse { if (it is CancellationException) throw it; null }
+        if (!played.isNullOrEmpty() && w === web) {
+            library.songsFromYouTube(played.map { it.toVideo() }, outbox.data.seen.filter { it.state != Reached.LISTED || it.sentAt >= asked }.mapTo(HashSet()) { it.id })
         }
         flush()
     }
@@ -284,5 +288,7 @@ class MusicSide internal constructor(
 
     internal companion object {
         const val CHECK_MS = 45_000L
+        /** How much of the music channel's history is read each time. */
+        const val HISTORY = 200
     }
 }

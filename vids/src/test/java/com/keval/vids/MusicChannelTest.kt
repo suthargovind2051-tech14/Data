@@ -166,6 +166,36 @@ class MusicChannelTest {
         assertTrue(d.apart.offHome(video("x", channel = "Someone - Topic")))
     }
 
+    /** What you play in YouTube Music's own app on the music channel shows here too, in its order, and what you clear stays away. */
+    @Test fun historyComesInFromYouTubeMusic() {
+        fun here() = app.library.data.value.songs.map { it.id }
+        val main = yt.history.toList()
+        app.library.played(video("mine", title = "My own title"))
+        yt.songHistory.addAll(listOf("app3", "app2", "app1").map(::id))
+        choose()
+        assertNull(wait { app.account.sync() })
+        until("they came in") { here().size == 4 }
+        assertEquals(listOf("app3", "app2", "app1").map(::id), here() - id("mine"))
+        // Played there again, and something new: the order follows; a song's own names here stay.
+        yt.songHistory.remove(id("app1")); yt.songHistory.addAll(0, listOf(id("new"), id("app1"), id("mine")))
+        assertNull(wait { app.account.sync() })
+        assertEquals(listOf("new", "app1", "mine", "app3", "app2").map(::id), here())
+        assertEquals("My own title", app.library.data.value.songs[2].title)
+        // Played here a moment ago: on top, though YouTube Music's list is older.
+        app.library.played(video("app2")); play("app2", song = true)
+        yt.songHistory.removeAll { it == id("app2") }; yt.songHistory.add(id("app2"))
+        assertNull(wait { app.account.sync() })
+        assertEquals(id("app2"), here()[0])
+        // Cleared or removed here: it doesn't come back until it's played again.
+        app.library.removeHistory(id("new")); assertNull(wait { app.account.sync() }); assertFalse(id("new") in here())
+        app.library.clearSongs(); assertNull(wait { app.account.sync() })
+        assertEquals(emptyList<String>(), here())
+        yt.songHistory.add(0, id("later")); assertNull(wait { app.account.sync() })
+        assertEquals(listOf(id("later")), here())
+        assertEquals("the main channel heard nothing", main, yt.history.toList())
+        assertTrue("and none of it is among your videos", app.library.data.value.videos.none { it.video.id == id("later") })
+    }
+
     @Test fun aSongPlayedInTheAppGoesTheRightWay() {
         org.robolectric.Shadows.shadowOf(app).declareComponentUnbindable(android.content.ComponentName(app, com.keval.vids.player.PlaybackService::class.java))
         choose()

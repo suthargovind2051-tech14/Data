@@ -41,6 +41,8 @@ data class LibraryData(
     val hidden: HiddenHistory = HiddenHistory(),
     /** Songs played on the Music side, newest first, with their covers. */
     val songs: List<Video> = emptyList(),
+    /** Songs you cleared or removed here, which YouTube Music may still list. */
+    val songsHidden: HiddenHistory = HiddenHistory(),
     /** Songs liked on the music channel, when there is one. [liked] is the main channel's. */
     val likedSongs: List<Video> = emptyList(),
 ) {
@@ -99,10 +101,19 @@ class Library(private val file: File) {
         }
     }
 
-    fun played(song: Video) = change { d -> d.copy(songs = (listOf(song) + d.songs.filter { it.id != song.id }).take(MAX_SONGS)) }
+    fun played(song: Video) = change { d -> d.copy(songs = (listOf(song) + d.songs.filter { it.id != song.id }).take(MAX_SONGS), songsHidden = WatchHistory.watchedAgain(song.id, d.songsHidden)) }
+
+    /**
+     * The music channel's history, newest first, put together with the songs played here. [unsure]
+     * are songs played here that YouTube Music may not list yet, or only from an earlier time.
+     */
+    fun songsFromYouTube(there: List<Video>, unsure: Set<String>) = change { d ->
+        val here = d.songs.map { Watched(it) }
+        d.copy(songs = WatchHistory.merge(here, there.filter { it.id !in unsure || d.songs.none { s -> s.id == it.id } }, 0, d.songsHidden, MAX_SONGS).map { it.video })
+    }
 
     /** Forgets the songs played here. They stay marked as songs, so they don't turn up among your videos. */
-    fun clearSongs() = change { d -> d.copy(songs = emptyList(), history = d.history.map { if (d.apart.inMusic(it.video)) it.copy(song = true) else it }) }
+    fun clearSongs() = change { d -> d.copy(songs = emptyList(), songsHidden = WatchHistory.clear(d.songs.map { it.id }, d.songsHidden), history = d.history.map { if (d.apart.inMusic(it.video)) it.copy(song = true) else it }) }
 
     fun position(id: String): Long = data.value.history.firstOrNull { it.video.id == id }?.positionMs ?: 0
 
@@ -114,7 +125,7 @@ class Library(private val file: File) {
 
     /** Takes a video out of History here, and keeps a sync from putting it back. */
     fun removeHistory(id: String) = change { d ->
-        d.copy(history = d.history.filter { it.video.id != id }, songs = d.songs.filter { it.id != id }, hidden = WatchHistory.remove(id, d.history.map { it.video.id }, d.hidden))
+        d.copy(history = d.history.filter { it.video.id != id }, songs = d.songs.filter { it.id != id }, songsHidden = if (d.songs.any { it.id == id }) WatchHistory.remove(id, d.songs.map { it.id }, d.songsHidden) else d.songsHidden, hidden = WatchHistory.remove(id, d.history.map { it.video.id }, d.hidden))
     }
 
     /** Clears History here, and keeps a sync from putting it back. */

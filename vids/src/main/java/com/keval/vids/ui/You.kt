@@ -419,7 +419,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                 item {
                     ValueRow(
                         "Sync with YouTube",
-                        if (st.syncing) "Syncing..." else "History, likes, Watch later, playlists and subscriptions · ${if (st.lastSync > 0) "synced ${ago(st.lastSync)}" else "not synced yet"}",
+                        if (st.syncing) "Syncing..." else "${if (music) "Played songs, likes and playlists, both ways" else "History, likes, Watch later, playlists and subscriptions"} · ${if (st.lastSync > 0) "synced ${ago(st.lastSync)}" else "not synced yet"}",
                     ) { account.syncNow() }
                 }
                 if (music) {
