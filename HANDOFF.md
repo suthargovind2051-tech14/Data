@@ -42,7 +42,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - **Coming from a channel:** what was waiting for it is dropped, its likes can be brought along ("Bring my likes from ..."), nothing is copied unasked.
 - **Video side:** `SongsApart.offHome` also keeps singers' channels off Home ("Only videos on Home", on), and Liked videos leaves out songs (`likedVideos`), as YouTube has one list of likes.
 - **Sharp covers:** YouTube Music's lists of what you played and liked give tiny covers. `Video.image` asks for at least 544 px (`Covers.kt`), and the player's big cover lays the largest one over it.
-- Not testable here: all of this on a real account.
+- The owner on 26 December 2026, after updating: "syncing works". Not known yet: what "Where your songs go" says there, so whether the test song stayed out of the video history.
 
 **1.0.119: ten things from the owner's list (26 December 2026)**
 - `data/News.kt`: with the app closed Android runs `NewsJob` about every 3 hours (it decides when; there's no server that could send word). One notification for each version, with its notes; a tap opens the update page (`EXTRA_OPEN_UPDATE`). With the app open it's looked for every hour and `UpdateSheet` tells. "Tell me about new versions" in both settings (`updateNews`, on). When Android blocks notifications the settings say so. TVs often don't show an app's notifications: there the message in the app does it.
