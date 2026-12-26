@@ -26,6 +26,8 @@ dependencies {
     implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
     // The whole YouTube / YouTube Music catalog without an API key (the library behind NewPipe).
     api("com.github.TeamNewPipe:NewPipeExtractor:v0.26.5")
+    // What its short answers come in (the version it uses itself).
+    implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
 
     testImplementation(kotlin("test"))
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

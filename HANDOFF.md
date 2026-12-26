@@ -22,7 +22,7 @@ Duet plays YouTube videos without ads, on phones, tablets, rear seat screens tha
 |---|---|
 | App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.124, versionCode 124 |
+| This version | 1.0.125, versionCode 125 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -41,6 +41,12 @@ It started inside the Vibe Music project and shares that project's `core` engine
 **Others**
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening": square pictures from edge to edge, no gaps, no rounded corners; Continue watching with red lines, big videos, Shorts, topics as words with a red line, a flat bar along the bottom. Picture: `docs/design/video-evening-edge.jpg`. No yes to the last preview yet.
 2. **Offered, not chosen:** the features that need a test with the account or real playback (Not interested, liking comments, chat writing, playlist editing, dubbed sound, translated captions, 360, the bell, skipping silence).
+
+**1.0.125: previews at once, captions that work, sharp pictures (26 December 2026)**
+- The owner's recording: the first preview after about 5 seconds, the next three never. Two causes: the seven requests of `VideoCatalog.watch` began only after stopping, and **captions stopped playback everywhere** (Media3 1.5 refuses a raw VTT file: "Legacy decoding is disabled"); the videos that never started had captions.
+- **Quick links** (`VideoCatalog.links`, `Links.read`, `Details.links`): two requests, asked for while a video is in sight and for the next three; the long way when that fails. A second small player (`SilentStage.spare`) holds the next preview ready. Previews open only the picture's file; the sound's when it's switched on. A preview that doesn't show is tried once the long way.
+- **Captions**: fetched first and handed to the player whole (`setCaption`, `SubtitleExtractor`), so refused ones leave the video alone and say so. Previews draw theirs themselves (`saidAt`). Tested with the real player against a local server (`RoadTest.captionsNeverStopTheVideo`).
+- **Sharp pictures** (`SharpPictures`, `Covers.sharp`): anything shown wider than 480 pixels loads YouTube's 1280 by 720 WebP instead of the 720 or 480 one the lists name; old videos without one keep theirs.
 
 **1.0.124: Video Play Preview, as on YouTube's Home (26 December 2026)**
 - `ui/Silent.kt`: on Home and Subs the uppermost video wholly in sight plays by itself 0.7 s after the list stands still, and plays on while it's in sight. Speaker and CC buttons, captions in the spoken language while it's silent, the time left, a red line to drag (`PreviewOver`). Sound loads only once it's switched on. A tap opens the video at the same second (`SilentStage.placeOf` in `Nav.openVideo`). Nothing counts as watched.
@@ -108,7 +114,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
 - Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.124, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.125, on 26 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 

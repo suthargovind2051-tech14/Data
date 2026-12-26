@@ -1,5 +1,10 @@
 package com.keval.vids.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.keval.music.core.vids.Watch
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
 import com.keval.music.core.vids.VidsText
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,7 +89,13 @@ class SilentStage {
     var shows by mutableStateOf(false)
         internal set
     internal var ratio by mutableFloatStateOf(16f / 9f)
+    /** Plays the one that's on. */
     internal var exo: ExoPlayer? = null
+    /** Holds the next one ready, so it starts the moment you stop on it. */
+    internal var spare: ExoPlayer? = null
+    internal var spareId: String? = null
+    /** What each of the two plays. */
+    internal val holds = HashMap<ExoPlayer, Pair<Watch, VideoSource>>()
 
     /** You turned the sound on; the next ones have it too. */
     var sound by mutableStateOf(false)
@@ -99,15 +110,23 @@ class SilentStage {
     var hasWords by mutableStateOf(false)
         internal set
 
-    fun turnSound(on: Boolean) { sound = on; hear() }
+    fun turnSound(on: Boolean) {
+        sound = on
+        val e = exo ?: return
+        hear(e)
+        // Its sound wasn't loaded until now.
+        holds[e]?.let { (w, p) -> if (on) { e.setMediaSource(source(w, p), e.currentPosition); e.prepare(); e.play() } }
+        // The next one was readied without it, or with it.
+        if (spareId != null) { spareId = null; spare?.run { stop(); clearMediaItems() } }
+    }
     fun turnCaptions(on: Boolean) { words = on }
 
-    /** Sound only loads, and only takes the speaker from other apps, once it's on. */
-    internal fun hear() {
-        val e = exo ?: return
+    /** Without sound its file isn't even opened: that's one line less to wait for. */
+    internal fun source(w: Watch, p: VideoSource) = Sources.build(VidsApp.app.player.dataSources, if (sound) w else w.copy(audioUrl = ""), p, null)
+
+    internal fun hear(e: ExoPlayer) {
         e.volume = if (sound) 1f else 0f
         e.setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), sound)
-        e.trackSelectionParameters = e.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !sound).build()
     }
 
     /** The uppermost one that's wholly in sight, between [top] and [bottom]; one that plays there already plays on. */
@@ -127,9 +146,9 @@ internal val LocalSilent = staticCompositionLocalOf<SilentStage?> { null }
 /** Small enough for a list, and cheap to load. */
 internal fun silentPicture(all: List<VideoSource>): VideoSource? = all.filter { it.height in 200..500 && !Quality.isHdr(it.codec) && Codecs.canPlay(it) }.minByOrNull { kotlin.math.abs(it.height - 360) }
 
-/** Lets the videos of [list] play silently once it stands still. */
+/** Lets the videos of [list] play by themselves once it stands still. [order]: the videos in it, from the top. */
 @Composable
-internal fun WithSilent(list: LazyListState, nav: Nav, content: @Composable () -> Unit) {
+internal fun WithSilent(list: LazyListState, nav: Nav, order: List<Video>, content: @Composable () -> Unit) {
     val app = VidsApp.app
     val on by app.settings.preview.flow.collectAsState()
     val wifiOnly by app.settings.previewWifi.flow.collectAsState()
@@ -138,59 +157,111 @@ internal fun WithSilent(list: LazyListState, nav: Nav, content: @Composable () -
     val mainLoads by app.player.loading.collectAsState()
     val ctx = LocalContext.current
     val stage = remember { SilentStage() }
+    val row by rememberUpdatedState(order)
     val view = LocalView.current
     val head = with(LocalDensity.current) { videoHeader.toPx() }
     val foot = with(LocalDensity.current) { LocalDock.current.toPx() }
     val life = LocalLifecycleOwner.current.lifecycle
     // Something paused in the small player doesn't stand in its way.
     val may = on && (main == null || !mainPlays && !mainLoads) && !nav.watchOpen && nav.stack.isEmpty()
+    val details = app.player.details
+    fun allowed() = !(wifiOnly && app.player.metered() || app.remote.on || app.player.carThere || ctx.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true)
+    fun fits(v: Video) = !v.live && !v.short
+    /** The ones that come after [id]. */
+    fun after(id: String, n: Int) = row.indexOfFirst { it.id == id }.let { i -> if (i < 0) emptyList() else row.drop(i + 1).filter(::fits).take(n) }
+    fun player(): ExoPlayer = Sources.previewPlayer(ctx, app.player.dataSources).also { e ->
+        e.addListener(object : Player.Listener {
+            private val mine get() = e === stage.exo && stage.on != null
+            override fun onRenderedFirstFrame() { if (mine) stage.shows = true }
+            override fun onVideoSizeChanged(s: VideoSize) { if (mine && s.height > 0) stage.ratio = s.width * s.pixelWidthHeightRatio / s.height }
+            // Over: its picture comes back.
+            override fun onPlaybackStateChanged(s: Int) { if (s == Player.STATE_ENDED && mine) stop(stage) }
+            override fun onPlayerError(x: androidx.media3.common.PlaybackException) {
+                stage.holds[e]?.first?.video?.id?.let(details::forgetLinks)
+                if (mine) stop(stage) else if (e === stage.spare) stage.spareId = null
+            }
+        })
+    }
+    /** Where you stopped watching it, else the start. */
+    fun from(v: Video) = app.library.position(v.id).takeIf { it > 5_000 && it < v.durationSec * 1000 - 15_000 } ?: 0L
+    fun load(e: ExoPlayer, v: Video, w: Watch, p: VideoSource) { stage.holds[e] = w to p; stage.hear(e); e.setMediaSource(stage.source(w, p), from(v)); e.prepare() }
+
     LaunchedEffect(may, wifiOnly) {
         if (!may) return@LaunchedEffect
         life.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
                 snapshotFlow { list.isScrollInProgress to list.layoutInfo.totalItemsCount }.collectLatest { (moves, _) ->
                     if (moves) {
-                        // It plays on until it leaves the screen.
-                        while (true) { delay(120); val r = stage.at[stage.on]?.second; if (stage.on != null && (r == null || r.bottom < head + r.height * 0.4f || r.top > view.height - foot - r.height * 0.4f)) stop(stage) }
-                    }
-                    delay(700)
-                    if (wifiOnly && app.player.metered() || app.remote.on || app.player.carThere || ctx.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true) { stop(stage); return@collectLatest }
-                    val v = stage.first(head * (1f - nav.bars.away), view.height - foot) ?: return@collectLatest
-                    if (v.id == stage.on) return@collectLatest
-                    stop(stage)
-                    try {
-                        val w = app.player.details.get(v.id)
-                        val p = silentPicture(w.sources) ?: return@collectLatest
-                        if (w.hls.isNotBlank()) return@collectLatest
-                        val exo = stage.exo ?: Sources.newPlayer(ctx, app.player.dataSources, focus = false).also { e ->
-                            e.addListener(object : Player.Listener {
-                                override fun onRenderedFirstFrame() { stage.shows = stage.on != null }
-                                override fun onVideoSizeChanged(s: VideoSize) { if (s.height > 0) stage.ratio = s.width * s.pixelWidthHeightRatio / s.height }
-                                override fun onCues(c: androidx.media3.common.text.CueGroup) { stage.said = c.cues.mapNotNull { it.text?.toString()?.trim() }.filter { it.isNotEmpty() }.joinToString("\n") }
-                                // Over: its picture comes back.
-                                override fun onPlaybackStateChanged(s: Int) { if (s == Player.STATE_ENDED) stop(stage) }
-                                override fun onPlayerError(x: androidx.media3.common.PlaybackException) = stop(stage)
-                            })
-                            stage.exo = e
+                        var seen = emptySet<String>()
+                        while (true) {
+                            delay(120)
+                            // It plays on until it leaves the screen.
+                            val r = stage.at[stage.on]?.second
+                            if (stage.on != null && (r == null || r.bottom < head + r.height * 0.4f || r.top > view.height - foot - r.height * 0.4f)) stop(stage)
+                            // Links for what stays in sight, not for all that flies past.
+                            val now = stage.at.values.filter { (v, _) -> fits(v) }.mapTo(HashSet()) { it.first.id }
+                            if (allowed()) now.filter { it in seen }.forEach(details::linksAhead)
+                            seen = now
                         }
-                        stage.hear()
-                        stage.on = v.id
-                        val c = spoken(w.captions)
-                        stage.hasWords = c != null; stage.said = ""
-                        SilentStage.now(stage)
-                        // Where you stopped watching it, else from the start.
-                        val from = app.library.position(v.id).takeIf { it > 5_000 && it < w.video.durationSec * 1000 - 15_000 } ?: 0L
-                        exo.setMediaSource(Sources.build(app.player.dataSources, w, p, c), from)
-                        exo.prepare(); exo.play()
-                    } catch (e: CancellationException) { throw e } catch (e: Exception) { stop(stage) }
+                    }
+                    delay(90)
+                    if (!allowed()) { stop(stage); return@collectLatest }
+                    val v = stage.first(head * (1f - nav.bars.away), view.height - foot) ?: return@collectLatest
+                    details.linksAhead(v.id); after(v.id, 3).forEach { details.linksAhead(it.id) }
+                    try {
+                        if (v.id != stage.on) {
+                            stop(stage)
+                            val ready = stage.spare?.takeIf { stage.spareId == v.id }
+                            if (ready != null) { stage.spare = stage.exo; stage.exo = ready; stage.spareId = null }
+                            else {
+                                val w = details.links(v.id)
+                                val p = silentPicture(w.sources) ?: return@collectLatest
+                                val e = stage.exo ?: player().also { stage.exo = it }
+                                load(e, v, w, p)
+                            }
+                            val e = stage.exo!!
+                            stage.hear(e)
+                            e.videoSize.let { s -> if (s.height > 0) stage.ratio = s.width * s.pixelWidthHeightRatio / s.height }
+                            stage.hasWords = spoken(stage.holds[e]!!.first.captions) != null; stage.said = ""
+                            stage.on = v.id
+                            SilentStage.now(stage)
+                            e.play()
+                        }
+                        // Once it runs: the next one is made ready, and this one's page, should you tap it.
+                        suspend fun shown() { var waited = 0; while (!stage.shows && stage.on == v.id && waited < 5_000) { delay(100); waited += 100 } }
+                        shown()
+                        if (!stage.shows) {
+                            // The quick links led nowhere: once more, the long way.
+                            stop(stage); details.forgetLinks(v.id)
+                            val w = details.get(v.id); val p = silentPicture(w.sources) ?: return@collectLatest
+                            val e = stage.exo ?: player().also { stage.exo = it }
+                            load(e, v, w, p); stage.on = v.id; e.play()
+                            shown()
+                            if (!stage.shows) { stop(stage); return@collectLatest }
+                        }
+                        delay(400)
+                        val next = after(v.id, 1).firstOrNull()
+                        if (next != null && stage.spareId != next.id) {
+                            val w = details.links(next.id)
+                            silentPicture(w.sources)?.let { p -> val s = stage.spare ?: player().also { stage.spare = it }; s.playWhenReady = false; stage.spareId = next.id; load(s, next, w, p) }
+                        }
+                        delay(600); details.ahead(v.id)
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) { if (stage.on == null) stop(stage) }
                 }
-            } finally { stop(stage) }
+            } finally { stop(stage); stage.spareId = null; stage.spare?.run { stop(); clearMediaItems() } }
         }
     }
     // Without sound three minutes are enough to see what it is.
     LaunchedEffect(stage.on, stage.sound) { if (stage.on != null && !stage.sound) { delay(180_000); stop(stage) } }
-    DisposableEffect(Unit) { onDispose { SilentStage.now(null); stage.on = null; stage.exo?.release(); stage.exo = null } }
+    DisposableEffect(Unit) { onDispose { SilentStage.now(null); stage.on = null; listOf(stage.exo, stage.spare).forEach { it?.release() }; stage.exo = null; stage.spare = null; stage.holds.clear() } }
     CompositionLocalProvider(LocalSilent provides if (on) stage else null, content = content)
+}
+
+/** What's said at [ms]; a line goes when the next comes, or after six seconds. */
+internal fun saidAt(all: List<com.keval.music.core.vids.Said>, ms: Long): String {
+    var a = 0; var b = all.size
+    while (a < b) { val m = (a + b) / 2; if (all[m].ms <= ms) a = m + 1 else b = m }
+    return all.getOrNull(a - 1)?.takeIf { ms - it.ms < 6_000 }?.text.orEmpty()
 }
 
 /** The captions in the language that's spoken: people's own before a machine's. */
@@ -212,11 +283,17 @@ internal fun SilentPicture(v: Video, modifier: Modifier) {
         if (stage.on != v.id) return@Box
         val seen by animateFloatAsState(if (stage.shows) 1f else 0f, tween(260), label = "silent")
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen }.background(Color.Black), contentAlignment = Alignment.Center) {
-            AndroidView({ c -> TextureView(c).also { stage.exo?.setVideoTextureView(it) } }, (if (stage.ratio >= 16f / 9f) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).aspectRatio(stage.ratio), onRelease = { stage.exo?.clearVideoTextureView(it) })
             val exo = stage.exo ?: return@Box
+            key(exo) { AndroidView({ c -> TextureView(c).also { exo.setVideoTextureView(it) } }, (if (stage.ratio >= 16f / 9f) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).aspectRatio(stage.ratio), onRelease = { exo.clearVideoTextureView(it) }) }
             var pos by remember { mutableLongStateOf(0L) }
             var dur by remember { mutableLongStateOf(0L) }
-            LaunchedEffect(Unit) { while (true) { pos = exo.currentPosition.coerceAtLeast(0); dur = exo.duration.coerceAtLeast(0); delay(250) } }
+            var lines by remember { mutableStateOf<List<com.keval.music.core.vids.Said>>(emptyList()) }
+            // By themselves, so that captions that don't come never hold up the picture.
+            LaunchedEffect(exo, stage.shows) {
+                val c = stage.holds[exo]?.first?.captions?.let(::spoken)
+                if (stage.shows && c != null && lines.isEmpty()) lines = withContext(Dispatchers.IO) { runCatching { VidsApp.app.extras.transcript(c.url) }.getOrDefault(emptyList()) }
+            }
+            LaunchedEffect(exo) { while (true) { pos = exo.currentPosition.coerceAtLeast(0); dur = exo.duration.coerceAtLeast(0); stage.said = saidAt(lines, pos); delay(250) } }
             PreviewOver(stage, pos, dur, exo.bufferedPosition.coerceAtLeast(0)) { exo.seekTo(it); pos = it }
         }
     }

@@ -130,6 +130,8 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
         val source = VideoSource(720, 30, "https://r1.googlevideo.com/v?id=$id", "video/mp4", "avc1.4d401f", false, Long.MAX_VALUE)
         return Watch(v, "About it", 1200, 5000, emptyList(), (1..6).map { video("rel$it", "Everyone's next $it") }, listOf(source), "https://r1.googlevideo.com/a?id=$id", "audio/mp4", 128, "", captions, 0, glances = glances)
     }
+    val linked = CopyOnWriteArrayList<String>()
+    override fun links(id: String): Watch { linked += id; val was = opened.toList(); return watch(id).also { opened.clear(); opened.addAll(was) }.let { w -> w.copy(sources = w.sources.map { it.copy(height = 360) }) } }
     override fun comments(id: String): Feed<Comment> = Feed(emptyList())
     override fun channel(url: String): ChannelPage { net(); return ChannelPage(Channel(url, "Channel"), "", "", listOf(ChannelTab.VIDEOS, ChannelTab.SHORTS)) }
     override fun channelTab(page: ChannelPage, tab: String): Feed<Hit> = Feed((1..5).map { Hit.V(video("$tab$it".take(8), "${if (tab == ChannelTab.SHORTS) "Short" else "Upload"} $it")) })

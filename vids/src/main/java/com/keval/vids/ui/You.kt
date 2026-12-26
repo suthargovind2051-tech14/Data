@@ -127,7 +127,7 @@ fun SubsScreen(model: AppModel, nav: Nav) {
         return
     }
     HeadedList(model, nav, pager.refreshing, { pager.load(refresh = true) }) { top ->
-            WithSilent(list, nav) {
+            WithSilent(list, nav, shown) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top)) {
                 item(key = "channels") {
                     Row(verticalAlignment = Alignment.CenterVertically) {

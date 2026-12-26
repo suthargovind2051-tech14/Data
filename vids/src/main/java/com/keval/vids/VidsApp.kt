@@ -74,6 +74,7 @@ open class VidsApp : Application() {
             p.sponsors = list::of
             p.heard = { v, ms -> months.heard(v, ms) }
             p.graph = extras::replayed
+            p.fetchWords = { url -> http.newCall(okhttp3.Request.Builder().url(url).header("User-Agent", com.keval.vids.player.Sources.USER_AGENT).build()).execute().use { r -> if (!r.isSuccessful) throw java.io.IOException("Captions: ${r.code}"); r.body?.string().orEmpty() } }
             p.ticked = { ms, song -> clock.played(ms, song, android.os.SystemClock.elapsedRealtime()) }
             com.keval.vids.widget.PlayerWidget.follow(this, p, scope)
             p.toTv = { !p.inCar && remote.on }
@@ -136,7 +137,7 @@ open class VidsApp : Application() {
         val slow = (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice
         coil3.SingletonImageLoader.setSafe { ctx ->
             coil3.ImageLoader.Builder(ctx)
-                .components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { http })) }
+                .components { add(com.keval.vids.data.SharpPictures()); add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { http })) }
                 .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(ctx, if (slow) 0.12 else 0.22).build() }
                 .diskCache { coil3.disk.DiskCache.Builder().directory(File(cacheDir, "pictures").toOkioPath()).maxSizeBytes(160L * 1024 * 1024).build() }
                 .apply {

@@ -56,6 +56,7 @@ class RoadTest {
             val path = lines[0].split(' ')[1]
             asked += path
             val out = s.getOutputStream()
+            if (path.startsWith("/words")) { val b = "WEBVTT\n\n00:00:01.000 --> 00:01:30.000\nhello there\n".toByteArray(); out.write(((if ("bad" in path) "HTTP/1.1 429 Too Many Requests" else "HTTP/1.1 200 OK") + "\r\nContent-Type: text/vtt\r\nContent-Length: ${b.size}\r\nConnection: close\r\n\r\n").toByteArray()); out.write(b); out.flush(); return }
             if (path.substringAfter("n=").toInt() in dead) { out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); return }
             val from = lines.firstOrNull { it.startsWith("Range:", true) }?.substringAfter("bytes=")?.substringBefore('-')?.toInt() ?: 0
             val all = 44 + data
@@ -94,6 +95,19 @@ class RoadTest {
         // The test's clock can run through the whole video before it's looked at, so it's counted from the start again.
         exo.pause(); exo.seekTo(0)
         runCatching { soon("minutes of it in hand") { exo.totalBufferedDuration > 240_000 } }.onFailure { error("only ${exo.totalBufferedDuration} loading ${exo.isLoading} at ${exo.currentPosition}") }
+    }
+
+    /** Captions show, and when YouTube doesn't send them the video plays all the same. */
+    @Test fun captionsNeverStopTheVideo() {
+        play("long1"); soon("playing") { exo.playbackState == Player.STATE_READY }; exo.pause(); exo.seekTo(5_000)
+        app.player.fetchWords = { u -> (java.net.URL(u).openConnection() as java.net.HttpURLConnection).let { c -> if (c.responseCode != 200) error("${c.responseCode}"); c.inputStream.readBytes().decodeToString() } }
+        val said = java.util.Collections.synchronizedList(ArrayList<String>())
+        exo.addListener(object : Player.Listener { override fun onCues(c: androidx.media3.common.text.CueGroup) { c.cues.forEach { said += it.text.toString() } } })
+        app.player.setCaption(com.keval.music.core.vids.Caption("English", "en", road.link("words"), "text/vtt", false))
+        soon("the words, error ${exo.playerError}") { exo.playerError?.let { throw AssertionError("it stopped", it) }; "hello there" in said }
+        app.player.setCaption(com.keval.music.core.vids.Caption("English", "en", road.link("wordsbad"), "text/vtt", false))
+        soon("it asks") { road.asked.any { "wordsbad" in it } }; repeat(30) { later(1); Thread.sleep(10) }
+        assertNull(exo.playerError); assertNull(app.player.error.value); assertEquals(Player.STATE_READY, exo.playbackState)
     }
 
     @Test fun aBrokenLineIsPickedUpWhereItBroke() {

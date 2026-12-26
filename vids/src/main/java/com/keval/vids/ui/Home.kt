@@ -72,7 +72,7 @@ fun HomeScreen(model: AppModel, nav: Nav) {
     PicturesAhead(state, remember(pager.items) { pager.items.map { (it as? Hit.V)?.video?.image.orEmpty() } })
 
     HeadedList(model, nav, pager.refreshing, { pager.load(refresh = true) }) { top ->
-            WithSilent(state, nav) {
+            WithSilent(state, nav, remember(pager.items) { pager.items.mapNotNull { (it as? Hit.V)?.video } }) {
             LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top)) {
                 if (pager.note.isNotBlank()) item(key = "note") { NoteBar(pager.note, Modifier.padding(bottom = 6.dp)) { pager.load(refresh = true) } }
                 // What you didn't finish comes after the first videos.

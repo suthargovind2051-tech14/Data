@@ -43,7 +43,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.exoplayer.source.SingleSampleMediaSource
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.keval.music.core.vids.Hit
@@ -103,18 +102,25 @@ object Sources {
             }
         }
         if (caption != null) {
-            val sub = MediaItem.SubtitleConfiguration.Builder(Uri.parse(caption.url))
-                .setMimeType(MimeTypes.TEXT_VTT)
-                .setLanguage(caption.tag)
-                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                .build()
-            parts += SingleSampleMediaSource.Factory(ds).createMediaSource(sub, C.TIME_UNSET)
+            // Read into words while it loads: the player no longer takes a captions file as it is, and stopped.
+            val format = androidx.media3.common.Format.Builder().setSampleMimeType(MimeTypes.TEXT_VTT).setLanguage(caption.tag).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+            val read = androidx.media3.extractor.ExtractorsFactory { arrayOf(androidx.media3.extractor.text.SubtitleExtractor(androidx.media3.extractor.text.DefaultSubtitleParserFactory().create(format), format)) }
+            val av = if (parts.size == 1) parts[0] else MergingMediaSource(true, true, *parts.toTypedArray())
+            return MergingMediaSource(true, false, av, ProgressiveMediaSource.Factory(ds, read).createMediaSource(MediaItem.fromUri(caption.url)))
         }
         return if (parts.size == 1) parts[0] else MergingMediaSource(true, true, *parts.toTypedArray())
     }
 
     private fun smallMemory(context: Context): Boolean =
         (context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).let { it.isLowRamDevice || it.memoryClass <= 192 }
+
+    /** A small player for a preview: it starts with the first moments and holds only a few seconds. */
+    fun previewPlayer(context: Context, ds: DataSource.Factory): ExoPlayer =
+        ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(ds))
+            .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(4_000, 12_000, 120, 600).setPrioritizeTimeOverSizeThresholds(true).build())
+            .setHandleAudioBecomingNoisy(true)
+            .build()
 
     fun newPlayer(context: Context, ds: DataSource.Factory, focus: Boolean, soundOnly: () -> Boolean = { false }): ExoPlayer =
         ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
@@ -945,9 +951,10 @@ class VidsPlayer(
         // Behind a cover only the sound is asked for, so a picture that won't load can't stop a song.
         val picture = if (w.hls.isNotBlank() || coverOnly && w.audioUrl.isNotBlank()) null else choose(w)
         _source.value = picture
-        exo.setMediaSource(Sources.build(dataSources, sound(w), picture, _caption.value), startMs)
+        val c = _caption.value?.let { c -> words?.takeIf { it.first == c.url }?.let { c.copy(url = it.second) } }
+        exo.setMediaSource(Sources.build(dataSources, sound(w), picture, c), startMs)
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, _caption.value == null)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, c == null)
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !visible || coverOnly)
             .setPreferredTextLanguage(_caption.value?.tag)
             .build()
@@ -972,9 +979,24 @@ class VidsPlayer(
         reload()
     }
 
+    /** The captions that show, by their link, as the player reads them. */
+    private var words: Pair<String, String>? = null
+    private var wordsJob: Job? = null
+    /** Gets a file of words from YouTube. */
+    internal var fetchWords: (String) -> String = { error("not connected") }
+
+    /** Fetched first and handed over whole, so captions that don't come never stop the video. */
     fun setCaption(c: Caption?) {
+        wordsJob?.cancel()
         _caption.value = c
-        reload()
+        if (c == null) { exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build(); return }
+        wordsJob = scope.launch {
+            val text = withContext(Dispatchers.IO) { runCatching { fetchWords(c.url) } }.getOrNull()?.takeIf { "-->" in it }
+            if (_caption.value?.url != c.url) return@launch
+            if (text == null) { _caption.value = null; android.widget.Toast.makeText(context, "YouTube didn't send these captions. Try again in a while.", android.widget.Toast.LENGTH_LONG).show(); return@launch }
+            words = c.url to "data:text/vtt;base64," + android.util.Base64.encodeToString(text.toByteArray(), android.util.Base64.NO_WRAP)
+            reload()
+        }
     }
 
     fun setSpeed(s: Float) {

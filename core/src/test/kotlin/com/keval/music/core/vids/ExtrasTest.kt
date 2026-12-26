@@ -70,4 +70,22 @@ class ExtrasTest {
         }
         m.podcasts().let { println("LIVE podcasts " + it.shelves.take(4).map { s -> s.title + " " + s.items.size }) ; val show = it.shelves.flatMap { s -> s.items }.filterIsInstance<MusicItem.Group>().first { g -> g.kind == MusicItem.Kind.PODCAST }; val o = m.open(show); println("LIVE show ${show.title}: ${o.title}, ${o.shelves.map { s -> s.title + " " + s.items.size }}, first ${o.songs.firstOrNull()?.title} ${o.songs.firstOrNull()?.durationSec}s") }
     }
+
+    @Test fun `quick links from the short answer`() {
+        val w = Links.read("abcdefghijk", """{"playerResponse":{"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"abcdefghijk","title":"T","lengthSeconds":"268"},"streamingData":{"expiresInSeconds":"21540","adaptiveFormats":[
+          {"itag":137,"url":"u1080","mimeType":"video/mp4; codecs=\"avc1.640028\"","height":1080,"fps":30},{"itag":134,"url":"u360","mimeType":"video/mp4; codecs=\"avc1.4d401e\"","height":360,"fps":30},{"itag":135,"mimeType":"video/mp4","height":480},
+          {"itag":140,"url":"dub","bitrate":200000,"mimeType":"audio/mp4","audioTrack":{"audioIsDefault":false}},{"itag":251,"url":"snd","bitrate":160000,"mimeType":"audio/webm; codecs=\"opus\"","audioTrack":{"audioIsDefault":true}}]},
+          "captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[{"baseUrl":"https://www.youtube.com/api/timedtext?v=1&fmt=srv3","languageCode":"hi","kind":"asr","name":{"simpleText":"Hindi"}}]}}}}""", 0)!!
+        assertEquals(listOf(1080, 360), w.sources.map { it.height }); assertEquals("avc1.4d401e", w.sources[1].codec); assertEquals("snd", w.audioUrl); assertEquals(268, w.video.durationSec)
+        w.captions.single().let { assertTrue(it.auto); assertEquals("https://www.youtube.com/api/timedtext?v=1&fmt=vtt", it.url) }
+        assertNull(Links.read("abcdefghijk", """{"playabilityStatus":{"status":"LOGIN_REQUIRED"}}""", 0)); assertNull(Links.read("other______", """{"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"abcdefghijk"}}""", 0))
+    }
+
+    @Test fun `how much sooner the short way is`() {
+        assumeTrue(System.getenv("LIVE_TESTS") == "1")
+        val c = VideoCatalog(com.keval.music.core.YouTubeApi.defaultClient(), "IN", "en")
+        c.search("trailer hindi", SearchFilter.VIDEOS).items.filterIsInstance<Hit.V>().take(5).forEach { h -> val id = h.video.id
+            fun <T> t(n: String, f: () -> T) { val a = System.nanoTime(); val r = runCatching(f); println("LIVE $id $n ${(System.nanoTime() - a) / 1_000_000}ms " + r.fold({ x -> (x as Watch).let { w -> "${w.sources.size} sizes, sound ${w.audioUrl.isNotBlank()}, ${w.captions.size} captions" } }, { it.message })) }
+            t("short") { c.links(id) }; t("long") { c.watch(id) } }
+    }
 }

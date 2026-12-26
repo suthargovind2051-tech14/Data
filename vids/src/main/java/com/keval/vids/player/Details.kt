@@ -28,6 +28,21 @@ class Details(private val scope: CoroutineScope, private val catalog: VideoCatal
     /** Gets [id] ready. */
     fun ahead(id: String) { if (id.isNotBlank()) ask(id) }
 
+    /** Links alone, for previews: many of them, asked for before anyone stops on the video. */
+    private val quick = LinkedHashMap<String, Kept>()
+
+    @Synchronized private fun askLinks(id: String): Deferred<Result<Watch>> {
+        quick[id]?.let { k -> if (clock() - k.at < FRESH_MS && !k.failed()) return k.watch }
+        quick.remove(id)
+        while (quick.size >= 40) quick.remove(quick.keys.first())
+        return scope.async(Dispatchers.IO) { runCatching { catalog.links(id) } }.also { quick[id] = Kept(clock(), it) }
+    }
+    /** They stopped working. */
+    @Synchronized fun forgetLinks(id: String) { quick.remove(id) }
+    fun linksAhead(id: String) { if (id.isNotBlank() && !ready(id)) askLinks(id) }
+    /** What a preview of [id] plays, by the short way or else the long one. */
+    suspend fun links(id: String): Watch = if (ready(id)) get(id) else askLinks(id).await().getOrNull() ?: get(id)
+
     /** The details of [id]; fails with the reason. */
     suspend fun get(id: String): Watch {
         val w = ask(id).await().getOrThrow()

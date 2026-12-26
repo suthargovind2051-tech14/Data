@@ -254,8 +254,7 @@ class NewThingsTest {
         assertEquals("the upper of two", video("d").id, st.first(100f, 800f)!!.id); st.on = "b__________"; assertEquals("one that plays, plays on", "b__________", st.first(100f, 800f)!!.id)
         assertNull("none is wholly in sight", st.first(270f, 700f)); assertNull(SilentStage.placeOf("b__________"))
         app.settings.preview.value = true
-        open(); waitFor("Home") { model.home("All").items.isNotEmpty() }; waitFor("the first is asked for") { app.videos.opened.isNotEmpty() }
-        assertEquals((model.home("All").items.first() as com.keval.music.core.vids.Hit.V).video.id, app.videos.opened[0])
+        open(); waitFor("Home") { model.home("All").items.isNotEmpty() }; waitFor("the first is asked for") { (model.home("All").items.first() as com.keval.music.core.vids.Hit.V).video.id in app.videos.linked }
         assertNull("it isn't the player's", player.video.value); assertTrue("nor watched", app.library.data.value.history.isEmpty())
         val n = app.videos.opened.size; video(video("film")); settle(3_000); assertTrue("nothing beside an open video", app.videos.opened.size <= n + 2)
     }
@@ -280,5 +279,28 @@ class NewThingsTest {
         rule.onAllNodes(isRoot()).onFirst().performTouchInput { val y = width * 9f / 16f - 6f; down(androidx.compose.ui.geometry.Offset(width * 0.3f, y)); repeat(4) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.05f, 0f)) }; up() }; settle(); assertTrue("$to", to in 30_000..37_000)
         val hi = Caption("Hindi", "hi", "h", "text/vtt", true); val en = Caption("English", "en", "e", "text/vtt", false); val own = Caption("Hindi", "hi", "o", "text/vtt", false)
         assertEquals("o", com.keval.vids.ui.spoken(listOf(en, hi, own))!!.url); assertEquals("the spoken language", "h", com.keval.vids.ui.spoken(listOf(en, hi))!!.url); assertEquals("e", com.keval.vids.ui.spoken(listOf(en))!!.url); assertNull(com.keval.vids.ui.spoken(emptyList()))
+    }
+
+    @Test fun theNextPreviewIsReadyBeforeYouStopOnIt() {
+        app.settings.preview.value = true; open(); waitFor("Home") { model.home("All").items.isNotEmpty() }
+        val v = model.home("All").items.filterIsInstance<com.keval.music.core.vids.Hit.V>().map { it.video.id }
+        waitFor("links for it and the next three") { app.videos.linked.containsAll(v.take(4)) }
+        assertEquals("each asked for once", app.videos.linked.toSet().size, app.videos.linked.size)
+    }
+
+    @Test fun whatIsSaidWhen() {
+        val l = listOf(1_000L to "a", 3_000L to "b", 20_000L to "c").map { (t, w) -> com.keval.music.core.vids.Said(t, w) }
+        assertEquals(listOf("", "a", "b", "b", "", "c"), listOf(0L, 1_000L, 3_100L, 8_900L, 9_100L, 20_500L).map { com.keval.vids.ui.saidAt(l, it) }); assertEquals("", com.keval.vids.ui.saidAt(emptyList(), 5))
+    }
+
+    @Test fun sharpPictures() {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>(); val old = "https://i.ytimg.com/vi/abcdefghijk/hq720.jpg?sqp=x"; val ancient = "https://i.ytimg.com/vi/ancient____/hqdefault.jpg"
+        val loader = coil3.ImageLoader.Builder(app).components { add(com.keval.vids.data.SharpPictures()); add(object : coil3.intercept.Interceptor {
+            override suspend fun intercept(chain: coil3.intercept.Interceptor.Chain): coil3.request.ImageResult { val u = chain.request.data as String; asked += u
+                return if ("ancient" in u && "webp" in u) coil3.request.ErrorResult(null, chain.request, coil3.network.HttpException(coil3.network.NetworkResponse(404))) else coil3.request.SuccessResult(coil3.ColorImage(1, 9, 9), chain.request) } }) }.build()
+        val ctx = app
+        fun load(u: String, px: Int) = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { loader.execute(coil3.request.ImageRequest.Builder(ctx).data(u).size(px, px).build()) }
+        load(old, 1080); load(old, 300); load(ancient, 1080); load(ancient, 1080); load("https://yt3.ggpht.com/a", 1080)
+        assertEquals(listOf("https://i.ytimg.com/vi_webp/abcdefghijk/hq720.webp", old, "https://i.ytimg.com/vi_webp/ancient____/hq720.webp", ancient, ancient, "https://yt3.ggpht.com/a"), asked.toList())
     }
 }

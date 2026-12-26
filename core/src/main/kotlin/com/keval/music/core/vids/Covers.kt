@@ -15,6 +15,11 @@ object Covers {
         return url.replaceRange(m.range, "=w$px-h$px")
     }
 
+    private val VIDEO = Regex("https://i\\d*\\.ytimg\\.com/vi(?:_webp)?/([A-Za-z0-9_-]{11})/(?:default|mqdefault|hqdefault|sddefault|hq720)\\.(?:jpg|webp)(?:\\?.*)?")
+
+    /** The full picture (1280 by 720) of the video whose usual one is [url]; null for pictures of another kind. */
+    fun sharp(url: String): String? = VIDEO.matchEntire(url)?.let { "https://i.ytimg.com/vi_webp/${it.groupValues[1]}/hq720.webp" }
+
     fun large(url: String, id: String): String =
         if ("i.ytimg.com/vi/" in url) "https://i.ytimg.com/vi/$id/maxresdefault.jpg" else atLeast(url, LARGE)
 }
