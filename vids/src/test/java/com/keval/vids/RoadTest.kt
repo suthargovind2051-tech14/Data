@@ -33,7 +33,7 @@ class RoadTest {
     private lateinit var road: Road
 
     /** Ten minutes of silence, as YouTube's servers would send it. */
-    private class Road : AutoCloseable {
+    internal class Road : AutoCloseable {
         private val server = ServerSocket(0)
         val asked = CopyOnWriteArrayList<String>()
         /** Links that stopped working, by their number. */
