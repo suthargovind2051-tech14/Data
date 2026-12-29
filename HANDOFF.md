@@ -320,6 +320,24 @@ ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2 \
 
 These use a stand-in for YouTube (`FakeApp.kt`), so no real account or video is touched. Keep it that way: never test clearing on a real account.
 
+## 4b. The watch app (module `wear`, first made 29 December 2026)
+
+A Wear OS app for a round watch, in the phone app's look. It plays songs and videos on the watch by itself, plays your own copied files offline, and steers Duet on the phone.
+
+```bash
+WEAR_BUILD=1 ./gradlew :wear:assembleRelease      # wear/build/outputs/apk/release/wear-release.apk
+ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2 ./gradlew :wear:testDebugUnitTest   # pictures in wear/build/watch-screens
+```
+
+- **Same package and same key as the phone app.** Google's link between watch and phone only joins apps with the same package name and signing certificate. Never change either on one side only. The two APKs go on different devices, so their version numbers don't meet.
+- **What the two say** is in `core/.../watch/WatchLink.kt`. New fields need a default, so an older app on the other side still understands.
+- **Phone side:** `vids/.../watch/WatchSide.kt` (what plays, commands, lists, copying files) and `WatchService` in the manifest. The capability `duet_phone` is in `res/values/wear.xml`; the watch has `duet_watch`.
+- **Watch side:** `Deck.kt` decides whether the watch or the phone plays and what's in the way, `WatchPlayer.kt` plays, `Store.kt` keeps the lists, `Screens.kt` draws everything for a width of 225 and scales it.
+- **Few requests to YouTube:** the watch asks for links only when something is tapped or its turn has come, two requests each. No previews. No saving of YouTube songs or videos.
+- **Not signed in:** likes and what was played on the watch wait there and go through the phone's account when it's near.
+- **Not tried on a real watch yet:** smoothness of videos, the link over Bluetooth, starting Duet on the phone while it is closed (Android may refuse; the watch then says to open it once), the touch bezel, voice typing, switching earbuds.
+- The updater in the phone app updates only the phone app.
+
 ## 4a. Publish a version
 
 The app reads the public Drive folder set as `updatesFolder` in `gradle.properties` ("Unskip updates"). Anyone with the link must be able to view it.

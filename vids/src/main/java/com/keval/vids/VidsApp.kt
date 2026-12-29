@@ -61,6 +61,9 @@ open class VidsApp : Application() {
     /** Play on TV: the phone's end, and the TV's. */
     val remote by lazy { com.keval.vids.tv.TvRemote(this) }
     val receiver by lazy { com.keval.vids.tv.TvReceiver(this) }
+    /** The watch app's other end. */
+    val watchSide by lazy { com.keval.vids.watch.WatchSide(this, wire()) }
+    protected open fun wire(): com.keval.vids.watch.Wire = com.keval.vids.watch.GoogleWire(this)
     /** What you heard, month by month; only on this device. */
     val months by lazy { com.keval.music.core.vids.Months(File(filesDir, "months.json")) { java.time.YearMonth.now().toString() }.also { m -> heardMonths.value = m.all; m.onChange = { heardMonths.value = it } } }
     /** Live chats, posts and what people watch again. */
@@ -123,6 +126,7 @@ open class VidsApp : Application() {
         // Asking Android which videos it can decode takes a moment the first time: done before the first video needs it.
         kotlin.concurrent.thread(name = "warm-up", priority = Thread.MIN_PRIORITY) { com.keval.vids.player.Codecs.warm() }
         updater = Updater(this, settings, http)
+        watchSide.start()
         com.keval.vids.data.News.plan(this, settings.updateNews.value)
         val beside = java.util.concurrent.Executors.newFixedThreadPool(3) { r -> Thread(r, "car").apply { isDaemon = true } }
         videoMenus = CarTree(LibrarySource(catalog, library, account, feeds), beside = { work -> beside.execute(work) })

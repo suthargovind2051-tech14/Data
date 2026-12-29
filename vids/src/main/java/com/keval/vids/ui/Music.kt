@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -578,8 +579,21 @@ fun SongMenu(v: Video, nav: Nav, onDismiss: () -> Unit) {
             val liked = data.likes(v.id)
             if (!v.local) SheetRow(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Remove from liked" else "Like") { app.library.toggleLiked(v, song = true); onDismiss() }
             if (!v.local) SheetRow(Icons.AutoMirrored.Outlined.PlaylistAdd, "Save to playlist") { saving = true }
+            if (v.local) CopyToWatch(v)
             if (!v.local) SheetRow(Icons.Outlined.Share, "Share") { share(ctx, v.title, "https://music.youtube.com/watch?v=${v.id}"); onDismiss() }
             SheetRow(Icons.Outlined.Settings, "Music settings") { onDismiss(); nav.push(Page.MusicSettings) }
         }
     }
+}
+
+/** For a music file on this device, when your watch with Duet is near. */
+@Composable
+private fun CopyToWatch(v: Video) {
+    val side = VidsApp.app.watchSide
+    val near by side.near.collectAsState()
+    val copies by side.copies.collectAsState()
+    LaunchedEffect(Unit) { side.look() }
+    if (!near && v.id !in copies) return
+    val words = if (v.id !in copies) "Copy to watch" else when (copies[v.id]) { null -> "Copying to watch"; true -> "On your watch"; false -> "Didn't reach the watch. Try again" }
+    SheetRow(Icons.Outlined.Watch, words) { side.copy(listOf(v)) }
 }
