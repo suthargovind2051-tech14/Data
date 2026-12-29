@@ -64,6 +64,8 @@ class FakeApp : VidsApp() {
     }
 
     override fun client(): OkHttpClient = OkHttpClient.Builder().addInterceptor(drive).addInterceptor(youTube).build()
+    val wire = FakeWire()
+    override fun wire(): com.keval.vids.watch.Wire = wire
     val music = FakeMusic()
     val beside = FakeExtras()
     override val extras get() = beside
@@ -490,4 +492,15 @@ object Pictures {
         }
         return b
     }
+}
+
+/** A watch that writes down what it's told. */
+class FakeWire : com.keval.vids.watch.Wire {
+    var there = false
+    val sent = java.util.concurrent.CopyOnWriteArrayList<Pair<String, ByteArray>>()
+    val put = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
+    override suspend fun watches(near: Boolean) = if (there) listOf("watch") else emptyList()
+    override suspend fun send(to: String, path: String, bytes: ByteArray): Boolean { sent += path to bytes; return there }
+    override suspend fun put(path: String, name: String, bytes: ByteArray): Boolean { put += bytes; return there }
+    override suspend fun stream(to: String, path: String, write: (java.io.OutputStream) -> Unit): Boolean { val o = java.io.ByteArrayOutputStream(); write(o); sent += path to o.toByteArray(); return there }
 }

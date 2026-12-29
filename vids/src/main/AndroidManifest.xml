@@ -188,6 +188,14 @@
             </intent-filter>
         </service>
 
+        <!-- What the watch app asks for, also while this app is closed. Only Google's own services reach it, and only for our own watch app. -->
+        <service android:name=".watch.WatchService" android:exported="true" tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/duet" />
+            </intent-filter>
+        </service>
+
         <!-- Play on a headset, or in the car after a restart, carries on with the last video. -->
         <receiver android:name="androidx.media3.session.MediaButtonReceiver" android:exported="true">
             <intent-filter>
