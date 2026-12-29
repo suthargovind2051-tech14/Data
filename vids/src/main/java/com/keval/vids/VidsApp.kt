@@ -159,7 +159,7 @@ open class VidsApp : Application() {
         .readTimeout(25, TimeUnit.SECONDS)
         .build()
 
-    protected open fun catalog(http: OkHttpClient, country: String) = VideoCatalog(http, country, "en")
+    protected open fun catalog(http: OkHttpClient, country: String) = VideoCatalog(http, country, "en", extras)
 
     companion object {
         lateinit var app: VidsApp

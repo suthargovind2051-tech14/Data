@@ -937,7 +937,9 @@ object YtParse {
         val meta = o.obj("metadata")?.obj("lockupMetadataViewModel")
         val title = meta?.obj("title")?.str("content").orEmpty()
         val rows = all(meta ?: JsonObject(emptyMap()), "metadataRows").firstOrNull() as? JsonArray
-        val parts = rows?.map { row -> (row as? JsonObject)?.get("metadataParts")?.let { it as? JsonArray }?.mapNotNull { p -> (p as? JsonObject)?.obj("text")?.str("content") }.orEmpty() }.orEmpty()
+        val parts = rows?.map { row -> (row as? JsonObject)?.get("metadataParts")?.let { it as? JsonArray }?.mapNotNull { p -> (p as? JsonObject)?.let { x -> x.obj("text")?.str("content")?.let { c ->
+            // Beside a video it writes "210M" with a small picture for the word.
+            if (c.none { it == ' ' } && x.str("accessibilityLabel").orEmpty().contains("view", ignoreCase = true) && !c.contains("view", ignoreCase = true)) "$c views" else c } } }.orEmpty() }.orEmpty()
         val channel = parts.firstOrNull()?.firstOrNull().orEmpty()
         val second = parts.getOrNull(1).orEmpty()
         val channelId = all(meta ?: JsonObject(emptyMap()), "browseEndpoint").mapNotNull { (it as? JsonObject)?.str("browseId") }.firstOrNull { it.startsWith("UC") }.orEmpty()

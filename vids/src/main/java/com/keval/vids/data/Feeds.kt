@@ -143,7 +143,7 @@ class Feeds(private val catalog: VideoCatalog, private val library: Library, pri
     private suspend fun mixed(): Feed<Video> = coroutineScope {
         val lib = library.data.value
         val recent = lib.videos.filter { !it.video.short }.take(3).map { it.video.id }
-        val recs = recent.map { id -> async(Dispatchers.IO) { runCatching { catalog.watch(id).related }.getOrDefault(emptyList()) } }
+        val recs = recent.map { id -> async(Dispatchers.IO) { runCatching { catalog.related(id) }.getOrDefault(emptyList()) } }
         val trends = TRENDS.map { id -> async(Dispatchers.IO) { runCatching { catalog.kiosk(id) }.getOrNull() } }
         val r = recs.awaitAll()
         val t = trends.awaitAll()

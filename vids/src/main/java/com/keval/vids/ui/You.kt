@@ -483,7 +483,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                 item { SwitchRow("Private mode", PRIVATE_WORDS, private) { s.private.value = it } }
                 item { SwitchRow("Show private mode button", "A ghost beside the bell switches it on and off", ghost) { s.privateButton.value = it } }
                 item { Group("Previews") }
-                item { SwitchRow("Video Play Preview", "A video plays by itself, without sound, when you stop on it", preview) { s.preview.value = it } }
+                item { SwitchRow("Video Play Preview", "A video plays by itself, without sound, when you stop on it. Asks YouTube for more, so it may refuse you sooner", preview) { s.preview.value = it } }
                 if (preview) item { SwitchRow("Only on Wi-Fi", "Previews use no mobile data", previewWifi) { s.previewWifi.value = it } }
                 item { Group("Watching") }
                 item { SwitchRow("Stable volume", "Quiet voices come up and loud parts go down", even) { s.videoEven.value = it; app.player.retune() } }

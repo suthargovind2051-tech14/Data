@@ -202,7 +202,7 @@ class WatchPlayer(
         if (growing?.isActive == true) return
         _state.update { it.copy(loading = true) }
         growing = scope.launch {
-            val l = withContext(Dispatchers.IO) { runCatching { catalog.watch(v.id).related } }.getOrDefault(emptyList())
+            val l = withContext(Dispatchers.IO) { runCatching { catalog.related(v.id) } }.getOrDefault(emptyList())
             if (_state.value.video?.id != v.id) return@launch
             _state.update { it.copy(up = it.up.suggest(l), loading = false) }
             _state.value.up.next()?.let(::step)

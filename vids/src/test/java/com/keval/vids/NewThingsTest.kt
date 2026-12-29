@@ -264,9 +264,9 @@ class NewThingsTest {
         fun row(t: String) = rule.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText(t))
         row("Video Play Preview"); assertFalse(seen("Only on Wi-Fi")); rule.onNodeWithText("Video Play Preview").performClick(); settle(); assertTrue(app.settings.preview.value)
         row("Only on Wi-Fi"); shot("preview-settings"); assertFalse(app.settings.previewWifi.value); rule.onNodeWithText("Only on Wi-Fi").performClick(); settle(); assertTrue(app.settings.previewWifi.value)
-        // On by default; whoever switched it off in 1.0.123 keeps it off.
+        // Off until switched on, since every preview asks YouTube for a video.
         val fresh = { old: Int? -> app.getSharedPreferences("vids", 0).edit().remove("preview").apply { if (old == null) remove("silentPlay") else putInt("silentPlay", old) }.commit(); com.keval.vids.data.Settings(app).preview.value }
-        assertTrue(fresh(null)); assertTrue(fresh(1)); assertFalse(fresh(0))
+        assertFalse(fresh(null)); assertFalse(fresh(1)); assertFalse(fresh(0))
     }
 
     @Test fun whatLiesOverIt() {
@@ -286,6 +286,22 @@ class NewThingsTest {
         app.settings.preview.value = true; open(); waitFor("Home") { model.home("All").items.isNotEmpty() }
         waitFor("the first") { app.videos.linked.isNotEmpty() }; settle(9_000); repeat(20) { settle(500); Thread.sleep(10) }
         assertTrue("it and at most the next one: ${app.videos.linked}", app.videos.linked.size <= 2); assertEquals("nothing the long way", 0, app.videos.opened.size)
+    }
+
+    /** Refused: YouTube's own player takes the picture's place, and YouTube's app is one tap away. */
+    @Test fun youTubesOwnPlayerStandsIn() {
+        app.videos.refuse = true; open(); waitFor("Home") { model.home("All").items.isNotEmpty() }
+        rule.runOnUiThread { nav.openVideo(video("film")) }; waitFor("the refusal") { player.error.value != null }; settle(1_000)
+        assertTrue(seen("Playing in YouTube's own player")); assertFalse("no words over it", seen("Tap to retry")); shot("official")
+        rule.onNodeWithText("Open in YouTube").performClick(); settle()
+        org.robolectric.Shadows.shadowOf(app).nextStartedActivity.let { assertEquals("com.google.android.youtube", it.`package`); assertEquals("https://www.youtube.com/watch?v=" + video("film").id, it.dataString) }
+        app.videos.refuse = false; rule.onNodeWithText("Try again in Duet").performClick(); waitFor("it plays here") { player.error.value == null && player.watch.value != null }; settle(); assertFalse(seen("Playing in YouTube's own player"))
+        // An ordinary problem stays Duet's own words.
+        assertFalse(com.keval.vids.ui.Official.fits("You're offline. Check your internet connection.")); assertFalse(com.keval.vids.ui.Official.fits(null))
+        val o = com.keval.vids.ui.Official
+        fun u(s: String): android.net.Uri { return android.net.Uri.parse(s) }
+        assertTrue(o.stays(u(o.page("abcdefghijk")))); assertFalse(o.stays(u("https://www.youtube.com/watch?v=x"))); assertFalse(o.stays(u("http://www.youtube-nocookie.com/embed/x"))); assertFalse(o.known(u("https://ads.example.com/")))
+        val ways = o.ways(u("https://www.youtube.com/watch?v=x"), song = false); assertTrue("never back into Duet", ways.all { it.`package` != null || it.selector != null })
     }
 
     @Test fun whenYouTubeRefusesItIsLeftAlone() {

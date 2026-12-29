@@ -65,6 +65,7 @@ class FakeVideos(private val sound: () -> File) : VideoCatalog(OkHttpClient()) {
         return Watch(Video(id, "Title", "By"), "", -1, -1, emptyList(), emptyList(), listOf(VideoSource(360, 30, url, "video/mp4", "avc1", true, 0), VideoSource(1080, 30, "file:///none", "video/mp4", "avc1", true, 0)), url, "", 0, "", emptyList(), 0)
     }
     override fun watch(id: String): Watch = links(id).copy(related = listOf(film(8), film(9)))
+    override fun related(id: String): List<Video> = watch(id).related
     override fun search(query: String, filter: SearchFilter): Feed<Hit> = if (refuse) throw RefusedException() else Feed(listOf(Hit.V(film(1)), Hit.V(film(2))))
     override fun playlist(url: String): Feed<Video> = Feed(listOf(song(5), song(6)))
 }

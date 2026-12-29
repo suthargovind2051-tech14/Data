@@ -513,7 +513,9 @@ private fun PlayerBox(
             Text(label, color = Color.White, style = Type.button, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xB3000000)).padding(horizontal = 14.dp, vertical = 7.dp))
         }
 
-        if (error != null && error != "retry") {
+        val official = Official.fits(error) && !asSong
+        if (official) video?.let { OfficialPlayer(it.id, Modifier.fillMaxSize()) }
+        else if (error != null && error != "retry") {
             Column(
                 Modifier.fillMaxSize().background(Color(0xE6000000)).padding(24.dp),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
@@ -862,6 +864,7 @@ private fun WatchDetails(v: Video, nav: Nav, onSheet: (String) -> Unit, beside: 
     LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
         // A song's music video: back to the song with its cover.
         if (up.song) item(key = "song") { Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) { SongOrVideo(true, nav) } }
+        if (!up.song && !v.live) item(key = "official") { if (Official.fits(player.error.collectAsState().value)) OfficialRow(v, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) }
         item(key = "title") {
             Column(Modifier.fillMaxWidth().clickable { onSheet("description") }.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)) {
                 Text(v.title.ifBlank { up.queue.firstOrNull { it.id == v.id }?.title.orEmpty() }.ifBlank { if (player.error.collectAsState().value == null) "Loading" else "This video didn't open" }, style = Type.watchTitle, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)

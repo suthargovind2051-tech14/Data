@@ -166,8 +166,8 @@ fun ShortsScreen(model: AppModel, nav: Nav) {
                     }
                     app.library.watched(w.video.copy(short = true))
                 }
-                // The next one is ready before you swipe to it, once you stay on this one.
-                delay(700)
+                // The next one is made ready halfway through this one, not for every Short swiped past.
+                while (exo.duration <= 0 || exo.currentPosition < exo.duration / 2) delay(200)
                 if (!app.player.details.resting) listOfNotNull(pager.items.getOrNull(page + 1)).forEach { n ->
                     if (cache[n.id] == null) launch { runCatching { app.player.details.get(n.id) }.getOrNull()?.let { cache[n.id] = it } }
                 }

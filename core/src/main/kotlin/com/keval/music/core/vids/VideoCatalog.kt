@@ -67,6 +67,14 @@ data class Watch(
     val glances: Glances? = null,
 )
 
+/** What a video's page says beside the video. */
+data class About(val likes: Long, val subscribers: Long, val avatar: String, val verified: Boolean, val uploaded: String, val uploadedAt: Long, val chapters: List<Chapter>, val related: List<Video>)
+
+internal fun Watch.with(a: About) = copy(
+    video = video.copy(channelAvatar = a.avatar, verified = a.verified, uploaded = a.uploaded, uploadedAt = a.uploadedAt),
+    likes = a.likes, subscribers = a.subscribers, chapters = a.chapters, related = a.related.filter { it.id != video.id },
+)
+
 /** The signs a play's own number is made of. */
 private const val CPN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
@@ -76,6 +84,8 @@ internal object Links {
     private fun kotlinx.serialization.json.JsonObject.s(k: String) = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
     private fun kotlinx.serialization.json.JsonObject.o(k: String) = this[k] as? kotlinx.serialization.json.JsonObject
     private fun kotlinx.serialization.json.JsonObject.l(k: String) = (this[k] as? kotlinx.serialization.json.JsonArray).orEmpty().filterIsInstance<kotlinx.serialization.json.JsonObject>()
+
+    private val KINDS = mapOf("251" to 160L, "140" to 128L, "250" to 70L, "249" to 50L, "139" to 48L, "600" to 35L, "599" to 30L)
 
     fun read(id: String, text: String, now: Long): Watch? {
         val all = json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject ?: return null
@@ -91,16 +101,46 @@ internal object Links {
             VideoSource(f.s("height")?.toIntOrNull() ?: return@mapNotNull null, f.s("fps")?.toIntOrNull() ?: 30, f.s("url")!!, f.s("mimeType")!!.substringBefore(';'), codec(f), false, until)
         }.sortedByDescending { it.height }
         if (pictures.isEmpty()) return null
-        // Dubbed tracks stand beside the original one.
-        val sound = files.filter { it.s("mimeType").orEmpty().startsWith("audio/") }.let { l -> l.filter { it.o("audioTrack")?.s("audioIsDefault") != "false" }.ifEmpty { l } }.maxByOrNull { it.s("bitrate")?.toLongOrNull() ?: 0 }
+        // Dubbed tracks stand beside the original one, and versions with the loud parts turned down beside each.
+        val sounds = files.filter { it.s("mimeType").orEmpty().startsWith("audio/") }
+            .let { l -> l.filter { it.o("audioTrack")?.s("audioIsDefault") != "false" }.ifEmpty { l } }
+            .let { l -> l.filter { it.s("isDrc") != "true" }.ifEmpty { l } }
+        // What each kind stands for, as YouTube names them; how much one song really takes says little about how good it is.
+        fun kbps(f: kotlinx.serialization.json.JsonObject) = KINDS[f.s("itag")] ?: ((f.s("bitrate")?.toLongOrNull() ?: 0) / 1000)
+        fun upTo(most: Long) = (sounds.filter { kbps(it) in 1..most }.maxByOrNull(::kbps) ?: sounds.minByOrNull(::kbps))?.s("url").orEmpty()
+        val sound = sounds.maxByOrNull(::kbps)
+        val live = said?.s("isLive") == "true"
         val words = r.o("captions")?.o("playerCaptionsTracklistRenderer")?.l("captionTracks").orEmpty().mapNotNull { c ->
             val url = c.s("baseUrl") ?: return@mapNotNull null
             Caption(c.o("name")?.let(com.keval.music.core.yt.YtParse::text).orEmpty(), c.s("languageCode").orEmpty(), url.replace(Regex("&fmt=[^&]*"), "") + "&fmt=vtt", "text/vtt", c.s("kind") == "asr")
         }
+        val hls = if (live) data.s("hlsManifestUrl").orEmpty() else ""
+        val by = said?.s("channelId").orEmpty()
+        val pictured = said?.o("thumbnail")?.l("thumbnails").orEmpty().mapNotNull { t -> t.s("url")?.let { it to (t.s("width")?.toIntOrNull() ?: 0) } }
         return Watch(
-            Video(id, said?.s("title").orEmpty(), said?.s("author").orEmpty(), durationSec = said?.s("lengthSeconds")?.toLongOrNull() ?: 0, live = said?.s("isLive") == "true"),
-            "", -1, -1, emptyList(), emptyList(), pictures, sound?.s("url").orEmpty(), sound?.s("mimeType").orEmpty().substringBefore(';'), 0, "", words, 0,
+            Video(
+                id, said?.s("title").orEmpty(), said?.s("author").orEmpty(), if (by.isBlank()) "" else "https://www.youtube.com/channel/$by",
+                thumb = (pictured.filter { it.second >= 720 }.minByOrNull { it.second } ?: pictured.maxByOrNull { it.second })?.first.orEmpty(),
+                durationSec = if (live) 0 else said?.s("lengthSeconds")?.toLongOrNull() ?: 0, views = said?.s("viewCount")?.toLongOrNull() ?: -1, live = live,
+            ),
+            said?.s("shortDescription").orEmpty().trim(), -1, -1, emptyList(), emptyList(), if (hls.isBlank()) pictures else emptyList(),
+            if (hls.isBlank()) sound?.s("url").orEmpty() else "", sound?.s("mimeType").orEmpty().substringBefore(';'), sound?.let(::kbps)?.toInt() ?: 0, hls, words, 0,
+            audioNormal = if (hls.isBlank()) upTo(135) else "", audioLow = if (hls.isBlank()) upTo(75) else "",
+            glances = r.o("storyboards")?.o("playerStoryboardSpecRenderer")?.s("spec")?.let { Glances.pick(sheets(it)) },
         )
+    }
+
+    /** The small pictures of what's where: "address|width#height#count#across#down#every ms#name#sign|...". */
+    internal fun sheets(spec: String): List<Glances> {
+        val parts = spec.split('|')
+        return parts.drop(1).mapIndexedNotNull { level, p ->
+            val v = p.split('#'); if (v.size < 8) return@mapIndexedNotNull null
+            val n = v.take(6).map { it.toIntOrNull() ?: return@mapIndexedNotNull null }
+            if (n[2] <= 0 || n[3] <= 0 || n[4] <= 0) return@mapIndexedNotNull null
+            val base = parts[0].replace("\$L", "$level").replace("\$N", v[6]) + "&sigh=" + v[7]
+            val many = (n[2] + n[3] * n[4] - 1) / (n[3] * n[4])
+            Glances(if ("\$M" in base) (0 until many).map { base.replace("\$M", "$it") } else listOf(base), n[0], n[1], n[3], n[4], n[2], n[5])
+        }
     }
 }
 
@@ -141,7 +181,11 @@ enum class SearchFilter(val label: String, internal val filter: String?) {
  * search, the watch page with every quality, comments and channels. All calls block; run them
  * off the main thread.
  */
-open class VideoCatalog(http: OkHttpClient, private val country: String = "IN", private val language: String = "en") {
+open class VideoCatalog(
+    http: OkHttpClient, private val country: String = "IN", private val language: String = "en",
+    /** The pages around the videos; shared with the app, so one is never asked for twice. */
+    private val pages: Extras = Extras(http, country, language),
+) {
     init {
         YouTubeMusic.init(http, country, language)
     }
@@ -165,7 +209,40 @@ open class VideoCatalog(http: OkHttpClient, private val country: String = "IN", 
         if (query.isBlank()) emptyList()
         else runCatching { ServiceList.YouTube.suggestionExtractor.suggestionList(query) }.getOrDefault(emptyList()).take(10)
 
-    open fun watch(id: String): Watch = wrap("Couldn't open this video") {
+    /**
+     * Everything about a video, in three requests: two for the video, and its page. YouTube refuses
+     * a connection that asks for too much, so [longWay] with its seven is only for what this can't
+     * open (a premiere, a stream that just ended), and never when YouTube refused.
+     */
+    open fun watch(id: String): Watch {
+        val page = java.util.concurrent.CompletableFuture.supplyAsync { about(id) }
+        val w = try { player(id) } catch (e: RefusedException) { throw e } catch (e: java.io.IOException) { throw VidsException("Couldn't open this video. ${VidsText.reason(e)}", e) } ?: return longWay(id)
+        // The video doesn't wait long for what's written under it.
+        val a = runCatching { page.get(PAGE_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull() ?: return w
+        return w.with(a)
+    }
+
+    /** What's on the page of a video, or null. Asks nothing of the player, so it can't be refused for that. */
+    private fun about(id: String): About? = runCatching { pages.about(id) }.getOrNull()
+
+    /** What YouTube suggests to anyone after a video. */
+    open fun related(id: String): List<Video> = about(id)?.related.orEmpty()
+
+    /** The player's own answer about a video: two requests. Null when it has nothing to play. */
+    private fun player(id: String): Watch? {
+        val said = try {
+            com.grack.nanojson.JsonWriter.string(org.schabi.newpipe.extractor.services.youtube.YoutubeStreamHelper.getVisionOsPlayerResponse(
+                org.schabi.newpipe.extractor.localization.ContentCountry(country), org.schabi.newpipe.extractor.localization.Localization(language, country), id, (1..16).map { CPN.random() }.joinToString("")))
+        } catch (e: Throwable) {
+            if (e is InterruptedException) throw e
+            if (RefusedException.means(e)) throw RefusedException(e)
+            if (e is java.io.IOException) throw e
+            return null
+        }
+        return runCatching { Links.read(id, said, System.currentTimeMillis()) }.getOrNull().also { if (it == null && RefusedException.means(said)) throw RefusedException() }
+    }
+
+    private fun longWay(id: String): Watch = wrap("Couldn't open this video") {
         val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
         val live = info.streamType == StreamType.LIVE_STREAM
         val now = System.currentTimeMillis()
@@ -214,23 +291,8 @@ open class VideoCatalog(http: OkHttpClient, private val country: String = "IN", 
         )
     }
 
-    /**
-     * Only what a preview needs, in two short requests instead of the seven [watch] takes: the
-     * smaller pictures, the sound and the captions. Fails when YouTube gives none this way.
-     */
-    open fun links(id: String): Watch = wrap("Couldn't load this preview") {
-        val where = org.schabi.newpipe.extractor.localization.ContentCountry(country)
-        val how = org.schabi.newpipe.extractor.localization.Localization(language, country)
-        val cpn = (1..16).map { CPN.random() }.joinToString("")
-        val ways = listOf(
-            { org.schabi.newpipe.extractor.services.youtube.YoutubeStreamHelper.getAndroidReelPlayerResponse(where, how, id, cpn) },
-            { org.schabi.newpipe.extractor.services.youtube.YoutubeStreamHelper.getVisionOsPlayerResponse(where, how, id, cpn) },
-        )
-        ways.firstNotNullOfOrNull { ask ->
-            val said = runCatching { com.grack.nanojson.JsonWriter.string(ask()) }.getOrElse { e -> if (RefusedException.means(e)) throw e; null } ?: return@firstNotNullOfOrNull null
-            runCatching { Links.read(id, said, System.currentTimeMillis()) }.getOrNull().also { if (it == null && RefusedException.means(said)) throw RefusedException() }
-        } ?: throw VidsException("YouTube gave no quick links for this video.")
-    }
+    /** Only what a preview needs, in two requests. Fails when YouTube gives none this way. */
+    open fun links(id: String): Watch = wrap("Couldn't load this preview") { player(id) ?: throw VidsException("YouTube gave no quick links for this video.") }
 
     open fun comments(id: String): Feed<Comment> = wrap("Couldn't load comments") {
         val url = "https://www.youtube.com/watch?v=$id"
@@ -333,6 +395,8 @@ open class VideoCatalog(http: OkHttpClient, private val country: String = "IN", 
     }
 
     companion object {
+        private const val PAGE_MS = 2_500L
+
         fun video(i: StreamInfoItem): Video? {
             val id = YouTubeLinks.videoId(i.url) ?: ID.find(i.url)?.groupValues?.get(1) ?: return null
             return Video(

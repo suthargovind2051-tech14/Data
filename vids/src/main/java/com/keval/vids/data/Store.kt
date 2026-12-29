@@ -348,8 +348,8 @@ class Settings(context: Context) {
     val private = BoolPref("private", false)
     /** The ghost beside the bell that switches it. */
     val privateButton = BoolPref("privateButton", false)
-    /** Video Play Preview: a video in a list plays by itself when you stop on it. Off stays off from 1.0.123, where it had another name. */
-    val preview = BoolPref("preview", prefs.getInt("silentPlay", 1) != 0)
+    /** Video Play Preview: a video in a list plays by itself when you stop on it. Off until switched on (1.0.130): every preview asks YouTube for a video, and too much of that gets the connection refused. */
+    val preview = BoolPref("preview", false)
     /** Not on mobile data. */
     val previewWifi = BoolPref("previewWifi", false)
     /** Quiet and loud parts of videos come closer together. */

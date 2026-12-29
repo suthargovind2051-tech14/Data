@@ -259,6 +259,7 @@ fun TvWatch(nav: Nav) {
                 Text(error ?: "", color = Color.White, fontSize = 20.sp)
                 Spacer(Modifier.height(18.dp))
                 TvButton("Try again", fr = retryBtn) { player.retry() }
+                if (Official.fits(error)) video?.let { b -> Spacer(Modifier.height(12.dp)); val c = androidx.compose.ui.platform.LocalContext.current; TvButton("Open in YouTube") { Official.open(c, b.id, song = false) } }
             }
         }
         AnimatedVisibility(controls && error == null, enter = fadeIn(tween(150)), exit = fadeOut(tween(250)), modifier = Modifier.fillMaxSize()) {
@@ -592,7 +593,7 @@ fun TvShorts(model: AppModel, nav: Nav) {
         time.end()
         exo.stop()
         exo.clearMediaItems()
-        val w = cache[v.id] ?: withContext(Dispatchers.IO) { runCatching { app.catalog.watch(v.id) }.getOrNull() }?.also { cache[v.id] = it }
+        val w = cache[v.id] ?: runCatching { app.player.details.get(v.id) }.getOrNull()?.also { cache[v.id] = it }
         if (w != null) withContext(Dispatchers.Main) {
             val picture = Quality.pick(w.sources, 1080, upright = true, rank = Codecs::rank) { Codecs.canPlay(it, upright = true) }
             exo.setMediaSource(Sources.build(app.player.dataSources, w, picture, null))
@@ -602,8 +603,10 @@ fun TvShorts(model: AppModel, nav: Nav) {
             exo.play()
             lib.watched(w.video.copy(short = true))
         }
-        pager.items.getOrNull(index + 1)?.let { n ->
-            if (cache[n.id] == null) launch(Dispatchers.IO) { runCatching { app.catalog.watch(n.id) }.getOrNull()?.let { cache[n.id] = it } }
+        // The next one is made ready halfway through this one.
+        while (exo.duration <= 0 || exo.currentPosition < exo.duration / 2) delay(200)
+        if (!app.player.details.resting) pager.items.getOrNull(index + 1)?.let { n ->
+            if (cache[n.id] == null) runCatching { app.player.details.get(n.id) }.getOrNull()?.let { cache[n.id] = it }
         }
     }
 
