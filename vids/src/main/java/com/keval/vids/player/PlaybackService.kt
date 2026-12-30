@@ -124,7 +124,6 @@ class PlaybackService : MediaLibraryService() {
         session = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
-        com.keval.vids.data.Logo.show(this, com.keval.vids.data.Logo.of(app.settings.logo.value))
         app.endSoon()
     }
 

@@ -372,8 +372,6 @@ class Settings(context: Context) {
     val shareMoment = BoolPref("shareMoment", false)
     /** Music stays off the Video side's Home. */
     val videosOnly = BoolPref("videosOnly", true)
-    /** The app's logo: its place in [Logo]. */
-    val logo = IntPref("logo", 0)
     /** The side of the app you were on: Video or Music. */
     val music = BoolPref("music", false)
 }

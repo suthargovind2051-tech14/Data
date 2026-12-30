@@ -22,7 +22,7 @@ Duet plays YouTube videos without ads, on phones, tablets, rear seat screens tha
 |---|---|
 | App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.130, versionCode 130 |
+| This version | 1.0.131, versionCode 131 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -41,6 +41,11 @@ It started inside the Vibe Music project and shares that project's `core` engine
 **Others**
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening": square pictures from edge to edge, no gaps, no rounded corners; Continue watching with red lines, big videos, Shorts, topics as words with a red line, a flat bar along the bottom. Picture: `docs/design/video-evening-edge.jpg`. No yes to the last preview yet.
 2. **Offered, not chosen:** the features that need a test with the account or real playback (Not interested, liking comments, chat writing, playlist editing, dubbed sound, translated captions, 360, the bell, skipping silence).
+
+**1.0.131: one final logo (30 December 2026)**
+- The owner looked at MoneyWise's and Vibe Music's logos, asked for one that says as much, and chose "Sunset": a D whose back is a music note and whose belly is half a record with play in its label, gold edged, on a violet to orange ground. **It's the only logo, with nothing to choose in the app** (`data/Logo.kt` and its setting are gone). The watch app has it too, from 1.0.2.
+- The three entries of the older logos (`.LogoLayers`, `.LogoTwins`, `.LogoDawn`) **stay in the manifest** with the new logo: whoever had chosen one has only that entry on, and would lose the icon without it.
+- `tools/logo/duet`: `render.py sunset` and `render.py sunset_cut` (Blender's `bpy` 5.x), then `icons.py <folder>` makes every picture for phone and watch, and the one-colour icons.
 
 **1.0.130: a video in three requests, and YouTube's own player as the backup (29 December 2026)**
 - YouTube refused the owner's connection again on 1.0.128, on Wi-Fi too. The owner asked why Vibe Music isn't refused: both ask in the same way (seven requests each), Duet far more often. The owner then agreed to the four changes here.
@@ -141,7 +146,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
 - Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.130, on 29 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.131, on 30 December 2026; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 
@@ -338,7 +343,7 @@ These use a stand-in for YouTube (`FakeApp.kt`), so no real account or video is 
 A Wear OS app for a round watch, in the phone app's look. It plays songs and videos on the watch by itself, plays your own copied files offline, and steers Duet on the phone.
 
 ```bash
-WEAR_BUILD=1 ./gradlew :wear:assembleRelease      # wear/build/outputs/apk/release/wear-release.apk
+WEAR_BUILD=2 ./gradlew :wear:assembleRelease      # wear/build/outputs/apk/release/wear-release.apk
 ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2 ./gradlew :wear:testDebugUnitTest   # pictures in wear/build/watch-screens
 ```
 

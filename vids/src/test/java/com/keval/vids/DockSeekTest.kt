@@ -28,7 +28,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.keval.vids.ui.AppModel
 import com.keval.vids.ui.Host
-import com.keval.vids.data.Logo
 import com.keval.vids.ui.DockLook
 import com.keval.vids.ui.MUSIC_TABS
 import androidx.compose.ui.test.onRoot

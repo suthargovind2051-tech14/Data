@@ -28,7 +28,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.keval.vids.ui.AppModel
 import com.keval.vids.ui.Host
-import com.keval.vids.data.Logo
 import com.keval.vids.ui.DockLook
 import com.keval.vids.ui.MUSIC_TABS
 import androidx.compose.ui.test.onRoot
@@ -420,20 +419,21 @@ class MusicScreensTest {
         rule.onNodeWithText("Play all").performClick(); waitFor("they play") { player.upNext.value.queue.size == 8 && player.upNext.value.song }
     }
 
-    /** The four logos: the corner changes at once, the home screen's entry once you've left. */
-    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun choosingTheLogo() {
-        fun shown() = app.packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(app.packageName), 0).map { it.activityInfo.name.substringAfterLast('.') }
-        assertEquals(listOf("MainActivity"), shown())
-        rule.runOnUiThread { nav.openSettings() }
-        start(true)
-        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("General"))
-        shot("logo-choice")
-        Logo.entries.reversed().forEach { l ->
-            rule.onNodeWithText(l.title).performScrollTo().performClick(); rule.waitForIdle()
-            assertEquals(l.ordinal, app.settings.logo.value)
-            Logo.show(app, l); assertEquals("exactly one entry", listOf(l.alias), shown())
+    /** One logo and nothing to choose. Whoever had chosen another keeps their entry on the home screen, with the new logo. */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun theOneLogo() {
+        val pm = app.packageManager; val home = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
+        fun shown() = pm.queryIntentActivities(home, 0).map { it.activityInfo }
+        assertEquals(listOf("MainActivity"), shown().map { it.name.substringAfterLast('.') })
+        val icon = shown().single().iconResource
+        for (n in listOf("LogoLayers", "LogoTwins", "LogoDawn")) {
+            fun set(name: String, on: Boolean) = pm.setComponentEnabledSetting(ComponentName(app.packageName, "com.keval.vids.$name"), if (on) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+            set(n, true); set("MainActivity", false)
+            shown().single().let { assertTrue(it.name.endsWith(n)); assertEquals("the same logo", icon, it.iconResource) }
+            set("MainActivity", true); set(n, false)
         }
-        back(); Logo.entries.forEach { l -> rule.runOnUiThread { app.settings.logo.value = l.ordinal }; rule.waitForIdle(); shot("logo-head-${l.ordinal}") }
+        rule.runOnUiThread { nav.openSettings() }; start(true)
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasText("General")); assertFalse(seen("App logo"))
+        back(); waitFor("Home") { nav.stack.isEmpty() }; shot("logo-head")
     }
 
     /** Two apps in one: each side has its own You, settings, searches and history. */

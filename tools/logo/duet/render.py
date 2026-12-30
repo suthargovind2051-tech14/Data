@@ -54,6 +54,6 @@ exec(open(__import__('os').path.join(__import__('os').path.dirname(__import__('o
 globals()['s_'+which]()
 S.render.engine='CYCLES'; S.cycles.samples=spp; S.cycles.use_denoising=True; S.cycles.max_bounces=14; S.cycles.transmission_bounces=12
 S.render.resolution_x=S.render.resolution_y=px; S.render.threads_mode='FIXED'; S.render.threads=th
-S.view_settings.view_transform='AgX'; S.view_settings.look='AgX - Medium High Contrast'
+S.view_settings.view_transform='Standard'; S.view_settings.look='None'; S.view_settings.exposure=-.25
 S.render.image_settings.color_mode='RGBA' if S.render.film_transparent else 'RGB'
 S.render.filepath=f'{__import__("os").getcwd()}/{which}.png'; bpy.ops.render.render(write_still=True)
