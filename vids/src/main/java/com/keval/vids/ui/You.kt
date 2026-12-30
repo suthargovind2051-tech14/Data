@@ -408,7 +408,6 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     val songWords by s.songWords.flow.collectAsState()
     val songWifi by s.musicWifi.flow.collectAsState()
     val songMobile by s.musicMobile.flow.collectAsState()
-    val logo by s.logo.flow.collectAsState()
     val news by s.updateNews.flow.collectAsState()
     val videosOnly by s.videosOnly.flow.collectAsState()
     val skipSponsors by s.skipSponsors.flow.collectAsState()
@@ -483,15 +482,13 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                 item { SwitchRow("Private mode", PRIVATE_WORDS, private) { s.private.value = it } }
                 item { SwitchRow("Show private mode button", "A ghost beside the bell switches it on and off", ghost) { s.privateButton.value = it } }
                 item { Group("Previews") }
-                item { SwitchRow("Video Play Preview", "A video plays by itself, without sound, when you stop on it", preview) { s.preview.value = it } }
+                item { SwitchRow("Video Play Preview", "A video plays by itself, without sound, when you stop on it. Asks YouTube for more, so it may refuse you sooner", preview) { s.preview.value = it } }
                 if (preview) item { SwitchRow("Only on Wi-Fi", "Previews use no mobile data", previewWifi) { s.previewWifi.value = it } }
                 item { Group("Watching") }
                 item { SwitchRow("Stable volume", "Quiet voices come up and loud parts go down", even) { s.videoEven.value = it; app.player.retune() } }
                 item { SwitchRow("Ambient mode", "The video's colours glow softly under it, on a dark page", ambient) { s.ambient.value = it } }
                 item { ValueRow("Time watched", "How long you watch, and reminders to take a break") { nav.push(Page.Time) } }
             }
-            item { Group("App logo") }
-            item { LogoChoice(logo) { s.logo.value = it } }
             if (com.keval.vids.widget.PlayerWidget.canAdd(ctx)) item { ValueRow("Home screen widget", "Cover, pause and next, in the colours of what plays. Tap to add it") { com.keval.vids.widget.PlayerWidget.add(ctx) } }
             item { Group("General") }
             item { ValueRow("Appearance", listOf("Use device theme", "Light theme", "Dark theme")[theme.coerceIn(0, 2)]) { pick = "theme" } }
@@ -563,24 +560,6 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
         "songs" -> SentSheet(songs = true, onDismiss = { pick = null })
         "music" -> Picker("Songs on YouTube Music", STOPPED_CHOICES, -1, onDismiss = { pick = null }) { if (it == 1) VidsApp.app.account.music.sendAnyway() }
     }
-}
-
-/** The logos; the one in the app's corner changes at once, the one on the home screen when you leave. */
-@Composable
-private fun LogoChoice(now: Int, onPick: (Int) -> Unit) = Column(Modifier.padding(horizontal = 16.dp)) {
-    val chosen = com.keval.vids.data.Logo.of(now)
-    Row(Modifier.padding(top = 8.dp).widthIn(max = 520.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        com.keval.vids.data.Logo.entries.forEach { l ->
-            val on = l == chosen
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { selected = on }.press { onPick(l.ordinal) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)).background(V.chip).border(if (on) 2.dp else 1.dp, if (on) V.ink else V.line, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(l.mark), null, Modifier.fillMaxSize(0.84f))
-                }
-                Text(l.title, style = Type.meta.copy(fontWeight = Type.button.fontWeight), color = if (on) V.ink else V.ink2, maxLines = 1, modifier = Modifier.padding(top = 7.dp))
-            }
-        }
-    }
-    Text("The icon on your home screen changes after you leave the app. If it goes missing there, add it again from your list of apps.", style = Type.meta, color = V.ink2, modifier = Modifier.padding(top = 10.dp))
 }
 
 /** Shown only when songs aren't sent any more, because one also turned up among your videos on YouTube. */

@@ -122,7 +122,7 @@ class PlayerWidget : AppWidgetProvider() {
             setImageViewResource(R.id.widget_toggle, if (s.playing) R.drawable.widget_pause else R.drawable.widget_play)
             setContentDescription(R.id.widget_toggle, if (s.playing) "Pause" else "Play")
             setViewVisibility(R.id.widget_next, if (s.video == null || narrow) View.GONE else View.VISIBLE)
-            if (picture != null) setImageViewBitmap(R.id.widget_cover, rounded(picture)) else setImageViewResource(R.id.widget_cover, com.keval.vids.data.Logo.of(VidsApp.app.settings.logo.value).mark)
+            if (picture != null) setImageViewBitmap(R.id.widget_cover, rounded(picture)) else setImageViewResource(R.id.widget_cover, R.drawable.brand_mark)
             setInt(R.id.widget_back, "setColorFilter", picture?.let(::deep) ?: 0xFF1D1B22.toInt())
         }
 

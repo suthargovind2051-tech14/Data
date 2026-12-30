@@ -124,11 +124,11 @@ object VIcons {
     val shortsOn = lineIcon("shortsOn", emptyList(), listOf(FRAME + PLAY))
 }
 
-/** The logo you chose, cut out with its own soft shadow. The picture has room for that shadow round it, so it's drawn a little larger. */
+/** The logo, cut out with its own soft shadow. The picture has room for that shadow round it, so it's drawn a little larger. */
 @Composable
 fun VidsMark(size: Dp = 24.dp) {
     androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.res.painterResource(com.keval.vids.data.Logo.of(com.keval.vids.VidsApp.app.settings.logo.flow.collectAsState().value).mark),
+        painter = androidx.compose.ui.res.painterResource(com.keval.vids.R.drawable.brand_mark),
         contentDescription = null,
         modifier = Modifier.size(size).graphicsLayer { scaleX = 1.2f; scaleY = 1.2f },
     )

@@ -122,8 +122,11 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
         return Feed((1..8).map { Hit.V(video("q$it", "$query result $it")) } + Hit.C(Channel("https://www.youtube.com/channel/UCfound", "Found channel")))
     }
     override fun suggestions(query: String) = listOf("$query one", "$query two")
+    /** YouTube refuses the connection. */
+    @Volatile var refuse = false
     override fun watch(id: String): Watch {
         net()
+        if (refuse) throw com.keval.music.core.vids.RefusedException()
         if (gone.any { id.startsWith(it) }) throw VidsException("This video can't be played here.")
         opened += id
         val v = Video(id, Samples.title(id, "Full title of $id"), Samples.channel(id, "Full channel"), "https://www.youtube.com/channel/UCfull", durationSec = 300)
@@ -134,6 +137,7 @@ class FakeCatalog : VideoCatalog(OkHttpClient()) {
     }
     val linked = CopyOnWriteArrayList<String>()
     override fun links(id: String): Watch { linked += id; val was = opened.toList(); return watch(id).also { opened.clear(); opened.addAll(was) }.let { w -> w.copy(sources = w.sources.map { it.copy(height = 360) }) } }
+    override fun related(id: String): List<Video> = watch(id).related.also { opened.remove(id) }
     override fun comments(id: String): Feed<Comment> = Feed(emptyList())
     override fun channel(url: String): ChannelPage { net(); return ChannelPage(Channel(url, "Channel"), "", "", listOf(ChannelTab.VIDEOS, ChannelTab.SHORTS)) }
     override fun channelTab(page: ChannelPage, tab: String): Feed<Hit> = Feed((1..5).map { Hit.V(video("$tab$it".take(8), "${if (tab == ChannelTab.SHORTS) "Short" else "Upload"} $it")) })

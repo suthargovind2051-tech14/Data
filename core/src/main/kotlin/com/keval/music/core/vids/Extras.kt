@@ -61,7 +61,7 @@ data class Replayed(val heat: List<Float>, val stepMs: Long) {
 
 /** What YouTube's pages have beside the video itself. Asked as nobody; calls block. */
 open class Extras(private val http: OkHttpClient, private val gl: String = "IN", private val hl: String = "en", private val base: String = YtSite.YOUTUBE.origin) {
-    private val beside = object : LinkedHashMap<String, JsonObject>(8, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, JsonObject>) = size > 3 }
+    private val beside = object : LinkedHashMap<String, JsonObject>(8, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, JsonObject>) = size > 8 }
 
     private fun ask(endpoint: String, fill: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonObject {
         val body = buildJsonObject {
@@ -77,6 +77,7 @@ open class Extras(private val http: OkHttpClient, private val gl: String = "IN",
     }
     private fun next(id: String): JsonObject = synchronized(beside) { beside[id] } ?: ask("next") { put("videoId", id) }.also { synchronized(beside) { beside[id] = it } }
 
+    open fun about(id: String): About = ExtrasParse.about(next(id))
     open fun replayed(id: String): Replayed? = ExtrasParse.replayed(next(id))
     /** Where the chat of a live stream starts, or null when it has none. */
     open fun chat(id: String): String? = ExtrasParse.chatStart(ask("next") { put("videoId", id) })
@@ -124,6 +125,32 @@ object ExtrasParse {
         }
         return found
     }
+
+    /** Likes, the channel, the day, chapters and suggestions, off a video's page. */
+    fun about(r: JsonObject, now: Long = System.currentTimeMillis()): About {
+        val first = YtParse.firstObject(r, "videoPrimaryInfoRenderer") ?: JsonObject(emptyMap())
+        val owner = YtParse.firstObject(r, "videoOwnerRenderer") ?: JsonObject(emptyMap())
+        // "like this video along with 19,606,066 other people"
+        val likes = YtParse.all(first, "accessibilityText").mapNotNull { (it as? JsonPrimitive)?.content }.firstNotNullOfOrNull { LIKES.find(it)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull() } ?: -1
+        val textual = YtParse.text(first["relativeDateText"])
+        val at = DAY.find(YtParse.text(first["dateText"]))?.value?.let { d -> runCatching { java.time.LocalDate.parse(d, java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.US)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull() } ?: VidsText.time(textual, now)
+        val chapters = YtParse.all(r, "macroMarkersListItemRenderer").mapNotNull { m ->
+            val o = m as? JsonObject ?: return@mapNotNull null
+            val from = YtParse.firstObject(o, "watchEndpoint")?.let { (it["startTimeSeconds"] as? JsonPrimitive)?.longOrNull } ?: return@mapNotNull null
+            Chapter(YtParse.text(o["title"]), from.toInt())
+        }.distinctBy { it.startSec }.sortedBy { it.startSec }
+        val side = YtParse.firstObject(r, "secondaryResults")
+        return About(
+            likes, YtParse.text(owner["subscriberCountText"]).let { if (it.isBlank()) -1 else VidsText.number(it) },
+            YtParse.all(owner, "thumbnails").firstOrNull().let { it as? JsonArray }.orEmpty().filterIsInstance<JsonObject>().mapNotNull { t -> t.str("url")?.let { it to (t.long("width") ?: 0) } }
+                .let { l -> l.filter { it.second >= 88 }.minByOrNull { it.second } ?: l.maxByOrNull { it.second } }?.first.orEmpty(),
+            YtParse.all(owner, "style").any { (it as? JsonPrimitive)?.content.orEmpty().startsWith("BADGE_STYLE_TYPE_VERIFIED") },
+            VidsText.uploaded(textual, at), at, chapters,
+            side?.let { YtParse.videos(it) }.orEmpty().filter { !it.upcoming }.map { it.toVideo(now) }.distinctBy { it.id },
+        )
+    }
+    private val LIKES = Regex("(?:along with|with) ([0-9,]+) other")
+    private val DAY = Regex("[A-Z][a-z]{2} \\d{1,2}, \\d{4}")
 
     fun chatStart(r: JsonObject): String? {
         val c = YtParse.firstObject(r, "liveChatRenderer") ?: return null

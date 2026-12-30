@@ -1,5 +1,7 @@
 package com.keval.vids.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import com.keval.vids.data.local
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.outlined.Share
@@ -309,7 +311,17 @@ private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false,
         }
     }
     val problem = error?.takeIf { it != "retry" }
-    if (problem != null) Row(Modifier.fillMaxWidth().padding(top = gap).clickable { player.retry() }, verticalAlignment = Alignment.CenterVertically) {
+    if (Official.fits(problem)) Column(Modifier.fillMaxWidth().padding(top = gap)) {
+        val c = androidx.compose.ui.platform.LocalContext.current
+        var there by remember(v.id) { mutableStateOf(false) }
+        Text("YouTube is refusing this connection for now. It usually passes by itself.", style = Type.body, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinePill("Try again") { player.retry() }
+            OutlinePill("YouTube's player") { there = true }
+            OutlinePill("Open in YouTube Music") { Official.open(c, v.id, song = true) }
+        }
+        if (there) OfficialSong(v) { there = false }
+    } else if (problem != null) Row(Modifier.fillMaxWidth().padding(top = gap).clickable { player.retry() }, verticalAlignment = Alignment.CenterVertically) {
         Text(problem, style = Type.body, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 10.dp))
         OutlinePill("Try again") { player.retry() }
     } else if (v.local) Row(Modifier.padding(top = gap)) { Pill(Icons.Outlined.PhoneAndroid, "On this device") { nav.watchOpen = false; nav.push(Page.OnPhone) } }

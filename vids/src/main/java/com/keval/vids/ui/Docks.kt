@@ -1,5 +1,11 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedContent
 import android.os.Build
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.AnimatedVisibility
@@ -111,12 +117,12 @@ import kotlin.math.sin
  * cover's, for the picture that flies into it.
  */
 enum class DockLook(val title: String, val line: String, val song: Dp, val tabs: Dp, val corner: Dp) {
-    GLASS("Clear glass", "One softly blurred bar", 68.dp, 58.dp, 14.dp),
-    ISLANDS("Two islands", "The song in its cover's colours, the tabs apart", 73.dp, 58.dp, 23.dp),
-    LINE("One line", "The tabs fold away while you scroll", 62.dp, 0.dp, 20.dp),
-    MIDDLE("Cover in the middle", "Tap the cover to pause, swipe it for another song", 32.dp, 64.dp, 36.dp),
+    GLASS("Clear glass", "One softly blurred bar. Hold it and slide to jump", 68.dp, 58.dp, 14.dp),
+    ISLANDS("Two islands", "The song in its cover's colours. Hold it and slide to jump", 73.dp, 58.dp, 23.dp),
+    LINE("One line", "The tabs fold away. Hold the cover and turn it to jump", 62.dp, 0.dp, 20.dp),
+    MIDDLE("Cover in the middle", "Tap the cover to pause, swipe it for another song, hold and turn it to jump", 32.dp, 64.dp, 36.dp),
     WAVE("Sound wave", "A moving wave you can pull to jump", 108.dp, 52.dp, 15.dp),
-    EDGE("Quiet edge", "No box, just the end of the page", 78.dp, 50.dp, 10.dp);
+    EDGE("Quiet edge", "No box, just the end of the page. Hold it and slide to jump", 78.dp, 50.dp, 10.dp);
 
     companion object {
         const val FIRST = 1
@@ -177,7 +183,7 @@ internal fun dockRoom(look: DockLook, song: Boolean, tabs: Boolean): Dp {
 
 // ---- What every bar needs from the player ----------------------------------------------------------
 
-private class Now(val v: Video, val playing: Boolean, val cover: Boolean, val filmed: Boolean, val at: () -> Float)
+private class Now(val v: Video, val playing: Boolean, val cover: Boolean, val filmed: Boolean, val pull: DockPull, val at: () -> Float)
 
 @Composable
 private fun rememberNow(): Now? {
@@ -189,6 +195,13 @@ private fun rememberNow(): Now? {
     val watch by player.watch.collectAsState()
     val at = remember { mutableFloatStateOf(0f) }
     val v = video ?: return null
+    val pull = remember(v.id) {
+        val exo = player.exo
+        DockPull({ if (exo.isCurrentMediaItemLive) 0 else exo.duration.coerceAtLeast(0) }, { if (exo.duration > 0) (exo.currentPosition.toFloat() / exo.duration).coerceIn(0f, 1f) else 0f }) { f ->
+            at.floatValue = f
+            if (exo.duration > 0) exo.seekTo((f * exo.duration).toLong())
+        }
+    }
     LaunchedEffect(v.id) {
         while (true) {
             val d = player.exo.duration
@@ -196,7 +209,7 @@ private fun rememberNow(): Now? {
             delay(500)
         }
     }
-    return Now(v, playing, up.song && !picture, watch != null) { at.floatValue }
+    return Now(v, playing, up.song && !picture, watch != null, pull) { pull.to ?: at.floatValue }
 }
 
 /** Up opens the song, a swipe to either side closes it. */
@@ -237,7 +250,23 @@ private fun Cover(now: Now, look: DockLook, size: Dp, round: Boolean = false) {
 }
 
 @Composable
-private fun RowScope.Words(now: Now, ink: Color, dim: Color) = Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+private fun RowScope.Words(now: Now, ink: Color, dim: Color) = AnimatedContent(now.pull.to != null && !now.pull.turning, Modifier.weight(1f).padding(horizontal = 12.dp), label = "words", contentAlignment = Alignment.CenterStart, transitionSpec = {
+    (slideInVertically(tween(220, easing = Motion.IN)) { it / 3 } + fadeIn(tween(160))) togetherWith (slideOutVertically(tween(160)) { -it / 3 } + fadeOut(tween(100)))
+}) { held -> if (held) PullWords(now.pull, ink, dim) else NameWords(now, ink, dim) }
+
+/** Where you'd go, in place of the name while you hold the song. */
+@Composable
+private fun PullWords(pull: DockPull, ink: Color, dim: Color) {
+    var w by remember { mutableStateOf(pull.words()) }
+    if (pull.to != null) w = pull.words()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(w.first, style = Type.header.copy(fontSize = 23.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = ink, maxLines = 1)
+        Text("${w.second} of ${pull.whole()}", style = Type.meta, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun NameWords(now: Now, ink: Color, dim: Color) = Column {
     Text(now.v.title.ifBlank { "Loading" }, style = Type.rowTitle, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(now.v.channel, style = Type.meta, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
@@ -343,9 +372,17 @@ internal fun MusicDock(nav: Nav, look: DockLook, docked: Boolean, wide: Boolean,
         DockLook.GLASS -> Column(low.floating(32.dp).glassOver(behind.takeIf { Behind.can }, dockColor(image)).border(1.dp, V.rim, RoundedCornerShape(32.dp))) {
             comes { n ->
                 Column {
-                    Row(Modifier.fillMaxWidth().height(66.dp).songGestures(onOpen, onClose).padding(start = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) { Cover(n, look, 46.dp); Words(n, ink, V.ink2); PauseButton(n, ink); NextButton(n, ink, onClose) }
+                    Row(Modifier.fillMaxWidth().height(66.dp).slidesTo(n.pull).songGestures(onOpen, onClose).padding(start = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) { Cover(n, look, 46.dp); Words(n, ink, V.ink2); PauseButton(n, ink); NextButton(n, ink, onClose) }
                     val line = V.line
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(line).drawBehind { drawRect(ink, size = size.copy(width = size.width * n.at())) })
+                    val glow = light(n); val held = rememberPulled(n.pull)
+                    // Held, the thin line swells into a glowing slider.
+                    Box(Modifier.fillMaxWidth().height(2.dp).drawBehind {
+                        val k = held(); val up = 7.dp.toPx() * k; val x = size.width * n.at()
+                        drawRect(line, Offset(0f, -up), Size(size.width, size.height + up))
+                        if (k > 0.01f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, glow.copy(alpha = 0.35f * k.coerceIn(0f, 1f))), -up - 16.dp.toPx(), -up), Offset(0f, -up - 16.dp.toPx()), Size(x, 16.dp.toPx()))
+                        drawRect(lerp(ink, glow, k.coerceIn(0f, 1f)), Offset(0f, -up), Size(x, size.height + up))
+                        if (k > 0.01f) drawCircle(Color.White, 8.dp.toPx() * k, Offset(x.coerceIn(10.dp.toPx(), size.width - 10.dp.toPx()), (size.height - up) / 2))
+                    })
                 }
             }
             if (!wide) DockTabs(nav, look.tabs, V.chip, ink, name = true)
@@ -356,8 +393,9 @@ internal fun MusicDock(nav: Nav, look: DockLook, docked: Boolean, wide: Boolean,
                 val deep = rememberSteadyTint(n.v.image)?.deep ?: Color(0xFF3A2F42)
                 val a by animateColorAsState(lerp(deep, Color.White, 0.07f), tween(500), label = "island")
                 val b by animateColorAsState(lerp(deep, Color.Black, 0.42f), tween(500), label = "island")
+                val held = rememberPulled(n.pull); val liquid = lerp(deep, Color.White, 0.34f); val sway = rememberSway(n.pull)
                 Row(
-                    Modifier.padding(bottom = if (wide) 0.dp else 9.dp).fillMaxWidth().height(64.dp).songGestures(onOpen, onClose).floating(32.dp).drawBehind { drawRect(Brush.linearGradient(listOf(a, b))) }
+                    Modifier.padding(bottom = if (wide) 0.dp else 9.dp).fillMaxWidth().height(64.dp).slidesTo(n.pull).songGestures(onOpen, onClose).floating(32.dp).drawBehind { drawRect(Brush.linearGradient(listOf(a, b))); fill(n.at(), held().coerceIn(0f, 1f), sway(), liquid) }
                         .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(32.dp)).padding(start = 9.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -383,8 +421,12 @@ internal fun MusicDock(nav: Nav, look: DockLook, docked: Boolean, wide: Boolean,
                             Icon(if (open) Icons.Rounded.KeyboardArrowDown else tab.on, null, tint = ink, modifier = Modifier.size(27.dp))
                         }
                     }
-                    Row(Modifier.weight(1f).height(look.song).songGestures(onOpen, onClose).solid(31.dp, color).padding(start = 7.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Ring(48.dp, 2.5.dp, light(n), n.at) { Cover(n, look, 39.dp, round = true) }
+                    Row(Modifier.weight(1f).height(look.song).slidesTo(n.pull, but = 58.dp).songGestures(onOpen, onClose).solid(31.dp, color).padding(start = 7.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // The cover hears the hold itself, so there it's a turn and on the name a slide.
+                        Box(Modifier.turnsTo(n.pull, HIGH)) {
+                            Ring(48.dp, 2.5.dp, light(n), n.at, Modifier.graphicsLayer { alpha = if (n.pull.dial) 0f else 1f }) { Cover(n, look, 39.dp, round = true) }
+                            RingDial(n.v, n.pull, 48.dp, light(n), color, HIGH)
+                        }
                         Words(n, ink, V.ink2); PauseButton(n, ink)
                     }
                     Box(Modifier.size(look.song).solid(31.dp, color), contentAlignment = Alignment.Center) { NextButton(n, ink, onClose) }
@@ -421,7 +463,7 @@ internal fun MusicDock(nav: Nav, look: DockLook, docked: Boolean, wide: Boolean,
         DockLook.WAVE -> Column(low.solid(32.dp, dockColor(image)).padding(bottom = if (wide) 6.dp else 0.dp)) {
             comes { n ->
                 Column {
-                    Row(Modifier.fillMaxWidth().height(68.dp).songGestures(onOpen, onClose).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(68.dp).slidesTo(n.pull).songGestures(onOpen, onClose).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Cover(n, look, 48.dp); Words(n, ink, V.ink2)
                         Box(Modifier.size(44.dp).clip(CircleShape).background(V.on), contentAlignment = Alignment.Center) { PauseButton(n, V.onInk, 25.dp) }
                         NextButton(n, ink, onClose)
@@ -442,9 +484,10 @@ internal fun MusicDock(nav: Nav, look: DockLook, docked: Boolean, wide: Boolean,
             ) {
                 comes { n ->
                     Column(Modifier.padding(horizontal = 16.dp)) {
-                        Row(Modifier.fillMaxWidth().height(66.dp).songGestures(onOpen, onClose), verticalAlignment = Alignment.CenterVertically) { Cover(n, look, 50.dp); Words(n, ink, V.ink2); PauseButton(n, ink, 31.dp); NextButton(n, ink, onClose) }
+                        Row(Modifier.fillMaxWidth().height(66.dp).slidesTo(n.pull).songGestures(onOpen, onClose), verticalAlignment = Alignment.CenterVertically) { Cover(n, look, 50.dp); Words(n, ink, V.ink2); PauseButton(n, ink, 31.dp); NextButton(n, ink, onClose) }
                         val line = V.line; val at = light(n)
-                        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(line).drawBehind { drawRect(at, size = size.copy(width = size.width * n.at())) })
+                        val held = rememberPulled(n.pull)
+                        Box(Modifier.fillMaxWidth().height(3.dp).drawBehind { thread(n.at(), held(), line, at) })
                         Spacer(Modifier.height(if (wide) 12.dp else 4.dp))
                     }
                 }
@@ -462,6 +505,41 @@ internal fun MusicDock(nav: Nav, look: DockLook, docked: Boolean, wide: Boolean,
         }
     }
 }
+
+/** Moves while the song is held, and rests otherwise. */
+@Composable
+private fun rememberSway(pull: DockPull): () -> Float {
+    val t = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(pull, pull.to != null) { if (pull.to != null) while (true) { delay(16); t.floatValue += 0.016f } }
+    return { t.floatValue }
+}
+
+/** The island fills up to where you'd go, with a moving edge like a liquid's. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.fill(to: Float, much: Float, t: Float, color: Color) {
+    if (much <= 0.01f) return
+    val x = size.width * to; val wide = 5.dp.toPx() * much
+    val p = Path().apply {
+        moveTo(0f, 0f); val steps = 16
+        for (i in 0..steps) { val y = size.height * i / steps; lineTo((x + wide * sin(t * 7f + i * 0.55f)).coerceAtLeast(0f), y) }
+        lineTo(0f, size.height); close()
+    }
+    drawPath(p, Brush.horizontalGradient(listOf(color.copy(alpha = 0.35f), color), 0f, x.coerceAtLeast(1f)), alpha = much * 0.85f)
+}
+
+/** The quiet edge's line; held, it lifts at your place like a pulled thread. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.thread(to: Float, much: Float, rest: Color, played: Color) {
+    val y = size.height / 2; val x = size.width * to; val up = 12.dp.toPx() * much; val wide = 26.dp.toPx()
+    fun line(a: Float, b: Float) = Path().apply {
+        moveTo(a, y - up * exp(a, x, wide)); val step = 4.dp.toPx(); var q = a + step
+        while (q < b) { lineTo(q, y - up * exp(q, x, wide)); q += step }
+        lineTo(b, y - up * exp(b, x, wide))
+    }
+    val s = Stroke(size.height * (1f + 0.35f * much.coerceIn(0f, 1f)), cap = StrokeCap.Round)
+    drawPath(line(0f, size.width), rest, style = s)
+    if (x > 1f) drawPath(line(0f, x), played, style = s)
+    if (much > 0.01f) drawCircle(Color.White, 7.dp.toPx() * much, Offset(x.coerceIn(0f, size.width), y - up))
+}
+private fun exp(at: Float, x: Float, wide: Float): Float { val d = (at - x) / wide; return kotlin.math.exp(-d * d) }
 
 /** What's cut off at the sides fades instead. */
 private fun Modifier.softEnds(): Modifier = graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
@@ -491,7 +569,7 @@ private fun Wings(n: Now, color: Color, onOpen: () -> Unit, onClose: () -> Unit)
 @Composable
 private fun light(n: Now): Color { val d = rememberSteadyTint(n.v.image)?.deep ?: return V.red; return if (V.dark) lerp(d, Color.White, 0.6f) else d }
 
-/** The round cover in the middle: tap for pause, a swipe for the next or the last song, up for the player. */
+/** The round cover in the middle: tap for pause, a swipe for the next or the last song, hold and turn for another place in it. */
 @Composable
 private fun CoverKnob(n: Now, look: DockLook, color: Color) {
     val player = VidsApp.app.player
@@ -499,15 +577,16 @@ private fun CoverKnob(n: Now, look: DockLook, color: Color) {
     val x = remember { Animatable(0f) }
     Ring(
         86.dp, 4.dp, light(n), n.at,
-        Modifier.offset(y = (-5).dp).graphicsLayer { translationX = x.value * 0.6f; rotationZ = x.value * 0.05f }.shadow(12.dp, CircleShape).background(color, CircleShape)
+        Modifier.offset(y = (-5).dp).graphicsLayer { alpha = if (n.pull.dial) 0f else 1f; translationX = x.value * 0.6f; rotationZ = x.value * 0.05f }.shadow(12.dp, CircleShape).background(color, CircleShape)
             .pointerInput(Unit) {
                 val far = 44.dp.toPx()
                 detectHorizontalDragGestures(
                     onDragEnd = { val d = x.value; if (d > far) player.next() else if (d < -far) player.back(); scope.launch { x.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 420f)) } },
                     onDragCancel = { scope.launch { x.animateTo(0f) } },
                 ) { c, dx -> c.consume(); scope.launch { x.snapTo((x.value + dx).coerceIn(-far * 1.8f, far * 1.8f)) } }
-            },
+            }.turnsTo(n.pull),
     ) {
+        RingDial(n.v, n.pull, 86.dp, light(n), color)
         Cover(n, look, 72.dp, round = true)
         Box(Modifier.size(72.dp).clip(CircleShape).background(Color(0x52000000)).clickable { player.toggle() }, contentAlignment = Alignment.Center) { PlayPauseIcon(n.playing, Color.White, Modifier.size(34.dp)) }
     }
@@ -521,7 +600,7 @@ private fun MovingWave(n: Now, modifier: Modifier) {
     val exo = VidsApp.app.player.exo
     val shape = remember(n.v.id) { waveOf(n.v.id) }
     val rest = V.ink
-    var drag by remember { mutableStateOf<Float?>(null) }
+    val held = rememberPulled(n.pull)
     val time = remember { mutableFloatStateOf(0f) }
     // Thirty steps a second are plenty here, and spare the battery.
     LaunchedEffect(n.playing) { while (n.playing) { delay(33); time.floatValue += 0.033f } }
@@ -530,16 +609,18 @@ private fun MovingWave(n: Now, modifier: Modifier) {
         modifier.fillMaxWidth().semantics { contentDescription = "Seek" }
             .pointerInput(n.v.id) { detectTapGestures { go((it.x / size.width).coerceIn(0f, 1f)) } }
             .pointerInput(n.v.id) {
-                detectHorizontalDragGestures(onDragStart = { drag = (it.x / size.width).coerceIn(0f, 1f) }, onDragEnd = { drag?.let(::go); drag = null }, onDragCancel = { drag = null }) { c, _ -> c.consume(); drag = (c.position.x / size.width).coerceIn(0f, 1f) }
+                detectHorizontalDragGestures(onDragStart = { if (n.pull.begin(false)) n.pull.move(it.x / size.width) }, onDragEnd = { n.pull.end() }, onDragCancel = { n.pull.drop() }) { c, _ -> c.consume(); n.pull.move(c.position.x / size.width) }
             }.drawBehind {
                 val w = 3.dp.toPx(); val count = (size.width / 6.5.dp.toPx()).toInt().coerceAtLeast(2)
                 val step = (size.width - w) / (count - 1)
-                val here = (drag ?: n.at()) * count
+                val here = n.at() * count; val k = held()
                 val paint = Brush.horizontalGradient(WAVE_COLORS, 0f, size.width)
                 val t = time.floatValue
                 for (i in 0 until count) {
                     val sway = 0.78f + 0.22f * sin(t * 2f * PI.toFloat() * 0.9f + i * 0.55f)
-                    val h = (size.height * 0.72f * shape[i % shape.size] * sway).coerceAtLeast(w)
+                    // Held, it rises under the finger.
+                    val near = (i - here) / 4.5f; val rise = 1f + 0.9f * k * kotlin.math.exp(-near * near)
+                    val h = (size.height * 0.72f * shape[i % shape.size] * sway * rise).coerceIn(w, size.height * 1.15f)
                     val o = Offset(i * step, (size.height - h) / 2); val s = Size(w, h); val r = CornerRadius(w / 2)
                     val full = (here - i).coerceIn(0f, 1f)
                     if (full < 1f) drawRoundRect(rest, o, s, r, alpha = 0.24f)

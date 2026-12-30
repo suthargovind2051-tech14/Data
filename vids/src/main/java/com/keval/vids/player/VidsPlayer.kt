@@ -145,6 +145,8 @@ private const val FADE_MS = 6_000L
 private const val ANSWER_MS = 12_000L
 
 /** How long it waits for a signal, and between tries. */
+/** What follows is asked for when this much is left. */
+private const val AHEAD_MS = 45_000L
 private const val WAIT_MS = 20 * 60_000L
 private val PAUSES = longArrayOf(4_000, 8_000, 15_000, 30_000)
 
@@ -740,8 +742,9 @@ class VidsPlayer(
     private fun getNextReady() {
         if (_loop.value || !_upNext.value.song && !settings.autoplay.value && _upNext.value.left.isEmpty()) return
         val next = _upNext.value.next() ?: return
-        // Once it's clear this one is being watched, not skipped through.
-        if (exo.currentPosition > 10_000 || exo.duration in 1..30_000) details.ahead(next.id)
+        // Only when this one is nearly over: whoever skips through a list asks YouTube for nothing extra.
+        val left = exo.duration - exo.currentPosition
+        if (exo.duration > 0 && left < AHEAD_MS) details.ahead(next.id)
     }
 
     /** Loads more suggestions beside the video, when there are more. */

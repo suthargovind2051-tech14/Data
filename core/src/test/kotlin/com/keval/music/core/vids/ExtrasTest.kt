@@ -82,6 +82,39 @@ class ExtrasTest {
         assertNull(Links.read("abcdefghijk", """{"playabilityStatus":{"status":"LOGIN_REQUIRED"}}""", 0)); assertNull(Links.read("other______", """{"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"abcdefghijk"}}""", 0))
     }
 
+    @Test fun `everything off the player's own answer`() {
+        fun file(kind: String, rate: Int, more: String = "") = """{"url":"u$rate$kind","mimeType":"audio/$kind; codecs=\"x\"","bitrate":${rate}000$more}"""
+        fun said(details: String, stream: String) = """{"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"abcdefghijk","title":"T","author":"A","channelId":"UC1","shortDescription":"About it\n","viewCount":"77","lengthSeconds":"268"$details},
+          "streamingData":{"expiresInSeconds":"100"$stream,"adaptiveFormats":[{"url":"p","mimeType":"video/mp4; codecs=\"avc1\"","height":720,"fps":30},${file("webm", 136)},${file("webm", 137, ""","isDrc":true""")},${file("webm", 200, ""","audioTrack":{"audioIsDefault":false}""")},${file("mp4", 130)},${file("webm", 65)},${file("webm", 49)}]},
+          "storyboards":{"playerStoryboardSpecRenderer":{"spec":"https://i.ytimg.com/sb/x/storyboard3_L${'$'}L/${'$'}N.jpg?sqp=q|48#27#100#10#10#0#default#rs${'$'}A|160#90#108#5#5#2000#M${'$'}M#rs${'$'}B"}}}"""
+        val w = Links.read("abcdefghijk", said("", ""), 0)!!
+        assertEquals("u136webm", w.audioUrl); assertEquals("u130mp4", w.audioNormal); assertEquals("u65webm", w.audioLow); assertEquals(136, w.audioKbps)
+        assertEquals("About it", w.description); assertEquals(77, w.video.views); assertEquals("https://www.youtube.com/channel/UC1", w.video.channelUrl)
+        val g = assertNotNull(w.glances); assertEquals(5, g.sheets.size); assertEquals("https://i.ytimg.com/sb/x/storyboard3_L1/M4.jpg?sqp=q&sigh=rs\$B", g.sheets.last()); assertEquals(2000, g.everyMs)
+        val l = Links.read("abcdefghijk", said(""","isLive":true""", ""","hlsManifestUrl":"h""""), 0)!!
+        assertEquals("h", l.hls); assertTrue(l.video.live && l.sources.isEmpty() && l.audioUrl.isBlank()); assertEquals(0, l.video.durationSec)
+    }
+
+    @Test fun `what the page says beside the video`() {
+        val a = ExtrasParse.about(o("""{"videoPrimaryInfoRenderer":{"x":{"accessibilityText":"like this video along with 19,606,066 other people"},"dateText":{"simpleText":"Premiered Oct 24, 2009"},"relativeDateText":{"simpleText":"17 years ago"}},
+          "videoSecondaryInfoRenderer":{"owner":{"videoOwnerRenderer":{"thumbnail":{"thumbnails":[{"url":"s","width":48},{"url":"m","width":88},{"url":"l","width":176}]},"subscriberCountText":{"simpleText":"4.57M subscribers"},"badges":[{"metadataBadgeRenderer":{"style":"BADGE_STYLE_TYPE_VERIFIED"}}]}}},
+          "p":[{"macroMarkersListItemRenderer":{"title":{"simpleText":"Two"},"onTap":{"watchEndpoint":{"startTimeSeconds":60}}}},{"macroMarkersListItemRenderer":{"title":{"simpleText":"One"},"onTap":{"watchEndpoint":{"startTimeSeconds":0}}}}]}"""))
+        assertEquals(19_606_066, a.likes); assertEquals(4_570_000, a.subscribers); assertEquals("m", a.avatar); assertTrue(a.verified); assertEquals("17 years ago", a.uploaded); assertEquals(1256342400000, a.uploadedAt); assertEquals(listOf("One", "Two"), a.chapters.map { it.title })
+        ExtrasParse.about(o("{}")).let { assertEquals(-1, it.likes); assertEquals(-1, it.subscribers); assertTrue(it.related.isEmpty()) }
+    }
+
+    @Test fun `how few requests opening a video takes`() {
+        assumeTrue(System.getenv("LIVE_TESTS") == "1")
+        val n = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val http = OkHttpClient.Builder().addInterceptor { c -> n += c.request().url.encodedPath.substringAfterLast('/'); c.proceed(c.request()) }.build()
+        val x = Extras(http); val c = VideoCatalog(http, "IN", "en", x)
+        val live = c.search("live news hindi", SearchFilter.VIDEOS).items.filterIsInstance<Hit.V>().firstOrNull { it.video.live }?.video?.id
+        for (id in listOfNotNull("dQw4w9WgXcQ", "lYBUbBu4W08", "LXb3EKWsInQ", live)) {
+            n.clear(); val t = System.nanoTime(); val r = runCatching { c.watch(id) }; val ms = (System.nanoTime() - t) / 1_000_000; runCatching { x.replayed(id) }
+            println("LIVE $id ${ms}ms $n " + r.fold({ w -> "${w.video.copy(thumb = w.video.thumb.takeLast(30), channelAvatar = w.video.channelAvatar.take(20))} likes ${w.likes} subs ${w.subscribers} tops ${w.sources.take(2).map { "${it.height} ${it.codec} ${it.fps}" }} sound ${w.audioKbps} ${w.audioMime} n ${w.audioNormal.isNotBlank()} rel ${w.related.size} ${w.related.firstOrNull()?.let { it.title + "/" + it.channel + "/" + it.durationSec + "/" + it.views }} ch ${w.chapters.size} cap ${w.captions.size} hls ${w.hls.isNotBlank()} gl ${w.glances?.let { "${it.sheets.size} ${it.width}" }} desc ${w.description.take(30)}" }, { it.toString() }))
+        }
+    }
+
     @Test fun `how much sooner the short way is`() {
         assumeTrue(System.getenv("LIVE_TESTS") == "1")
         val c = VideoCatalog(com.keval.music.core.YouTubeApi.defaultClient(), "IN", "en")

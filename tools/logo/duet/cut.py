@@ -1,7 +1,7 @@
 """A logo without its background, with a soft shadow under it."""
 from PIL import Image, ImageChops, ImageFilter
 def cut(folder, name, size):
-    im = Image.open(folder / f"{name}_cut.png").convert("RGBA"); m = Image.open(folder / f"{name}_mask.png").getchannel("A")
+    im = Image.open(folder / f"{name}_cut.png").convert("RGBA"); m = im.getchannel("A")
     rgb = im.convert("RGB"); n = im.width; im = rgb.convert("RGBA"); im.putalpha(m)
     sh = Image.new("RGBA", im.size)
     for down, blur, much in ((.010, .007, .45), (.030, .019, .5)):

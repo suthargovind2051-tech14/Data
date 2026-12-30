@@ -1,6 +1,5 @@
 package com.keval.vids
 
-import com.keval.vids.data.Logo
 import com.keval.vids.player.asked
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -340,11 +339,6 @@ class AppActivity : ComponentActivity(), Host {
             isTv -> app.player.exo.pause()
             !isInPictureInPictureMode -> app.player.onBackground()
         }
-        // A moment later, as the sign-in page is a screen of the app too.
-        if (!isChangingConfigurations) window.decorView.postDelayed({
-            val me = android.app.ActivityManager.RunningAppProcessInfo().also(android.app.ActivityManager::getMyMemoryState)
-            if (app.screens <= 0 && me.importance > android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE && !app.player.playing.value) Logo.show(app, Logo.of(app.settings.logo.value))
-        }, 1_500)
     }
 
     // ---- Host ----
