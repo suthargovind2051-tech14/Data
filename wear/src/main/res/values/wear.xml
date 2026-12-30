@@ -4,6 +4,7 @@
     <string-array name="android_wear_capabilities" translatable="false" tools:ignore="UnusedResources">
         <item>duet_watch</item>
     </string-array>
+    <string name="tile_about">Play, pause or go on with your last song</string>
     <style name="Theme.Watch" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <!-- The app has its own swipe back. -->

@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -32,7 +33,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-enum class Out { WATCH, PHONE }
+enum class Out { WATCH, PHONE, TV }
 
 /** What stands in the way, shown over everything else until you choose. */
 enum class Trouble { AWAY, NO_BUDS, NO_NET, REFUSED, FAILED, ONLY_PHONE, PHONE_CLOSED }
@@ -58,7 +59,10 @@ data class Playing(
     val volumeMax: Int = 15,
     val buds: Boolean = false,
     val near: Boolean = false,
+    /** The TV's name, while it plays there. */
+    val tv: String = "",
     val shape: Float = 16 / 9f,
+    val pictured: Boolean = false,
     val line: List<com.keval.music.core.watch.Cue> = emptyList(),
 ) {
     fun now(clock: Long = SystemClock.elapsedRealtime()): Long = (posMs + if (playing) clock - atMs else 0).coerceIn(0, if (durMs > 0) durMs else Long.MAX_VALUE)
@@ -81,6 +85,7 @@ class Deck(
     val player: WatchPlayer,
     private val store: Store,
     private val link: Link,
+    val tv: Tv,
     private val around: Around,
     private val catalog: VideoCatalog,
     private val music: MusicCatalog,
@@ -100,19 +105,38 @@ class Deck(
     /** What the phone played when it went out of reach. */
     private var last: PhoneNow? = null
     private val told = MutableStateFlow<PhoneNow?>(null)
+    /** The song you played last, shown and ready on the Music side while nothing else plays. */
+    private val rest = MutableStateFlow<LastSong?>(null)
 
+    /** The list that went to the TV. */
+    private val sent = MutableStateFlow<List<Video>>(emptyList())
     private val base = combine(player.state, told, out, store.data, around.buds) { h, p, o, k, b ->
         if (o == Out.PHONE && p != null) Playing(
             o, p.video, p.song, p.playing, p.loading, p.posMs, phoneAt, p.durMs, p.liked, p.repeat, null, p.captions, p.sleep, p.next, p.volume, p.volumeMax, b,
         ) else if (o == Out.PHONE) Playing(o, buds = b) else Playing(
             o, h.video, h.video == null || h.song, h.playing, h.loading, h.posMs, h.atMs, h.durMs, h.video?.id in k.lists.likes, h.repeat, h.shuffled, h.captions,
-            h.sleep?.let { com.keval.music.core.watch.Sleep.words(it, h.song) }.orEmpty(), h.up.left, buds = b, shape = h.shape, line = h.cues,
+            h.sleep?.let { com.keval.music.core.watch.Sleep.words(it, h.song) }.orEmpty(), h.up.left, buds = b, shape = h.shape, pictured = h.pictured, line = h.cues,
         )
     }
-    val state: StateFlow<Playing> = combine(base, around.volume, link.near) { p, v, n -> if (p.out == Out.PHONE) p.copy(near = n) else p.copy(volume = v, volumeMax = around.volumeMax, near = n) }
+    private val shown = combine(base, rest, store.data) { p, r, k ->
+        if (r == null || p.out == Out.TV || p.playing || p.loading || p.video != null && p.song) p
+        else Playing(p.out, r.video, true, posMs = r.posMs, durMs = if (r.durMs > 0) r.durMs else r.video.durationSec * 1000, liked = r.video.id in k.lists.likes, repeat = p.repeat, next = r.list.drop(1), volume = p.volume, volumeMax = p.volumeMax, buds = p.buds)
+    }
+    private val also = combine(shown, tv.doing, tv.state, sent) { p, d, t, l ->
+        if (p.out != Out.TV) p
+        else Playing(Out.TV, d.video, d.song, d.playing, d.loading || t is Tv.State.Connecting, d.ms, tv.heardAt, d.length, d.video?.id?.let(store::likes) == true, next = l.dropWhile { it.id != d.video?.id }.drop(1), buds = p.buds, tv = (t as? Tv.State.On)?.tv?.name ?: "TV")
+    }
+    val state: StateFlow<Playing> = combine(also, around.volume, link.near) { p, v, n -> if (p.out == Out.PHONE) p.copy(near = n) else p.copy(volume = v, volumeMax = around.volumeMax, near = n) }
         .stateIn(scope, SharingStarted.Eagerly, Playing())
 
     init {
+        scope.launch {
+            tv.state.collect { t ->
+                // The TV was closed or switched off: the watch is the place again, with nothing playing.
+                if (out.value == Out.TV && (t is Tv.State.Failed || t == Tv.State.Off)) { out.value = Out.WATCH; chosen = false }
+                if (t is Tv.State.On && out.value != Out.TV) { out.value = Out.TV; chosen = true }
+            }
+        }
         player.heard = { a -> store.owe(a); pay() }
         scope.launch {
             link.now.collect { p ->
@@ -120,6 +144,7 @@ class Deck(
                 if (p != null) last = p
                 told.value = p
                 if (p == null) return@collect
+                if (p.playing) rest.value = null
                 if (!chosen && p.playing && !player.state.value.playing && !player.state.value.loading) out.value = Out.PHONE
                 if (out.value == Out.PHONE) when {
                     p.closed -> stopBy(Trouble.PHONE_CLOSED)
@@ -166,10 +191,9 @@ class Deck(
     // The app opens and closes.
     private var greeting: Job? = null
     fun opened() {
-        link.look()
+        link.look(); tv.again()
         greeting?.cancel()
         greeting = scope.launch { while (true) { if (!link.near.value) link.look(); link.send(WatchLink.HELLO); delay(if (link.near.value) HELLO_MS else 4_000) } }
-        if (!chosen && !player.state.value.playing) out.value = if (around.buds.value || !link.near.value) Out.WATCH else Out.PHONE
     }
     fun closed() { greeting?.cancel(); scope.launch { link.send(WatchLink.BYE) }; store.save() }
 
@@ -180,10 +204,11 @@ class Deck(
     private fun ask(a: Ask) { scope.launch { if (!link.ask(a) && !link.near.value) stopBy(Trouble.AWAY) } }
 
     /** Does [block] if the watch may play now; else says what's missing. */
-    private fun here(own: Boolean, block: () -> Unit) {
+    private fun here(own: Boolean, film: Boolean = false, block: () -> Unit) {
         when {
-            !own && !around.online.value -> stopBy(Trouble.NO_NET) { here(own, block) }
-            !around.buds.value && !speaker -> stopBy(Trouble.NO_BUDS) { here(own, block) }
+            !own && !around.online.value -> stopBy(Trouble.NO_NET) { here(own, film, block) }
+            // A video goes on without earbuds: the picture is what you're here for, and its sound comes from the watch.
+            !around.buds.value && !speaker && !film -> stopBy(Trouble.NO_BUDS) { here(own, film, block) }
             else -> { _trouble.value = null; then = null; block() }
         }
     }
@@ -195,60 +220,109 @@ class Deck(
         val v = p.video ?: return
         chosen = true; out.value = Out.WATCH
         val at = if (p.durMs > 0) p.posMs.coerceAtMost(p.durMs) else p.posMs
-        here(v.own) { player.open(v, listOf(v) + p.next, song = p.song, startMs = at) }
+        here(v.own, !p.song) { player.open(v, listOf(v) + p.next, song = p.song, startMs = at) }
     }
     fun playHere() { val p = last; if (then != null) goOn() else if (p != null) here(p) else { _trouble.value = null; out.value = Out.WATCH } }
 
     // Playing.
-    fun open(v: Video, list: List<Video>, title: String, song: Boolean) {
-        if (!chosen && !around.buds.value && link.near.value && !v.own) out.value = Out.PHONE
-        if (v.own && store.has(v.id)) out.value = Out.WATCH
-        if (out.value == Out.PHONE && !link.near.value) out.value = Out.WATCH
-        val l = WatchLink.small(list.dropWhile { it.id != v.id }.ifEmpty { list })
-        if (out.value == Out.PHONE) {
-            told.update { (it ?: PhoneNow()).copy(video = v, song = song, playing = false, loading = true, posMs = 0, durMs = v.durationSec * 1000, next = l.drop(1), liked = store.likes(v.id), closed = false, refused = false) }
-            ask(Ask(Ask.OPEN, WatchLink.small(v), l, title, song))
-        } else {
-            if (told.value?.playing == true) ask(Ask(Ask.PAUSE))
-            here(v.own) { player.open(v, list, title, song) }
+    fun open(v: Video, list: List<Video>, title: String, song: Boolean, startMs: Long? = null) {
+        rest.value = null
+        if (out.value == Out.TV && !v.own) {
+            val l = WatchLink.small(list, 150)
+            sent.value = l; tv.play(WatchLink.small(v), l, startMs ?: if (song) 0 else store.place(v.id), song, title)
+            return
         }
+        if (out.value == Out.TV) tv.leave(stop = false)
+        // What you start on the watch plays on the watch. It goes elsewhere when you tap the phone or the TV.
+        out.value = Out.WATCH
+        if (told.value?.playing == true) ask(Ask(Ask.PAUSE))
+        here(v.own, !song) { player.open(v, list, title, song, startMs) }
+        // Held up for want of earbuds, it can go to the phone instead.
+        held = if (_trouble.value == Trouble.NO_BUDS) ({ onPhone(v, list, title, song, startMs) }) else null
+    }
+    private var held: (() -> Unit)? = null
+    /** The song that waits for earbuds plays on the phone. */
+    fun phoneInstead() {
+        val h = held; held = null; _trouble.value = null; then = null
+        if (h != null) h() else moveTo(Out.PHONE)
+    }
+    private fun onPhone(v: Video, list: List<Video>, title: String, song: Boolean, startMs: Long?) {
+        val l = WatchLink.small(list.dropWhile { it.id != v.id }.ifEmpty { list })
+        rest.value = null; chosen = true; out.value = Out.PHONE; player.pause()
+        told.update { (it ?: PhoneNow()).copy(video = v, song = song, playing = false, loading = true, posMs = startMs ?: 0, durMs = v.durationSec * 1000, next = l.drop(1), liked = store.likes(v.id), closed = false, refused = false) }
+        ask(Ask(Ask.OPEN, WatchLink.small(v), l, title, song, number = startMs ?: 0))
+    }
+
+    /**
+     * The Music side opens on the song you played last, on the watch or the phone, ready to go on.
+     * Nothing is asked of YouTube until you press play. False when there's no such song.
+     */
+    fun music(): Boolean {
+        val s = state.value
+        if (s.video != null && s.song) return true
+        if (s.playing || s.loading) return false
+        val k = store.data.value
+        rest.value = k.last ?: k.lists.recent.firstOrNull()?.let { LastSong(it, k.lists.recent) } ?: return false
+        return true
+    }
+    /** The last song, when it's what shows. */
+    private fun resting(): LastSong? = rest.value?.takeIf {
+        if (out.value == Out.TV) return@takeIf false
+        if (out.value == Out.PHONE) told.value.let { p -> p == null || !p.playing && !p.loading && (p.video == null || !p.song) }
+        else player.state.value.let { h -> !h.playing && !h.loading && (h.video == null || !h.song) }
+    }
+    /** The resting song goes on, or [v] of its list. */
+    private fun wake(v: Video? = null, list: List<Video>? = null): Boolean {
+        val r = resting() ?: return false
+        val o = v ?: r.video
+        open(o, list ?: r.list.ifEmpty { listOf(o) }, r.title, true, r.posMs.takeIf { v == null && it > 0 && (r.durMs <= 0 || it < r.durMs - 5_000) })
+        return true
     }
 
     fun toggle() {
+        if (out.value == Out.TV) { tv.toggle(); return }
+        if (wake()) return
         val s = state.value
         if (s.out == Out.PHONE) {
             told.update { it?.copy(playing = !s.playing, posMs = s.now()) }; phoneAt = SystemClock.elapsedRealtime()
             ask(Ask(if (s.playing) Ask.PAUSE else Ask.PLAY))
-        } else if (s.playing || s.loading) player.pause() else s.video?.let { here(it.own) { player.play() } }
+        } else if (s.playing || s.loading) player.pause() else s.video?.let { here(it.own, !s.song) { player.play() } }
     }
-    fun next() = if (out.value == Out.PHONE) ask(Ask(Ask.NEXT)) else ifOnline { player.next() }
-    fun previous() = if (out.value == Out.PHONE) ask(Ask(Ask.PREVIOUS)) else ifOnline { player.previous() }
-    private fun ifOnline(block: () -> Unit) { player.state.value.video?.let { here(it.own, block) } }
+    fun next() { if (out.value == Out.TV) { tv.next(); return }; val r = resting(); if (r != null && wake(r.list.getOrNull(1) ?: r.video)) return; onward() }
+    private fun onward() = if (out.value == Out.PHONE) ask(Ask(Ask.NEXT)) else ifOnline { player.next() }
+    fun previous() { if (out.value == Out.TV) { tv.previous(); return }; if (wake()) return; backward() }
+    private fun backward() = if (out.value == Out.PHONE) ask(Ask(Ask.PREVIOUS)) else ifOnline { player.previous() }
+    private fun ifOnline(block: () -> Unit) { player.state.value.video?.let { here(it.own, !player.state.value.song, block) } }
     fun seekBy(ms: Long) {
+        if (out.value == Out.TV) { tv.seekBy(ms); return }
+        if (wake()) return
         if (out.value == Out.WATCH) { player.seekBy(ms); return }
         val s = state.value
         phoneAt = SystemClock.elapsedRealtime(); told.update { it?.copy(posMs = (s.now() + ms).coerceIn(0, maxOf(s.durMs, 0))) }
         ask(Ask(Ask.SEEK_BY, number = ms))
     }
     fun pick(v: Video) {
+        if (out.value == Out.TV) { open(v, sent.value, "", state.value.song); return }
+        if (wake(v)) return
         val s = state.value
-        if (s.out == Out.PHONE) ask(Ask(Ask.OPEN, WatchLink.small(v), WatchLink.small(listOf(v) + s.next.dropWhile { it.id != v.id }.drop(1)), "", s.song)) else here(v.own) { player.pick(v) }
+        if (s.out == Out.PHONE) ask(Ask(Ask.OPEN, WatchLink.small(v), WatchLink.small(listOf(v) + s.next.dropWhile { it.id != v.id }.drop(1)), "", s.song)) else here(v.own, !s.song) { player.pick(v) }
     }
     fun like() {
         val s = state.value; val v = s.video ?: return
         if (v.own) return
-        if (s.out == Out.PHONE) { told.update { it?.copy(liked = !s.liked) }; ask(Ask(Ask.LIKE)); return }
+        if (s.out == Out.PHONE && resting() == null) { told.update { it?.copy(liked = !s.liked) }; ask(Ask(Ask.LIKE)); return }
         store.like(WatchLink.small(v), !s.liked, s.song)
         store.owe(Ask(Ask.LIKED, WatchLink.small(v), song = s.song, number = if (s.liked) 0 else 1)); pay()
     }
     fun volume(step: Int) {
+        if (out.value == Out.TV) return
         if (out.value == Out.WATCH) { around.volume(step); return }
         told.update { it?.copy(volume = (it.volume + step).coerceIn(0, it.volumeMax)) }
         ask(Ask(Ask.VOLUME, number = step.toLong()))
     }
-    fun shuffle() { val s = state.value; if (s.out == Out.PHONE) ask(Ask(Ask.SHUFFLE)) else player.shuffle(s.shuffled != true) }
+    fun shuffle() { resting()?.let { r -> if (wake(null, listOf(r.video) + r.list.drop(1).shuffled())) return }; val s = state.value; if (s.out == Out.PHONE) ask(Ask(Ask.SHUFFLE)) else player.shuffle(s.shuffled != true) }
     fun repeat() { val s = state.value; if (s.out == Out.PHONE) { told.update { it?.copy(repeat = !s.repeat) }; ask(Ask(Ask.REPEAT)) } else player.repeat(!s.repeat) }
-    fun radio() { if (out.value == Out.PHONE) ask(Ask(Ask.RADIO)) else ifOnline { player.radio() } }
+    fun radio() { resting()?.let { r -> if (wake(null, listOf(r.video))) return }; if (out.value == Out.PHONE) ask(Ask(Ask.RADIO)) else ifOnline { player.radio() } }
     fun captions() { val s = state.value; if (s.out == Out.PHONE) { told.update { it?.copy(captions = !s.captions) }; ask(Ask(Ask.CAPTIONS)) } else player.captions(!s.captions) }
     /** [minutes]: 0 when this one ends, null not at all. */
     fun sleep(minutes: Int?) {
@@ -259,14 +333,25 @@ class Deck(
     /** "Play on": what plays goes on there, at the same second. */
     fun moveTo(to: Out) {
         val s = state.value
+        if (to == Out.TV || to == s.out) return
         chosen = true
-        if (to == s.out) return
         val v = s.video
+        if (s.out == Out.TV) {
+            // Back from the TV, from the same second, with what's left of the list.
+            val at = tv.place(); val rest = s.next
+            tv.leave(stop = true)
+            out.value = if (to == Out.PHONE && link.near.value) Out.PHONE else Out.WATCH
+            if (v == null) return
+            if (out.value == Out.PHONE) ask(Ask(Ask.OPEN, WatchLink.small(v), WatchLink.small(listOf(v) + rest), "", s.song, number = at))
+            else here(v.own, !s.song) { player.open(v, listOf(v) + rest, song = s.song, startMs = at) }
+            return
+        }
         if (to == Out.PHONE) {
             if (!link.near.value) { chosen = false; stopBy(Trouble.AWAY); return }
+            resting()?.let { r -> onPhone(r.video, r.list.ifEmpty { listOf(r.video) }, r.title, true, r.posMs.takeIf { it > 0 }); return }
             out.value = to
             // A file that's only on this watch can't go along; the phone's own songs have the same names there.
-            if (v != null && player.state.value.video != null && (s.playing || s.loading)) {
+            if (v != null && player.state.value.video != null && (!s.song || s.playing || s.loading)) {
                 player.pause()
                 told.value = (told.value ?: PhoneNow()).copy(video = v, song = s.song, playing = false, loading = true, posMs = s.now(), durMs = s.durMs, next = s.next, liked = s.liked)
                 ask(Ask(Ask.OPEN, WatchLink.small(v), WatchLink.small(listOf(v) + s.next), "", s.song, number = s.now()))
@@ -274,11 +359,45 @@ class Deck(
             return
         }
         out.value = to
-        if (v == null || !(s.playing || s.loading)) return
+        // A paused song stays paused; a video was called here to be seen.
+        if (v == null || resting() != null || s.song && !(s.playing || s.loading)) return
         ask(Ask(Ask.PAUSE))
-        here(v.own) { player.open(v, listOf(v) + s.next, song = s.song, startMs = s.now()) }
+        here(v.own, !s.song) { player.open(v, listOf(v) + s.next, song = s.song, startMs = s.now()) }
     }
-    val nearNow get() = link.near.value
+    /** What plays goes on on the TV [t]. The first time it shows a code to type. */
+    fun toTv(t: FoundTv) = tv.connect(t) {
+        val s = state.value; val v = s.video?.takeIf { !it.own }
+        val from = out.value; val at = s.now()
+        rest.value = null; out.value = Out.TV; chosen = true; _trouble.value = null
+        if (from == Out.PHONE) { if (s.playing) ask(Ask(Ask.PAUSE)) } else if (from == Out.WATCH) player.pause()
+        if (v != null && from != Out.TV) { val l = listOf(v) + s.next.filter { it.id != v.id }; sent.value = l; tv.play(WatchLink.small(v), WatchLink.small(l, 150), at, s.song, "") }
+    }
+    /** The watch lets go of the TV, which plays on. */
+    fun leaveTv() { tv.leave(stop = false) }
+
+    /** What plays now, for somebody who only looks: also asks the phone, but doesn't wait long for it. */
+    suspend fun glance() {
+        link.look()
+        if (kotlinx.coroutines.withTimeoutOrNull(1_500) { link.near.first { it } } == null) return
+        link.send(WatchLink.HELLO)
+        kotlinx.coroutines.withTimeoutOrNull(1_200) { link.now.first { it != null } }
+    }
+    /** Goes on with what there is: what's paused, or the song you played last. False when there's nothing. */
+    fun resume(): Boolean {
+        val s = state.value
+        if (s.playing || s.loading) return true
+        if (out.value == Out.TV) { tv.toggle(); return true }
+        if (wake()) return true
+        val here = if (out.value == Out.PHONE) told.value?.video else player.state.value.video
+        if (here != null) { toggle(); return true }
+        return music() && wake()
+    }
+    /** The song you played last, without touching what plays. */
+    fun lastSong(): LastSong? = store.data.value.let { k -> k.last ?: k.lists.recent.firstOrNull()?.let { LastSong(it, k.lists.recent) } }
+    fun liked() { val m = store.data.value.lists.liked.shuffled(); if (m.isNotEmpty()) open(m[0], m, "Liked songs", true) }
+
+    /** Why the last one didn't play. */
+    val why get() = player.state.value.why
 
     // Lists and search.
     val kept get() = store.data

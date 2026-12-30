@@ -47,17 +47,18 @@ class ScreensTest : Host {
     private val app get() = rule.activity.application as FakeWatch
     private val deck get() = app.deck
     private var dim by mutableStateOf(false)
-    private var said = "paper boats"; private val asked = ArrayList<String>(); private var awake = false
+    private var film by mutableStateOf(false)
+    private var said = "paper boats"; private val asked = ArrayList<String>(); private var awake = false; private var wasAwake = false
     override fun listen(got: (String) -> Unit) { asked += "listen"; got(said) }
     override fun connectBuds() { asked += "buds" }
     override fun joinWifi() { asked += "wifi" }
-    override fun awake(on: Boolean) { awake = on }
+    override fun awake(on: Boolean) { awake = on; wasAwake = wasAwake || on }
     override fun leave() { asked += "leave" }
 
     @Before fun ready() {
         app.byTheClock()
         app.store.lists(WatchLists((0..5).map(::song), listOf(song(3), song(2)), listOf(film(0), film(1), film(2)), listOf(Stopped(film(1), 300_000)), listOf(NamedList("PL1", "Long drive", Art.of(5), 24)), listOf(song(0).id), 1))
-        rule.setContent { App(deck, nav, this, dim, true) }
+        rule.setContent { androidx.compose.runtime.CompositionLocalProvider(LocalFilm provides film) { App(deck, nav, this, dim, true) } }
     }
     @After fun stop() { app.player.release(); app.store.data.value.files.forEach { app.store.remove(it.id) } }
 
@@ -65,15 +66,15 @@ class ScreensTest : Host {
     private fun tap(t: String) { rule.onNodeWithText(t).performClick(); rule.waitForIdle() }
     private fun key(t: String) { rule.onNodeWithContentDescription(t).performClick(); rule.waitForIdle() }
     private fun up(times: Int = 1) = repeat(times) { rule.onRoot().performTouchInput { swipeUp(startY = 180f * 2, endY = 60f * 2, durationMillis = 400) }; rule.waitForIdle() }
-    private fun onPhone() { app.phone.near.value = true; app.phone.now.value = PhoneNow(song(1), song = true, playing = false, posMs = 80_000, durMs = 215_000, volume = 7, next = listOf(song(2), song(4))); deck.moveTo(Out.PHONE); rule.waitForIdle() }
+    private fun onPhone() { app.phone.near.value = true; rule.waitForIdle(); deck.moveTo(Out.PHONE); rule.waitForIdle(); app.phone.now.value = PhoneNow(song(1), song = true, playing = false, posMs = 80_000, durMs = 215_000, volume = 7, next = listOf(song(2), song(4))); rule.waitForIdle() }
 
     @Test fun startAndMusic() {
         shot("01-start")
-        tap("Music"); shot("02-music-home"); up(); shot("03-music-home-2"); up(2); shot("04-music-home-3")
+        tap("Music"); assertEquals(Page.Now, nav.now); shot("02a-last-song"); rule.onNodeWithText("Rang").assertIsDisplayed(); nav.back(); shot("02-music-home"); up(); shot("03-music-home-2"); up(2); shot("04-music-home-3")
         nav.go(Page.Songs(LIKED, "Liked songs")); shot("05-liked")
         onPhone(); nav.player(); shot("06-song")
         key("Like"); assertTrue(deck.state.value.liked)
-        key("Volume"); shot("07-volume"); key("Louder"); rule.onNodeWithText("8").assertIsDisplayed()
+        nav.go(Page.Volume); shot("07-volume"); key("Louder"); rule.onNodeWithText("8").assertIsDisplayed()
         nav.back(); key("More"); shot("08-more"); up(); shot("09-more-2"); up(3); shot("10-more-3")
         nav.go(Page.Next); shot("11-next"); nav.go(Page.Lyrics); shot("12-lyrics"); nav.go(Page.Sleep); shot("13-sleep"); nav.go(Page.PlayOn); shot("14-play-on")
         dim = true; shot("15-dim"); rule.onNodeWithText("Paper Boats").assertDoesNotExist(); dim = false
@@ -91,15 +92,51 @@ class ScreensTest : Host {
         nav.player(); shot("25-video"); key("Fill the screen"); shot("26-video-filled"); rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(225f, 130f)) }; shot("27-video-no-buttons"); key("Show buttons"); rule.onNodeWithContentDescription("Whole picture").assertIsDisplayed()
     }
 
+    /** A real view for the video is on the page, as large as the picture, and the picture is asked for. */
+    @Test fun theVideoHasAPlaceToShow() {
+        film = true
+        deck.open(film(1), listOf(film(1)), "", false); nav.player(); until("it plays") { deck.state.value.playing }; rule.waitForIdle()
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val t = all(rule.activity.window.decorView).filterIsInstance<android.view.SurfaceView>().single()
+        assertEquals(450, t.width); assertTrue(t.height in 250..256); assertTrue(t.isShown)
+        assertTrue(androidx.media3.common.C.TRACK_TYPE_VIDEO !in app.player.exo.trackSelectionParameters.disabledTrackTypes); assertTrue("the screen stays on while it plays", wasAwake)
+        nav.home(true); until("the page is gone") { rule.waitForIdle(); !awake }
+        assertTrue("only the sound with the picture out of sight", androidx.media3.common.C.TRACK_TYPE_VIDEO in app.player.exo.trackSelectionParameters.disabledTrackTypes)
+    }
+
+    @Test fun fromTheWatchToThePhoneAndTheTvAndBack() {
+        app.phone.near.value = true
+        deck.open(film(1), listOf(film(1), film(2)), "", false); nav.player(); until("it plays here") { deck.state.value.playing }; deck.toggle(); until("still") { !deck.state.value.playing }
+        rule.waitForIdle(); key("Play on phone"); until("it went to the phone") { app.phone.asks.lastOrNull()?.what == com.keval.music.core.watch.Ask.OPEN }
+        assertEquals(Out.PHONE, deck.state.value.out); app.phone.now.value = PhoneNow(film(1), song = false, playing = true, posMs = 50_000, durMs = 760_000); until("shown") { deck.state.value.playing }
+        // The TV, by its code.
+        val asks = java.util.concurrent.CopyOnWriteArrayList<com.keval.music.core.tv.Ask>(); var code: String? = null
+        val tv = com.keval.music.core.tv.TvEnd(Mem(), { c, _ -> if (c != null) code = c }) { asks += it }
+        key("Play on TV"); shot("60-tv-looking"); app.deck.tv.add(FoundTv("Living room TV", "127.0.0.1", tv.port)); rule.waitForIdle(); shot("61-tv-found"); tap("Living room TV")
+        until("the code") { rule.waitForIdle(); code != null && deck.tv.state.value is Tv.State.Code }; shot("62-tv-code")
+        code!!.forEach { tap("$it") }
+        until("it plays there") { asks.any { it.what == "play" } }; asks.first { it.what == "play" }.let { assertEquals(film(1).id, it.videos[it.at].id); assertTrue("${it.ms}", it.ms >= 50_000) }
+        assertEquals("the phone stops", com.keval.music.core.watch.Ask.PAUSE, app.phone.asks.last().what)
+        tv.tell(com.keval.music.core.tv.Doing(film(1), playing = true, ms = 61_000, length = 760_000)); until("told") { deck.state.value.playing && deck.state.value.durMs == 760_000L }; assertEquals(Out.TV, deck.state.value.out)
+        until("the player") { rule.waitForIdle(); nav.now == Page.Now }; shot("63-on-tv"); key("Pause"); until("pause there") { asks.last { it.what != "here" }.what == "pause" }
+        key("More"); shot("64-tv-more"); nav.back()
+        // Another video picked now goes to the TV.
+        deck.open(film(2), listOf(film(2)), "", false); until("on the TV") { asks.last { it.what != "here" }.let { it.what == "play" && it.videos[0].id == film(2).id } }
+        tv.tell(com.keval.music.core.tv.Doing(film(2), playing = true, ms = 90_000, length = 760_000)); until("told") { deck.state.value.video?.id == film(2).id && deck.state.value.now() >= 90_000 }
+        rule.waitForIdle(); key("Play on watch"); until("back here") { deck.state.value.out == Out.WATCH && deck.state.value.playing && deck.state.value.now() >= 90_000 }
+        until("the TV stops") { asks.last().what == "stop" }; assertEquals(Tv.State.Off, deck.tv.state.value); tv.close()
+    }
+    private class Mem : com.keval.music.core.tv.Keys { override val id = "tv-0000001"; override val name = "Living room TV"; val all = HashMap<String, ByteArray>(); override fun get(id: String) = all[id]; override fun put(id: String, name: String, key: ByteArray) { all[id] = key }; override fun forget(id: String) { all.remove(id) } }
+
     @Test fun searchByVoice() {
-        tap("Music"); tap("Search by voice"); assertEquals(Page.Found("paper boats", false), nav.now); until("found") { rule.waitForIdle(); (rule.onNodeWithText("Paper Boats").runCatching { assertIsDisplayed() }).isSuccess }
+        tap("Music"); nav.back(); tap("Search by voice"); assertEquals(Page.Found("paper boats", false), nav.now); until("found") { rule.waitForIdle(); (rule.onNodeWithText("Paper Boats").runCatching { assertIsDisplayed() }).isSuccess }
         shot("30-found"); tap("Paper Boats"); assertEquals(Page.Now, nav.now); assertEquals(song(1).id, deck.state.value.video?.id)
     }
 
     @Test fun troubles() {
         val o = ByteArrayOutputStream(); FileStream.write(FileInfo("local:1", "My own song", "Me", 30, app.sound.length()), ByteArray(0), app.sound.inputStream(), o)
         deck; rule.waitForIdle()
-        app.air.buds.value = false; deck.open(song(1), listOf(song(1)), "", true); shot("40-no-buds"); tap("Connect"); assertEquals("buds", asked.last()); deck.leaveTrouble()
+        app.air.buds.value = false; deck.open(song(1), listOf(song(1)), "", true); shot("40-no-buds"); app.phone.near.value = true; shot("40b-no-buds-near"); rule.onNodeWithContentDescription("Play on phone").assertIsDisplayed(); app.phone.near.value = false; rule.waitForIdle(); tap("Connect"); assertEquals("buds", asked.last()); deck.leaveTrouble()
         app.air.online.value = false; deck.open(song(1), listOf(song(1)), "", true); shot("41-no-net"); tap("Join Wi-Fi"); assertEquals("wifi", asked.last())
         app.store.arrived(FileStream.read(o.toByteArray().inputStream(), app.store.songs)); shot("42-no-net-own"); tap("My songs"); assertEquals(Page.Songs(OWN, "On this watch"), nav.now); shot("43-on-this-watch")
         app.air.online.value = true; app.air.buds.value = true; app.tube.refuse = true
@@ -111,7 +148,7 @@ class ScreensTest : Host {
     }
 
     @Test fun backGoesBackAndThenOut() {
-        tap("Music"); tap("Liked songs"); assertEquals(3, nav.stack.size)
+        tap("Music"); nav.back(); tap("Liked songs"); assertEquals(3, nav.stack.size)
         rule.onRoot().performTouchInput { swipeRight(startX = 5f, endX = 430f, durationMillis = 300) }; rule.waitForIdle(); assertEquals(2, nav.stack.size)
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); assertEquals(Page.Start, nav.now)
         rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); assertEquals("leave", asked.last())

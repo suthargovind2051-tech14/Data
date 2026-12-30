@@ -44,6 +44,19 @@
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
         </service>
 
+        <!-- Swipe from the watch face: play, pause, or go on with the last song. -->
+        <service android:name=".MusicTile" android:exported="true" android:label="Duet" android:description="@string/tile_about" android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter><action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" /></intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tile_preview" />
+        </service>
+
+        <!-- The song of the moment on the watch face. -->
+        <service android:name=".SongOnFace" android:exported="true" android:label="Song in Duet" android:icon="@drawable/ic_notification" android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter><action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" /></intent-filter>
+            <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="LONG_TEXT,SHORT_TEXT,SMALL_IMAGE,ICON" />
+            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="0" />
+        </service>
+
         <!-- What the phone sends, also while the app is closed. Only Google's own services may call it. -->
         <service android:name=".LinkService" android:exported="true">
             <intent-filter>

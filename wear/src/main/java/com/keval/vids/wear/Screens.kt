@@ -48,7 +48,9 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material.icons.rounded.WatchLater
@@ -82,7 +84,6 @@ import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -130,6 +131,7 @@ sealed interface Page {
     data object Lyrics : Page
     data object Sleep : Page
     data object PlayOn : Page
+    data object Tvs : Page
 }
 const val LIKED = "liked"; const val RECENT = "recent"; const val OWN = "own"; const val STOPPED = "stopped"; const val LATER = "later"
 
@@ -139,7 +141,7 @@ class Nav {
     fun go(p: Page) { if (now != p) stack += p }
     fun back(): Boolean { if (stack.size < 2) return false; stack.removeAt(stack.lastIndex); return true }
     /** Something was picked: the player opens over the list it was picked in. */
-    fun player() { while (stack.last() in listOf(Page.More, Page.Next, Page.PlayOn, Page.Volume, Page.Sleep, Page.Lyrics) && stack.size > 1) stack.removeAt(stack.lastIndex); go(Page.Now) }
+    fun player() { while (stack.last() in listOf(Page.More, Page.Next, Page.PlayOn, Page.Tvs, Page.Volume, Page.Sleep, Page.Lyrics) && stack.size > 1) stack.removeAt(stack.lastIndex); go(Page.Now) }
     fun home(video: Boolean) { stack.clear(); stack += Page.Start; stack += Page.Home(video) }
 }
 
@@ -176,7 +178,7 @@ fun App(deck: Deck, nav: Nav, host: Host, dim: Boolean, seen: Boolean) {
 @Composable
 private fun PageOf(p: Page, s: Playing, deck: Deck, nav: Nav, host: Host, behind: Boolean) {
     when (p) {
-        Page.Start -> Start(s, nav)
+        Page.Start -> Start(s, nav, deck::music)
         is Page.Home -> Home(p, s, deck, nav, host)
         is Page.Songs -> Songs(p, s, deck, nav)
         is Page.Films -> Films(p, s, deck, nav)
@@ -188,6 +190,7 @@ private fun PageOf(p: Page, s: Playing, deck: Deck, nav: Nav, host: Host, behind
         Page.Lyrics -> LyricsPage(s, deck)
         Page.Sleep -> SleepPage(s, deck, nav)
         Page.PlayOn -> PlayOn(s, deck, nav, host)
+        Page.Tvs -> Tvs(s, deck, nav)
     }
 }
 
@@ -213,19 +216,19 @@ private fun Modifier.rim(turn: (Int) -> Unit): Modifier {
     }.focusRequester(f).focusable()
 }
 
-private fun where(s: Playing) = if (s.out == Out.PHONE) Icons.Rounded.Smartphone to "Phone" else if (s.buds) Icons.Rounded.Watch to "Watch, earbuds" else Icons.Rounded.Watch to "Watch speaker"
+private fun where(s: Playing) = if (s.out == Out.TV) Icons.Rounded.Tv to s.tv.ifBlank { "TV" } else if (s.out == Out.PHONE) Icons.Rounded.Smartphone to "Phone" else if (s.buds) Icons.Rounded.Watch to "Watch, earbuds" else Icons.Rounded.Watch to "Watch speaker"
 
 // ---- Start ----
 
 @Composable
-private fun Start(s: Playing, nav: Nav) = Box(Modifier.fillMaxSize()) {
+private fun Start(s: Playing, nav: Nav, last: () -> Boolean) = Box(Modifier.fillMaxSize()) {
     @Composable fun BoxScope.half(side: Alignment, colours: List<Color>, icon: ImageVector, ink: Color, t: String, pad: PaddingValues, go: () -> Unit) =
         Column(Modifier.align(side).width(112.3.dp).fillMaxHeight().press(onClick = go).background(Brush.linearGradient(colours)).padding(pad), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Box(Modifier.size(58.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Icon(icon, 36, color = ink) }
             Words(t, 18.sp, weight = FontWeight.SemiBold)
         }
     half(Alignment.CenterStart, listOf(Color(0xFFFF4A3D), Color(0xFFB00D2A), Color(0xFF3A0510)), Icons.Rounded.PlayArrow, Color(0xFFB00D2A), "Video", PaddingValues(start = 14.dp)) { nav.go(Page.Home(true)) }
-    half(Alignment.CenterEnd, listOf(Color(0xFFC25CFF), Color(0xFFD13B8D), Color(0xFF43103C)), Icons.Rounded.MusicNote, Color(0xFFA02C80), "Music", PaddingValues(end = 14.dp)) { nav.go(Page.Home(false)) }
+    half(Alignment.CenterEnd, listOf(Color(0xFFC25CFF), Color(0xFFD13B8D), Color(0xFF43103C)), Icons.Rounded.MusicNote, Color(0xFFA02C80), "Music", PaddingValues(end = 14.dp)) { nav.go(Page.Home(false)); if (last()) nav.go(Page.Now) }
     if (s.video != null) Row(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).press(label = "Open what plays: ${s.video.title}") { nav.go(Page.Now) }.size(112.dp, 48.dp).clip(CircleShape).background(C.bg),
         Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
@@ -248,12 +251,27 @@ private fun Round(i: ImageVector, label: String, x: Int, y: Int, on: Boolean = f
         Box(Modifier.size(size.dp).clip(CircleShape).background(if (on) Color.White else if (plain) Color.Transparent else C.chip), Alignment.Center) { Icon(i, 22, color = if (on) C.bg else C.ink) }
     }
 
+/** The two other places it can play: one tap and it goes on there, from the same second. */
+@Composable
+private fun Places(s: Playing, deck: Deck, nav: Nav, y: Int, plain: Boolean = false) {
+    val all = listOf(Out.WATCH, Out.PHONE, Out.TV).filter { it != s.out }
+    all.forEachIndexed { i, o ->
+        val x = if (i == 0) 65 else 110
+        when (o) {
+            Out.WATCH -> Round(Icons.Rounded.Watch, "Play on watch", x, y, plain = plain, size = 38) { deck.moveTo(o) }
+            Out.PHONE -> Round(Icons.Rounded.Smartphone, "Play on phone", x, y, plain = plain, size = 38) { deck.moveTo(o) }
+            // Your own files can't go to the TV, which plays from YouTube.
+            Out.TV -> if (s.video?.own != true) Round(Icons.Rounded.Tv, "Play on TV", x, y, plain = plain, size = 38) { nav.go(Page.Tvs) }
+        }
+    }
+}
+
 @Composable
 private fun Song(s: Playing, deck: Deck, nav: Nav) {
     val v = s.video
     val tint = rememberTint(v)
     val t = rememberClock(s.playing)
-    Box(Modifier.fillMaxSize().aura(tint).rim { deck.volume(it); nav.go(Page.Volume) }) {
+    Box(Modifier.fillMaxSize().aura(tint).rim { if (s.out != Out.TV) { deck.volume(it); nav.go(Page.Volume) } }) {
         Source(s, nav)
         if (v == null) { Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Words("Nothing plays", 17.sp, weight = FontWeight.SemiBold); Box(Modifier.padding(top = 10.dp)) { Pill("Browse") { nav.home(false) } } }; return@Box }
         Column(Modifier.align(Alignment.TopCenter).padding(top = 29.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -271,9 +289,11 @@ private fun Song(s: Playing, deck: Deck, nav: Nav) {
         }, Alignment.Center) {
             Cover(v, 71); Box(Modifier.size(71.dp).clip(CircleShape).background(Color(0x6B000000)), Alignment.Center) { Icon(if (s.playing || s.loading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 38) }
         }
-        if (!v.own) Round(Icons.Rounded.ThumbUp, "Like", 37, 154, s.liked, state = if (s.liked) "On" else "Off") { deck.like() }
-        Round(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", 87, 167) { nav.go(Page.Volume) }
-        Round(Icons.Rounded.MoreHoriz, "More", 138, 154) { nav.go(Page.More) }
+        // The TV keeps its own volume.
+        if (!s.song && s.out != Out.TV) Round(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", 28, 151) { nav.go(Page.Volume) }
+        else if (!v.own) Round(Icons.Rounded.ThumbUp, "Like", 28, 151, s.liked, state = if (s.liked) "On" else "Off") { deck.like() }
+        Places(s, deck, nav, 171)
+        Round(Icons.Rounded.MoreHoriz, "More", 147, 151) { nav.go(Page.More) }
     }
 }
 
@@ -285,7 +305,8 @@ private fun Film(s: Playing, deck: Deck, nav: Nav, behind: Boolean) {
     val t = rememberClock(s.playing, 500)
     Box(Modifier.fillMaxSize().background(Color.Black).rim { deck.volume(it); nav.go(Page.Volume) }, Alignment.Center) {
         val high = if (fill) 225f else 225f / s.shape.coerceAtLeast(1f)
-        if (!behind) Picture(deck, Modifier.requiredSize((high * s.shape).dp, high.dp)) else s.video?.let { AsyncImage(it.cover(480), null, Modifier.requiredSize((high * s.shape).dp, high.dp), contentScale = ContentScale.Crop) }
+        if (!behind) Picture(deck, Modifier.requiredSize((high * s.shape).dp, high.dp))
+        if (behind || !s.pictured) s.video?.let { AsyncImage(it.cover(480), null, Modifier.requiredSize((high * s.shape).dp, high.dp), contentScale = ContentScale.Crop) }
         Box(Modifier.fillMaxSize().press(if (buttons) "Hide buttons" else "Show buttons") { buttons = !buttons })
         val said = if (s.captions) Vtt.at(s.line, s.now(t)) else ""
         if (said.isNotBlank() && !buttons) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (fill) 40.dp else 26.dp).width(150.dp), Alignment.BottomCenter) { Words(said, 13.sp, Modifier.background(Color(0xA6000000)).padding(horizontal = 4.dp), lines = 3, align = TextAlign.Center) }
@@ -298,17 +319,21 @@ private fun Film(s: Playing, deck: Deck, nav: Nav, behind: Boolean) {
                 if (s.loading) Words("Loading", 13.sp) else Icon(if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 40)
             }
             Box(Modifier.offset(159.dp, 83.dp).size(56.dp, 58.dp).press("Forward 10 seconds") { deck.seekBy(10_000) }, Alignment.Center) { Icon(Icons.Rounded.Forward10, 34) }
-            Box(Modifier.offset(47.dp, 164.dp).size(131.dp, 4.dp).clip(CircleShape).background(Color(0x4DFFFFFF))) { Box(Modifier.fillMaxWidth(s.part(t)).fillMaxHeight().background(C.red)) }
-            Round(if (fill) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (fill) "Whole picture" else "Fill the screen", 60, 172, plain = true) { fill = !fill }
-            Round(Icons.Rounded.MoreHoriz, "More", 115, 172, plain = true) { nav.go(Page.More) }
+            Box(Modifier.offset(40.dp, 153.dp).size(145.dp, 4.dp).clip(CircleShape).background(Color(0x4DFFFFFF))) { Box(Modifier.fillMaxWidth(s.part(t)).fillMaxHeight().background(C.red)) }
+            Round(if (fill) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (fill) "Whole picture" else "Fill the screen", 28, 158, plain = true) { fill = !fill }
+            Places(s, deck, nav, 173, plain = true)
+            Round(Icons.Rounded.MoreHoriz, "More", 147, 158, plain = true) { nav.go(Page.More) }
         }
     }
 }
 
-/** The video itself. */
+/** Off only where a video can't be drawn, as in pictures of the screens. */
+val LocalFilm = androidx.compose.runtime.staticCompositionLocalOf { true }
+
+/** The video itself. Seen working on a real watch in 1.0.1. */
 @Composable
 private fun Picture(deck: Deck, modifier: Modifier) {
-    if (LocalView.current.isInEditMode) return
+    if (!LocalFilm.current) return
     AndroidView({ c -> android.view.SurfaceView(c).also { deck.player.exo.setVideoSurfaceView(it) } }, modifier, onRelease = { deck.player.exo.clearVideoSurfaceView(it) })
 }
 
@@ -464,17 +489,17 @@ private fun More(s: Playing, deck: Deck, nav: Nav) {
         if (s.song) {
             item { Line("Up next", s.next.firstOrNull()?.title.orEmpty(), icon = Icons.AutoMirrored.Rounded.QueueMusic) { nav.go(Page.Next) } }
             item { Line("Lyrics", icon = Icons.Rounded.Lyrics) { nav.go(Page.Lyrics) } }
-            item { Line("Shuffle", s.shuffled?.let(::word) ?: "Mix what's left", icon = Icons.Rounded.Shuffle, on = s.shuffled == true, state = s.shuffled?.let(::word)) { deck.shuffle() } }
-            item { Line("Repeat song", word(s.repeat), icon = Icons.Rounded.Repeat, on = s.repeat, state = word(s.repeat)) { deck.repeat() } }
-            if (!v.own) item { Line("Start radio", "Songs like this one", icon = Icons.Rounded.Radio) { deck.radio(); nav.player() } }
+            if (s.out != Out.TV) item { Line("Shuffle", s.shuffled?.let(::word) ?: "Mix what's left", icon = Icons.Rounded.Shuffle, on = s.shuffled == true, state = s.shuffled?.let(::word)) { deck.shuffle() } }
+            if (s.out != Out.TV) item { Line("Repeat song", word(s.repeat), icon = Icons.Rounded.Repeat, on = s.repeat, state = word(s.repeat)) { deck.repeat() } }
+            if (!v.own && s.out != Out.TV) item { Line("Start radio", "Songs like this one", icon = Icons.Rounded.Radio) { deck.radio(); nav.player() } }
         } else {
             item { Line("Next video", s.next.firstOrNull()?.title.orEmpty(), icon = Icons.Rounded.SkipNext) { deck.next(); nav.player() } }
-            item { Line("Captions", word(s.captions), icon = Icons.Rounded.ClosedCaption, on = s.captions, state = word(s.captions)) { deck.captions() } }
+            if (s.out != Out.TV) item { Line("Captions", word(s.captions), icon = Icons.Rounded.ClosedCaption, on = s.captions, state = word(s.captions)) { deck.captions() } }
             item { Line("Like", word(s.liked), icon = Icons.Rounded.ThumbUp, on = s.liked, state = word(s.liked)) { deck.like() } }
         }
-        item { Line("Sleep timer", s.sleep.ifBlank { "Off" }, icon = Icons.Rounded.Bedtime) { nav.go(Page.Sleep) } }
+        if (s.out != Out.TV) item { Line("Sleep timer", s.sleep.ifBlank { "Off" }, icon = Icons.Rounded.Bedtime) { nav.go(Page.Sleep) } }
         item { Line("Play on", where(s).second, icon = where(s).first) { nav.go(Page.PlayOn) } }
-        item { Line("Volume", "${s.volume}", icon = Icons.AutoMirrored.Rounded.VolumeUp) { nav.go(Page.Volume) } }
+        if (s.out != Out.TV) item { Line("Volume", "${s.volume}", icon = Icons.AutoMirrored.Rounded.VolumeUp) { nav.go(Page.Volume) } }
         item { Line("Browse", if (s.song) "More songs" else "More videos", icon = if (s.song) Icons.Rounded.MusicNote else Icons.Rounded.Subscriptions) { nav.home(!s.song) } }
         if (v.own && deck.own().any { it.id == v.id }) item { Line("Remove from watch", "Stays on your phone", icon = Icons.Rounded.DeleteOutline) { deck.removeOwn(v.id); nav.home(false) } }
     }
@@ -500,7 +525,55 @@ private fun SleepPage(s: Playing, deck: Deck, nav: Nav) = Rows(rememberTint(s.vi
 private fun PlayOn(s: Playing, deck: Deck, nav: Nav, host: Host) = Rows(rememberTint(s.video), !s.song, "Play on") {
     item { Line("This watch", if (s.buds) "Your earbuds" else "Watch speaker", icon = Icons.Rounded.Watch, on = s.out == Out.WATCH, state = if (s.out == Out.WATCH) "On" else null) { deck.moveTo(Out.WATCH); nav.player() } }
     item { Line("Phone", if (s.near) "Nearby" else "Out of reach", icon = Icons.Rounded.Smartphone, on = s.out == Out.PHONE, state = if (s.out == Out.PHONE) "On" else null) { deck.moveTo(Out.PHONE); nav.player() } }
+    item { Line("TV", if (s.out == Out.TV) s.tv else "With Duet open on it", icon = Icons.Rounded.Tv, on = s.out == Out.TV, state = if (s.out == Out.TV) "On" else null) { nav.go(Page.Tvs) } }
     if (!s.buds) item { Line("Connect earbuds", icon = Icons.Rounded.Headphones) { host.connectBuds() } }
+}
+
+/** Finds TVs with Duet open, and types the code of a new one. */
+@Composable
+private fun Tvs(s: Playing, deck: Deck, nav: Nav) {
+    val t by deck.tv.state.collectAsState()
+    val l by deck.tv.found.collectAsState()
+    DisposableEffect(Unit) { if (!deck.tv.on) deck.tv.look(); onDispose { deck.tv.stopLooking() } }
+    var long by remember { mutableStateOf(false) }
+    LaunchedEffect(l.isEmpty()) { long = false; if (l.isEmpty()) { delay(9_000); long = true } }
+    // The TV you used last needs no second tap.
+    LaunchedEffect(l) { if (t == Tv.State.Off) l.firstOrNull { it.name == deck.tv.last }?.let(deck::toTv) }
+    val now = t
+    if (now is Tv.State.Code) { Code(now.tv.name) { deck.tv.typed(it) }; return }
+    Rows(rememberTint(s.video), !s.song, "Play on TV") {
+        when (now) {
+            is Tv.State.On -> { say("Playing on ${now.tv.name}."); item { Line("Bring it to the watch", icon = Icons.Rounded.Watch, on = true) { deck.moveTo(Out.WATCH); nav.player() } }; item { Line("Let go of the TV", "It plays on there") { deck.leaveTv(); nav.back() } } }
+            is Tv.State.Connecting -> say("Connecting to ${now.tv.name}")
+            else -> {
+                if (now is Tv.State.Failed) say(now.why)
+                if (l.isEmpty()) say(if (long) "No TV found. Open Duet on the TV. The watch and the TV need the same Wi-Fi." else "Looking for TVs with Duet open")
+                items(l, key = { it.name }) { x -> Line(x.name, icon = Icons.Rounded.Tv) { deck.toTv(x) } }
+            }
+        }
+    }
+    // Once it's there, its buttons are what you need.
+    var before by remember { mutableStateOf(now is Tv.State.On) }
+    LaunchedEffect(now is Tv.State.On) { if (now is Tv.State.On && !before) nav.player(); before = now is Tv.State.On }
+}
+
+/** The six digits on the TV. */
+@Composable
+private fun Code(tv: String, done: (String) -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(Color.Black).padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Words("Code on $tv", 13.sp, Modifier.width(130.dp), color = C.ink2, align = TextAlign.Center)
+        Words(typed.padEnd(6, '·').toList().joinToString(" "), 20.sp, Modifier.padding(top = 1.dp, bottom = 2.dp), weight = FontWeight.SemiBold)
+        listOf("123", "456", "789", "<0").forEach { r ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 3.dp)) {
+                r.forEach { k ->
+                    Box(Modifier.size(54.dp, 37.dp).press(if (k == '<') "Delete" else null) { if (k == '<') typed = typed.dropLast(1) else if (typed.length < 6) { typed += k; if (typed.length == 6) done(typed) } }.clip(CircleShape).background(C.chip), Alignment.Center) {
+                        if (k == '<') Icon(Icons.AutoMirrored.Rounded.Backspace, 18) else Words("$k", 18.sp, weight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -537,10 +610,16 @@ private fun TroubleScreen(t: Trouble, deck: Deck, nav: Nav, host: Host) {
     val mine: () -> Unit = { deck.leaveTrouble(); nav.home(false); nav.go(Page.Songs(OWN, "On this watch")) }
     when (t) {
         Trouble.AWAY -> page(Icons.Rounded.Smartphone, "Your phone is away", "Go on from here?") { Pill("Play on watch") { deck.playHere() } }
-        Trouble.NO_BUDS -> page(Icons.Rounded.Headphones, "No earbuds on your watch") { Pill("Connect") { host.connectBuds() }; Pill("Use speaker", true) { deck.useSpeaker() } }
+        Trouble.NO_BUDS -> page(Icons.Rounded.Headphones, "No earbuds on your watch") {
+            val near = deck.state.collectAsState().value.near
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Pill("Connect") { host.connectBuds() }
+                if (near) Box(Modifier.press("Play on phone") { deck.phoneInstead(); nav.player() }.size(48.dp).clip(CircleShape).background(C.chip), Alignment.Center) { Icon(Icons.Rounded.Smartphone, 22) }
+            }
+            Pill("Use speaker", true) { deck.useSpeaker() } }
         Trouble.NO_NET -> page(Icons.Rounded.WifiOff, "No internet here", if (own) "Your own songs still play." else "") { if (own) Pill("My songs", onClick = mine) else Pill("Try again") { deck.goOn() }; Pill("Join Wi-Fi", true) { host.joinWifi() } }
         Trouble.REFUSED -> page(Icons.Rounded.Block, "YouTube refused this for now", "Too many requests." + if (own) " Your own songs still play." else " Try again later.") { if (own) Pill("My songs", onClick = mine) else Pill("OK") { deck.leaveTrouble() } }
-        Trouble.FAILED -> page(Icons.Rounded.Block, "This didn't play") { Pill("Try again") { deck.goOn() } }
+        Trouble.FAILED -> page(Icons.Rounded.Block, "This didn't play", deck.why) { Pill("Try again") { deck.goOn() } }
         Trouble.ONLY_PHONE -> page(Icons.Rounded.Smartphone, "This song is only on your phone", "Copy it from Duet there.") { Pill("OK") { deck.leaveTrouble() } }
         Trouble.PHONE_CLOSED -> page(Icons.Rounded.Smartphone, "Open Duet on your phone once", "Android doesn't let it start by itself.") { Pill("Play on watch") { deck.playHere() } }
     }

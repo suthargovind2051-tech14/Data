@@ -13,6 +13,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.wear.ambient.AmbientLifecycleObserver
 
 class MainActivity : ComponentActivity(), Host {
@@ -34,7 +36,28 @@ class MainActivity : ComponentActivity(), Host {
                 override fun onExitAmbient() { dim = false }
             }))
         }
+        if (state == null) told(intent)
         setContent { App(app.deck, nav, this, dim, seen) }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); told(intent) }
+
+    /** Opened from the tile or the watch face, for something to do. */
+    private fun told(i: Intent) {
+        val what = i.getStringExtra(Face.DO) ?: return
+        i.removeExtra(Face.DO)
+        lifecycleScope.launch {
+            val d = app.deck
+            // Whether the phone is there decides where it plays.
+            if (d.state.value.video == null) d.glance()
+            val there = when (what) {
+                Face.PLAY -> d.resume()
+                Face.LIKED -> { d.liked(); true }
+                Face.MIX -> { d.mix(); d.canMix }
+                else -> d.state.value.video != null || d.music()
+            }
+            nav.home(d.state.value.let { it.video != null && !it.song }); if (there) nav.go(Page.Now)
+        }
     }
 
     override fun onStart() { super.onStart(); seen = true; app.deck.opened() }

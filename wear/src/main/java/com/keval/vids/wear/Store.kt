@@ -28,7 +28,12 @@ data class Kept(
     val opened: Map<String, List<Video>> = emptyMap(),
     /** Likes and what was played here, for the phone to hear once it's near. */
     val owed: List<Ask> = emptyList(),
+    /** The song played last on this watch, its list and where it was. */
+    val last: LastSong? = null,
 )
+
+@Serializable
+data class LastSong(val video: Video, val list: List<Video> = emptyList(), val title: String = "", val posMs: Long = 0, val durMs: Long = 0)
 
 /** Everything the watch keeps, on the watch only: the lists the phone sent and your own songs. */
 class Store(private val dir: File) {
@@ -54,7 +59,15 @@ class Store(private val dir: File) {
     }
 
     /** The phone's lists, with what was done here that the phone hasn't heard yet on top. */
-    fun lists(l: WatchLists) = change { k -> k.copy(lists = k.owed.filter { it.what == Ask.LIKED }.fold(l) { a, o -> like(a, o.video!!, o.number == 1L, o.song) }) }
+    fun lists(l: WatchLists) = change { k ->
+        val new = k.owed.fold(l) { a, o ->
+            val v = o.video
+            if (v == null) a else if (o.what == Ask.LIKED) like(a, v, o.number == 1L, o.song) else if (o.song) a.copy(recent = listOf(v) + a.recent.filter { it.id != v.id }) else a
+        }
+        // Something else was played on the phone since: that's the last one now.
+        val first = new.recent.firstOrNull()?.id
+        k.copy(lists = new, last = k.last?.takeIf { first == null || first == k.lists.recent.firstOrNull()?.id || first == it.video.id })
+    }
 
     private fun like(l: WatchLists, v: Video, on: Boolean, song: Boolean) = l.copy(
         likes = (if (on) listOf(v.id) else emptyList()) + l.likes.filter { it != v.id },
@@ -68,6 +81,8 @@ class Store(private val dir: File) {
     fun played(v: Video, song: Boolean) = change { k ->
         if (song) k.copy(lists = k.lists.copy(recent = (listOf(v) + k.lists.recent.filter { it.id != v.id }).take(MOST))) else k
     }
+
+    fun last(l: LastSong) = change { it.copy(last = l) }
 
     /** You stopped a video at [ms]; near its end it's finished. */
     fun stopped(v: Video, ms: Long, durMs: Long) = change { k ->
@@ -88,7 +103,7 @@ class Store(private val dir: File) {
     fun arrived(i: FileInfo) = change { k -> k.copy(files = listOf(i) + k.files.filter { it.id != i.id }) }
     fun remove(id: String) {
         File(songs, FileStream.name(id)).delete(); File(songs, FileStream.name(id) + ".jpg").delete()
-        change { k -> k.copy(files = k.files.filter { it.id != id }) }
+        change { k -> k.copy(files = k.files.filter { it.id != id }, last = k.last?.takeIf { it.video.id != id }) }
     }
     fun has(id: String) = _data.value.files.any { it.id == id }
     fun own(): List<Video> = _data.value.files.map(::own)

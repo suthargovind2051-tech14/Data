@@ -12,6 +12,11 @@ import com.keval.music.core.vids.MusicCatalog
 import com.keval.music.core.vids.Video
 import com.keval.music.core.vids.VideoCatalog
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okio.Path.Companion.toOkioPath
@@ -19,16 +24,30 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 open class WatchApp : Application() {
     val scope = MainScope()
     val http by lazy { client() }
     val store by lazy { Store(filesDir) }
-    val around: Around by lazy { surroundings() }
+    // YouTube's links only work from the address they were asked for from. A connection kept open from
+    // before a change of network would ask from the old address, and the video would be refused.
+    val around: Around by lazy { surroundings().also { a -> a.moved = {
+        // At once where that's allowed, so that nothing is asked over the old way in between.
+        if (android.os.Looper.myLooper() == mainLooper) kotlin.concurrent.thread { http.connectionPool.evictAll() } else http.connectionPool.evictAll()
+    } } }
     val link: Link by lazy { way() }
     val catalog: VideoCatalog by lazy { videos() }
     val music: MusicCatalog by lazy { songs() }
     val player by lazy { WatchPlayer(this, catalog, music, store, around, scope, ::text) }
-    val deck by lazy { Deck(player, store, link, around, catalog, music, ::words, scope) }
+    val tv by lazy { Tv(this, scope, around) }
+    val deck by lazy { Deck(player, store, link, tv, around, catalog, music, ::words, scope).also { follow(it) } }
+
+    /** The tile and the watch face show the song or video of the moment. */
+    private fun follow(d: Deck) {
+        scope.launch {
+            d.state.map { s -> Triple(s.video?.id, s.playing || s.loading, s.out) }.distinctUntilChanged().drop(1).debounce(400).collect { Face.refresh(this@WatchApp) }
+        }
+    }
 
     protected open fun client(): OkHttpClient = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     protected open fun surroundings(): Around = RealAround(this)

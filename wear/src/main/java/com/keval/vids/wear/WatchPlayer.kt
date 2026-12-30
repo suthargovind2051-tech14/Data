@@ -76,7 +76,11 @@ data class Here(
     val cues: List<Cue> = emptyList(),
     /** How wide the picture is for its height. */
     val shape: Float = 16 / 9f,
+    /** The picture has really come up, not only the sound. */
+    val pictured: Boolean = false,
     val stop: Stop? = null,
+    /** What went wrong, in a word or two that can be passed on, or blank. */
+    val why: String = "",
 ) {
     val video: Video? get() = up.current
     val song: Boolean get() = up.song
@@ -109,7 +113,12 @@ class WatchPlayer(
     /** The links of the next one, asked for shortly before it's its turn. */
     private var ready: Pair<String, Watch>? = null
     private var readying: Job? = null
-    private var renewed: String? = null
+    /** How often fresh links were asked for this one, because the ones before didn't work. */
+    private var tries = 0
+    /** The picture size that this watch couldn't show; smaller ones may. */
+    private var below = Int.MAX_VALUE
+    private var height = 0
+    private var seen = true
     private var passed = 0
     /** The list as it was before it was shuffled. */
     private var order: List<Video> = emptyList()
@@ -130,15 +139,17 @@ class WatchPlayer(
         start(v, null)
     }
 
-    private fun start(v: Video, startMs: Long?, play: Boolean = true) {
+    private fun start(v: Video, startMs: Long?, again: Boolean = false) {
+        if (!again) { tries = 0; below = Int.MAX_VALUE }
         job?.cancel(); readying?.cancel()
         watch = null
         exo.stop(); exo.clearMediaItems()
         val song = _state.value.song
-        _state.update { it.copy(playing = false, loading = true, stop = null, posMs = startMs ?: 0, atMs = SystemClock.elapsedRealtime(), durMs = v.durationSec * 1000, cues = emptyList(), hasCaptions = false) }
+        _state.update { it.copy(playing = false, loading = true, stop = null, why = "", pictured = false, posMs = startMs ?: 0, atMs = SystemClock.elapsedRealtime(), durMs = v.durationSec * 1000, cues = emptyList(), hasCaptions = false) }
         job = scope.launch {
             try {
-                if (song || v.own) around.releaseWifi() else around.wifi()
+                // The last try goes over whatever connection there is, in case Wi-Fi itself is the trouble.
+                if (song || v.own || tries > 1) around.releaseWifi() else around.wifi()
                 val w = ready?.takeIf { it.first == v.id }?.second ?: withContext(Dispatchers.IO) { find(v) }
                 ready = null
                 val full = v.copy(title = v.title.ifBlank { w.video.title }, channel = v.channel.ifBlank { w.video.channel }, durationSec = if (v.durationSec > 0) v.durationSec else w.video.durationSec)
@@ -146,10 +157,13 @@ class WatchPlayer(
                 _state.update { it.copy(up = it.up.fill(full), hasCaptions = w.captions.isNotEmpty() && !song) }
                 val at = startMs ?: if (song) 0 else store.place(v.id)
                 exo.repeatMode = if (_state.value.repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-                exo.setMediaSource(Streams.source(sources, full, w, song), at)
+                if (!song) height = Streams.picture(w, below)?.height ?: 0
+                exo.setMediaSource(Streams.source(sources, full, w, song, below), at)
                 exo.prepare()
-                exo.playWhenReady = play
+                exo.playWhenReady = true
+                if (!song) watchForPicture(v)
                 if (!v.own) store.played(WatchLink.small(full), song)
+                keepPlace()
                 hold()
                 if (_state.value.captions) loadWords()
                 grow()
@@ -163,6 +177,8 @@ class WatchPlayer(
             return Watch(v, "", -1, -1, emptyList(), emptyList(), emptyList(), Uri.fromFile(store.sound(v.id)).toString(), "", 0, "", emptyList(), 0)
         }
         // Two requests instead of seven where that will do: YouTube counts them.
+        // Once those didn't work, the way the phone app plays its videos.
+        if (tries > 0) return catalog.watch(v.id)
         return try { catalog.links(v.id) } catch (e: Exception) { if (RefusedException.means(e) || !around.online.value) throw e; catalog.watch(v.id) }
     }
     private class OnlyPhone : Exception()
@@ -176,9 +192,37 @@ class WatchPlayer(
         }
         // One that can't be played makes way for the next, but only once or twice: more would only be more requests.
         val next = _state.value.up.next()
-        if (why == Stop.FAILED && passed < 2 && next != null) { passed++; step(next); return }
-        _state.update { it.copy(loading = false, playing = false, stop = why, posMs = now(), atMs = SystemClock.elapsedRealtime()) }
+        // A video you picked says what's wrong instead of turning into another one.
+        if (why == Stop.FAILED && _state.value.song && passed < 2 && next != null) { passed++; step(next); return }
+        _state.update { it.copy(loading = false, playing = false, stop = why, why = reason(e), posMs = now(), atMs = SystemClock.elapsedRealtime()) }
         around.releaseWifi()
+    }
+
+    /** Short enough for a watch, and enough to find out what happened. */
+    private fun reason(e: Throwable): String {
+        val all = generateSequence(e) { it.cause }.take(6).toList()
+        all.firstNotNullOfOrNull { (it as? HttpDataSource.InvalidResponseCodeException)?.responseCode }?.let { return "YouTube answered $it" }
+        if (e is NoPicture) return "Sound but no picture"
+        (e as? PlaybackException)?.let { return "Player code ${it.errorCode}" }
+        return all.last().let { it.message?.take(60) ?: it.javaClass.simpleName }
+    }
+    private class NoPicture : Exception()
+
+    private var looking: Job? = null
+    /** Sound alone isn't a video: when no picture comes, a smaller one is tried, and then it says so. */
+    private fun watchForPicture(v: Video) {
+        looking?.cancel()
+        looking = scope.launch {
+            var waited = 0L
+            while (!_state.value.pictured && waited < PICTURE_MS) { delay(500); if (exo.isPlaying && seen) waited += 500 }
+            if (!_state.value.pictured && _state.value.video?.id == v.id && !_state.value.song) smaller(v, NoPicture())
+        }
+    }
+    private fun smaller(v: Video, e: Throwable) {
+        val at = now()
+        if (tries >= MOST_TRIES || height == 0) { exo.stop(); failed(e); return }
+        tries++; below = height
+        start(v, at, again = true)
     }
 
     /** Where it is now. */
@@ -277,6 +321,7 @@ class WatchPlayer(
 
     /** Only the sound, while nobody sees the picture. */
     fun picture(seen: Boolean) {
+        this.seen = seen
         if (!made.isInitialized()) return
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !seen).build()
     }
@@ -288,7 +333,9 @@ class WatchPlayer(
     private fun keepPlace() {
         val s = _state.value
         val v = s.video ?: return
-        if (watch != null && !s.song && !v.own && !v.live) store.stopped(WatchLink.small(v), now(), s.durMs)
+        if (watch == null) return
+        if (s.song) store.last(LastSong(WatchLink.small(v), WatchLink.small(listOf(v) + s.up.left), s.up.title, now(), s.durMs))
+        else if (!v.own && !v.live) store.stopped(WatchLink.small(v), now(), s.durMs)
     }
 
     private var from = -1L
@@ -303,7 +350,7 @@ class WatchPlayer(
         if (controller == null) controller = runCatching { MediaController.Builder(context, SessionToken(context, ComponentName(context, PlayService::class.java))).buildAsync() }.getOrNull()
     }
     fun release() {
-        leave(); job?.cancel(); sleeping?.cancel(); around.releaseWifi()
+        looking?.cancel(); leave(); job?.cancel(); sleeping?.cancel(); around.releaseWifi()
         controller?.let { MediaController.releaseFuture(it) }; controller = null
         if (made.isInitialized()) exo.stop()
         watch = null
@@ -313,7 +360,7 @@ class WatchPlayer(
     private inner class Ears : Player.Listener {
         private var near: Job? = null
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) { from = exo.currentPosition; passed = 0; renewed = null.takeIf { exo.currentPosition > 0 } ?: renewed } else if (exo.playbackState != Player.STATE_ENDED) tell()
+            if (isPlaying) { from = exo.currentPosition; passed = 0 } else if (exo.playbackState != Player.STATE_ENDED) tell()
             near?.cancel()
             // The one before stops while the next is still being fetched: that one's state stands already.
             if (watch == null) return
@@ -336,12 +383,15 @@ class WatchPlayer(
             mark()
         }
         override fun onVideoSizeChanged(s: VideoSize) { if (s.width > 0 && s.height > 0) _state.update { it.copy(shape = s.width * s.pixelWidthHeightRatio / s.height) } }
+        override fun onRenderedFirstFrame() { if (watch != null) _state.update { it.copy(pictured = true) } }
         override fun onPlayerError(e: PlaybackException) {
             val v = _state.value.video ?: return
             val at = exo.currentPosition
             _state.update { it.copy(posMs = at) }
-            // A link that no longer works, for instance because the watch changed networks: fresh ones, once.
-            if (Patient.stale(e.cause) && renewed != v.id) { renewed = v.id; start(v, at); return }
+            // A link that doesn't work, for instance because the watch changed networks: fresh ones, twice at most.
+            if (Patient.stale(e.cause) && tries < MOST_TRIES) { tries++; ready = null; start(v, at, again = true); return }
+            // The watch can't show this picture: a smaller one.
+            if (e.errorCode in 4_000..4_999 && !_state.value.song && !v.own) { smaller(v, e); return }
             failed(e)
         }
     }
@@ -366,7 +416,7 @@ class WatchPlayer(
         override fun play() = this@WatchPlayer.play()
     }
 
-    private companion object { const val FADE_MS = 6_000L; const val LEAST_MS = 5_000L }
+    private companion object { const val FADE_MS = 6_000L; const val LEAST_MS = 5_000L; const val MOST_TRIES = 2; const val PICTURE_MS = 8_000L }
 }
 
 /** The streams themselves, as the phone app asks for them. */
@@ -384,16 +434,17 @@ object Streams {
     }
 
     /** Enough for a picture 450 dots wide; H.264, which a watch decodes in hardware. */
-    fun picture(w: Watch): VideoSource? = w.sources.filter { it.codec.startsWith("avc") }.ifEmpty { w.sources }
+    fun picture(w: Watch, below: Int = Int.MAX_VALUE): VideoSource? = w.sources.filter { it.codec.startsWith("avc") }.ifEmpty { w.sources }
+        .let { l -> l.filter { it.height < below }.ifEmpty { l } }
         .let { l -> l.filter { it.height in 144..360 }.maxWithOrNull(compareBy({ it.height }, { -it.fps })) ?: l.minByOrNull { it.height } }
 
-    fun source(ds: DataSource.Factory, v: Video, w: Watch, song: Boolean): MediaSource {
+    fun source(ds: DataSource.Factory, v: Video, w: Watch, song: Boolean, below: Int = Int.MAX_VALUE): MediaSource {
         val meta = MediaMetadata.Builder().setTitle(v.title).setArtist(v.channel).setArtworkUri(v.image.takeIf { !it.startsWith(Store.NO_ART) }?.let(Uri::parse)).build()
         fun item(uri: String) = MediaItem.Builder().setMediaId(v.id).setUri(uri).setMediaMetadata(meta).build()
         if (w.hls.isNotBlank()) return HlsMediaSource.Factory(ds).setLoadErrorHandlingPolicy(Patient()).createMediaSource(item(w.hls))
         val one = ProgressiveMediaSource.Factory(ds).setLoadErrorHandlingPolicy(Patient())
         val sound = listOf(w.audioNormal, w.audioUrl, w.audioLow).firstOrNull { it.isNotBlank() }
-        val picture = if (song && sound != null) null else picture(w)
+        val picture = if (song && sound != null) null else picture(w, below)
         return when {
             picture == null -> one.createMediaSource(item(sound ?: error("Nothing to play")))
             picture.muxed || sound == null -> one.createMediaSource(item(picture.url))
