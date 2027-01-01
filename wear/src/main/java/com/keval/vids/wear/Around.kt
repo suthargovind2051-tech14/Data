@@ -57,7 +57,10 @@ class RealAround(context: Context) : Around {
     }
 
     override fun volume(step: Int) {
-        runCatching { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (step > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0) }
+        runCatching {
+            if (step == 1 || step == -1) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (step > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
+            else audio.setStreamVolume(AudioManager.STREAM_MUSIC, (audio.getStreamVolume(AudioManager.STREAM_MUSIC) + step).coerceIn(0, volumeMax), 0)
+        }
         volume.value = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
     }
 

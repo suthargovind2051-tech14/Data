@@ -32,6 +32,8 @@ data class Kept(
     val last: LastSong? = null,
     /** The same for videos: each side goes on with its own. */
     val film: LastSong? = null,
+    /** The letters words are shown in: 0 Hindi, 1 English. */
+    val letters: Int = 0,
 )
 
 @Serializable
@@ -59,6 +61,8 @@ class Store(private val dir: File) {
         val tmp = File(dir, "kept.tmp")
         runCatching { tmp.writeBytes(WatchLink.pack(_data.value)); tmp.renameTo(file) }
     }
+
+    fun letters(n: Int) = change { it.copy(letters = n) }
 
     /** The phone's lists, with what was done here that the phone hasn't heard yet on top. */
     fun lists(l: WatchLists) = change { k ->

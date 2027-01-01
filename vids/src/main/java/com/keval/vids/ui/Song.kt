@@ -1,5 +1,6 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -365,7 +366,7 @@ private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false,
         val later = data.later.any { it.id == v.id }
         Pill(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { app.library.toggleLiked(v, song = true) }
         Pill(Icons.AutoMirrored.Outlined.PlaylistAdd, if (later) "Saved" else "Save") { if (signedIn) saving = true else app.library.toggleLater(v) }
-        Pill(Icons.Outlined.MusicNote, "Radio") { nav.openSong(v, radio = true) }
+        Pill(Icons.Outlined.MusicNote, "Similar songs") { player.similar(v) }
     }
     val sung by app.settings.songWords.flow.collectAsState()
     val exo = player.exo
@@ -461,7 +462,8 @@ internal fun LiveWords(v: Video, modifier: Modifier, size: Float = 16.5f, centre
     val watch by app.player.watch.collectAsState()
     var found by remember(v.id) { mutableStateOf<Lyrics?>(null) }
     var looked by remember(v.id) { mutableStateOf(false) }
-    LaunchedEffect(v.id, watch != null) { if (watch != null && found == null) { found = withContext(Dispatchers.IO) { app.songs.words(v) }; looked = true } }
+    val letters by app.settings.letters.flow.collectAsState()
+    LaunchedEffect(v.id, watch != null, letters) { if (watch != null) { found = withContext(Dispatchers.IO) { app.songs.words(v) }; looked = true } }
     Box(modifier.fillMaxWidth().animateContentSize(tween(260, easing = Motion.IN)).height(if (looked && found?.isSynced != true) 0.dp else (size * 3).dp)) {
         val w = found?.takeIf { it.isSynced } ?: return@Box
         val p = rememberPlace(150)
@@ -510,9 +512,32 @@ private fun PartTabs(on: String?, onPick: (String) -> Unit) {
 
 /** Over the words: make them fill the screen, or send a few lines as a picture. */
 @Composable
-private fun WordsBar(onPick: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun WordsBar(onPick: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    LettersSwitch()
     Pill(Icons.Rounded.Fullscreen, "Full screen") { onPick(true) }
-    Pill(Icons.Outlined.Share, "Share lyrics") { onPick(false) }
+    Pill(Icons.Outlined.Share, "Share") { onPick(false) }
+}
+
+/** Hindi or English letters, for songs whose words can be shown in both; the choice is kept for the next ones. */
+@Composable
+internal fun LettersSwitch(modifier: Modifier = Modifier) {
+    val app = VidsApp.app
+    val v = app.player.video.collectAsState().value ?: return
+    val now by app.settings.letters.flow.collectAsState()
+    var both by remember(v.id) { mutableStateOf(app.songs.both(v)) }
+    // The words are looked up by the page beside this.
+    LaunchedEffect(v.id) { while (!both) { delay(400); both = app.songs.both(v) } }
+    if (!both) return
+    Row(modifier.height(36.dp).clip(CircleShape).background(V.chip).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        com.keval.music.core.Letters.entries.forEach { l ->
+            val on = l.ordinal == now
+            Box(
+                Modifier.fillMaxHeight().clip(CircleShape).background(animateColorAsState(if (on) V.on else V.on.copy(alpha = 0f), tween(180), label = "letters").value)
+                    .semantics { selected = on }.clickable(onClickLabel = if (l.ordinal == 0) "Hindi letters" else "English letters") { app.settings.letters.value = l.ordinal }.padding(horizontal = 13.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(l.word, style = Type.button, color = if (on) V.onInk else V.ink2) }
+        }
+    }
 }
 
 @Composable
@@ -574,7 +599,8 @@ fun Words(size: Int = 21, tv: Boolean = false) {
     var found by remember(v.id) { mutableStateOf<Lyrics?>(null) }
     var looked by remember(v.id) { mutableStateOf(false) }
     // The song's length tells its versions apart, so it's waited for.
-    LaunchedEffect(v.id, watch != null) { if (watch != null && !looked) { found = withContext(Dispatchers.IO) { app.songs.words(v) }; looked = true } }
+    val letters by app.settings.letters.flow.collectAsState()
+    LaunchedEffect(v.id, watch != null, letters) { if (watch != null) { found = withContext(Dispatchers.IO) { app.songs.words(v) }; looked = true } }
     val w = found
     val ink = if (tv) TvColors.ink else V.ink
     val dim = if (tv) TvColors.ink2 else V.ink3

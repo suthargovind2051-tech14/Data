@@ -317,6 +317,8 @@ class Settings(context: Context) {
     val songsOnly = BoolPref("musicStaysMusic", true)
     /** The line being sung, on the player. */
     val songWords = BoolPref("songWords", true)
+    /** The letters songs' words are shown in: 0 Hindi, 1 English ([com.keval.music.core.Letters]). */
+    val letters = IntPref("letters", 0)
     /** The song page: 0 the poster with its ring, 1 the cover with the wave. */
     val songLook = IntPref("songLook", 0)
     /** Which bar lies at the bottom of the Music side: its place in [com.keval.vids.ui.DockLook]. */

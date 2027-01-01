@@ -183,7 +183,7 @@ class WatchSide(private val app: VidsApp, private val wire: Wire) {
             // Said by the watch about what was done there: nothing here starts for it.
             Ask.LIKED -> { if (v != null && app.library.data.value.likes(v.id) != (a.number == 1L)) app.library.toggleLiked(v, a.song); return }
             Ask.HEARD -> { if (v != null) heard(v, a); return }
-            Ask.VOLUME -> { val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC); audio.setStreamVolume(AudioManager.STREAM_MUSIC, (audio.getStreamVolume(AudioManager.STREAM_MUSIC) + if (a.number > 0) 1 else -1).coerceIn(0, max), 0); return }
+            Ask.VOLUME -> { val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC); audio.setStreamVolume(AudioManager.STREAM_MUSIC, (audio.getStreamVolume(AudioManager.STREAM_MUSIC) + a.number.toInt().coerceIn(-max, max)).coerceIn(0, max), 0); return }
         }
         if (a.what == Ask.OPEN && v != null) {
             val at = a.number.takeIf { it > 0 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -110,6 +111,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** What the screens need from the watch itself. */
 interface Host {
@@ -162,13 +164,19 @@ fun App(deck: Deck, nav: Nav, host: Host, dim: Boolean, seen: Boolean) {
         LaunchedEffect(film && s.playing) { host.awake(film && s.playing) }
         // Round the edge of the glass with a finger: louder clockwise, as with a bezel that turns.
         var loud by remember { mutableIntStateOf(0) }
-        var sweep by remember { mutableFloatStateOf(0f) }
-        val tick = rememberTick()
-        LaunchedEffect(loud) { if (loud > 0) { delay(1_300); loud = 0 } }
-        val edge = Modifier.turns(EDGE, 200.dp, begin = { sweep = 0f; (nav.now == Page.Now || nav.now == Page.Volume) && deck.trouble.value == null && !dim && deck.state.value.let { it.video != null && it.out != Out.TV } }, turn = {
-            val (n, left) = Turn.steps(sweep + it, STEP); sweep = left
-            if (n != 0) { repeat(abs(n)) { deck.volume(if (n > 0) 1 else -1) }; tick(); loud++ }
-        }, end = {})
+        // Where the finger has it: it moves with the finger, the volume itself in whole steps.
+        var level by remember { mutableFloatStateOf(-1f) }
+        var sent by remember { mutableIntStateOf(0) }
+        val tick = rememberTick(); val inner = with(LocalDensity.current) { EDGE.toPx() }
+        LaunchedEffect(loud) { if (loud > 0) { delay(1_300); loud = 0; level = -1f } }
+        val edge = Modifier.turns(EDGE, 200.dp, edge = true, begin = {
+            val now = deck.state.value
+            ((nav.now == Page.Now || nav.now == Page.Volume) && deck.trouble.value == null && !dim && now.video != null && now.out != Out.TV && now.volumeMax > 0).also { if (it) { if (level < 0) { level = now.volume.toFloat(); sent = now.volume }; loud++ } }
+        }, turn = { by, out ->
+            level = Turn.louder(level, by, deck.state.value.volumeMax, out, inner); loud++
+            val n = level.roundToInt() - sent
+            if (n != 0) { deck.volume(n); sent += n; tick() }
+        }, end = { loud++ })
         Box(Modifier.fillMaxSize().background(Color.Black).then(edge)) {
             val t = trouble
             if (dim) Dim(s) else {
@@ -182,7 +190,7 @@ fun App(deck: Deck, nav: Nav, host: Host, dim: Boolean, seen: Boolean) {
                         when (p) { is Trouble -> TroubleScreen(p, deck, nav, host); is Page -> PageOf(p, s, deck, nav, host, behind); else -> Unit }
                     }
                 }
-                if (loud > 0 && nav.now != Page.Volume) Loudness(s)
+                if (loud > 0 && level >= 0 && nav.now != Page.Volume) Loudness(s, level)
             }
         }
     }
@@ -207,22 +215,21 @@ private fun PageOf(p: Page, s: Playing, deck: Deck, nav: Nav, host: Host, behind
     }
 }
 
-/** How near the edge a finger has to be, and how far round one step of the volume is. */
-private val EDGE = 84.dp
-private const val STEP = 14f
+/** How far from the middle the edge begins: a strip a thumb finds without looking. */
+private val EDGE = 70.dp
 
 /** The volume over what's there, while a finger goes round the edge. */
 @Composable
-private fun Loudness(s: Playing) {
-    val tint = rememberTint(s.video); val part = if (s.volumeMax > 0) s.volume / s.volumeMax.toFloat() else 0f
-    Box(Modifier.fillMaxSize().semantics { contentDescription = "Volume ${s.volume}" }.drawBehind {
+private fun Loudness(s: Playing, level: Float) {
+    val tint = rememberTint(s.video); val part = if (s.volumeMax > 0) level / s.volumeMax else 0f; val shown = level.roundToInt()
+    Box(Modifier.fillMaxSize().semantics { contentDescription = "Volume $shown" }.drawBehind {
         val w = 7.dp.toPx(); val o = Offset(w, w); val z = Size(size.width - 2 * w, size.height - 2 * w)
         drawArc(Color(0xB0000000), 0f, 360f, false, o, z, style = Stroke(w * 2.4f))
         drawArc(Color(0x40FFFFFF), 120f, 300f, false, o, z, style = Stroke(w, cap = StrokeCap.Round))
         if (part > 0) drawArc(if (s.song) light(tint) else C.red, 120f, 300f * part, false, o, z, style = Stroke(w, cap = StrokeCap.Round))
     }, Alignment.BottomCenter) {
         Row(Modifier.padding(bottom = 9.dp).size(112.dp, 46.dp).clip(CircleShape).background(Color(0xFF17141B)), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Rounded.VolumeUp, 20); Words("${s.volume}", 17.sp, weight = FontWeight.SemiBold)
+            Icon(Icons.AutoMirrored.Rounded.VolumeUp, 20); Words("$shown", 17.sp, weight = FontWeight.SemiBold)
         }
     }
 }
@@ -313,7 +320,7 @@ private fun Song(s: Playing, deck: Deck, nav: Nav) {
     var was by remember { mutableLongStateOf(0L) }
     val tick = rememberTick()
     val ringed = Modifier.turns(27.dp, 55.dp, lift = 1.dp, begin = { if (s.durMs <= 0 || v == null) false else { was = s.now(); pull = s.part(); tick(); true } },
-        turn = { d -> pull?.let { p -> val n = (p + d / 360f).coerceIn(0f, 1f); if ((n * 40).toInt() != (p * 40).toInt()) tick(); pull = n } },
+        turn = { d, _ -> pull?.let { p -> val n = (p + d / 360f).coerceIn(0f, 1f); if ((n * 40).toInt() != (p * 40).toInt()) tick(); pull = n } },
         end = { ok -> pull?.let { if (ok) deck.seekTo((it * s.durMs).toLong()) }; pull = null })
     Box(Modifier.fillMaxSize().aura(tint).rim { if (s.out != Out.TV) { deck.volume(it); nav.go(Page.Volume) } }.then(ringed)) {
         Source(s, nav)
@@ -645,11 +652,13 @@ private fun LyricsPage(s: Playing, deck: Deck) {
     val v = s.video ?: return
     var got by remember(v.id) { mutableStateOf<Lyrics?>(null) }
     var done by remember(v.id) { mutableStateOf(false) }
-    LaunchedEffect(v.id) { got = deck.lyrics(v); done = true }
+    val letters = deck.kept.collectAsState().value.letters
+    LaunchedEffect(v.id, letters) { got = deck.lyrics(v); done = true }
     val l = got
     val tint = rememberTint(v)
     val t = rememberClock(s.playing, 400)
-    if (l != null && !l.isSynced) { Rows(tint, false, v.title) { l.plain.lines().forEach { w -> item { Words(w, 15.sp, Modifier.fillMaxWidth(), lines = 6, align = TextAlign.Center) } } }; return }
+    val both = remember(l) { deck.both(v) }
+    if (l != null && !l.isSynced) { Rows(tint, false, v.title) { if (both) item { LettersKey(letters, deck) }; l.plain.lines().forEach { w -> item { Words(w, 15.sp, Modifier.fillMaxWidth(), lines = 6, align = TextAlign.Center) } } }; return }
     Column(Modifier.fillMaxSize().aura(tint).padding(horizontal = 20.dp), Arrangement.spacedBy(9.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         if (l == null) { Words(if (done) "No lyrics for this song" else "Looking for the lyrics", 15.sp, color = C.ink2, lines = 2, align = TextAlign.Center); return@Column }
         val n = l.lineAt(s.now(t) + 200)
@@ -657,8 +666,16 @@ private fun LyricsPage(s: Playing, deck: Deck) {
         if (n > 0) side(n - 1)
         Words(l.synced.getOrNull(n)?.text.orEmpty().ifBlank { "♪" }, 21.sp, weight = FontWeight.SemiBold, lines = 4, align = TextAlign.Center, line = 1.15f)
         side(n + 1)
+        if (both) LettersKey(letters, deck)
     }
 }
+
+/** The letters the words are in; a tap shows the others. */
+@Composable
+private fun LettersKey(now: Int, deck: Deck) =
+    Box(Modifier.press("Letters") { deck.letters() }.height(40.dp).widthIn(min = 92.dp), Alignment.Center) {
+        Box(Modifier.clip(CircleShape).background(C.chip).padding(horizontal = 14.dp, vertical = 5.dp)) { Words(com.keval.music.core.Letters.of(now).word, 13.sp, weight = FontWeight.SemiBold) }
+    }
 
 // ---- What's in the way, and the wrist down ----
 

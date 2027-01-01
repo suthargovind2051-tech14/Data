@@ -480,7 +480,7 @@ class MusicScreensTest {
     /** The line being sung stands under the name, the wave can be moved, and closing sends the cover back to the small player. */
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun wordsWaveAndTheWayBack() {
         val song = app.music.song(7)
-        app.songs.known.put(song.id, com.keval.music.core.Lyrics(synced = listOf(com.keval.music.core.LyricLine(0, "First line of it"), com.keval.music.core.LyricLine(900_000, "And the second"))))
+        app.songs.known.put(song.id, listOf(com.keval.music.core.Lyrics(synced = listOf(com.keval.music.core.LyricLine(0, "First line of it"), com.keval.music.core.LyricLine(900_000, "And the second")))))
         rule.runOnUiThread { nav.tab = Nav.MUSIC }
         start(true)
         rule.runOnUiThread { nav.openSong(song) }
@@ -570,7 +570,7 @@ class MusicScreensTest {
         assertTrue(com.keval.vids.ui.TvColors.light)
         shot("tv-8-light")
         val song = app.music.song(7)
-        app.songs.known.put(song.id, com.keval.music.core.Lyrics(synced = listOf(com.keval.music.core.LyricLine(0, "First line of it"), com.keval.music.core.LyricLine(900_000, "And the second"))))
+        app.songs.known.put(song.id, listOf(com.keval.music.core.Lyrics(synced = listOf(com.keval.music.core.LyricLine(0, "First line of it"), com.keval.music.core.LyricLine(900_000, "And the second")))))
         rule.runOnUiThread { nav.watchOpen = false; nav.push(Page.MusicSettings) }
         rule.mainClock.advanceTimeBy(1500); shot("tv-9-light-settings")
         rule.runOnUiThread { nav.pop(); app.settings.theme.value = 0; nav.openSong(song) }

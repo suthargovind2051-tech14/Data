@@ -33,8 +33,24 @@ object Turn {
         return abs(m.x * r.y - m.y * r.x) > abs(m.x * r.x + m.y * r.y)
     }
 
-    /** Whole steps in [sum] degrees, and what's left over. */
-    fun steps(sum: Float, each: Float): Pair<Int, Float> { val n = (sum / each).toInt(); return n to sum - n * each }
+    /**
+     * The same for the edge of the glass, where a thumb starts less exactly: a good part of the way
+     * round is enough, except from the sides straight in, which means something else.
+     */
+    fun edges(from: Offset, to: Offset, c: Offset): Boolean {
+        val m = to - from
+        // From either side straight in: back, or a video's time line, whose ends are here.
+        val side = abs(from.y - c.y) < (from - c).getDistance() * 0.62f && m.x * (c.x - from.x) > 0
+        if (side && abs(m.x) > abs(m.y) * 0.8f) return false
+        val r = (from - c).let { it / it.getDistance().coerceAtLeast(1f) }
+        return abs(m.x * r.y - m.y * r.x) > abs(m.x * r.x + m.y * r.y) * 0.45f
+    }
+
+    /** The volume after [turned] more degrees, [out] from the middle where the strip starts at [edge]: nearer the middle a small move is a large angle, so it counts less. */
+    fun louder(level: Float, turned: Float, max: Int, out: Float, edge: Float): Float =
+        (level + turned * (out / edge).coerceAtMost(1f) * max / WHOLE).coerceIn(0f, max.toFloat())
+    /** From silence to the loudest, in degrees, however many steps there are in between. */
+    const val WHOLE = 190f
 }
 
 /**
@@ -42,9 +58,9 @@ object Turn {
  * only taken once it clearly goes round: a tap stays a tap, and a swipe across still goes back.
  * It hears the finger before anything under it does.
  */
-internal fun Modifier.turns(from: Dp, to: Dp, lift: Dp = 0.dp, begin: () -> Boolean, turn: (Float) -> Unit, end: (Boolean) -> Unit): Modifier = composed {
+internal fun Modifier.turns(from: Dp, to: Dp, lift: Dp = 0.dp, edge: Boolean = false, begin: () -> Boolean, turn: (Float, Float) -> Unit, end: (Boolean) -> Unit): Modifier = composed {
     val start by rememberUpdatedState(begin); val move by rememberUpdatedState(turn); val stop by rememberUpdatedState(end)
-    pointerInput(from, to) {
+    pointerInput(from, to, edge) {
         awaitEachGesture {
             val c = Offset(size.width / 2f, size.height / 2f - lift.toPx())
             val d = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -56,13 +72,20 @@ internal fun Modifier.turns(from: Dp, to: Dp, lift: Dp = 0.dp, begin: () -> Bool
                     val p = e.changes.firstOrNull { it.id == d.id } ?: break
                     if (!p.pressed) { if (on) { p.consume(); done = true; stop(true) }; break }
                     if (!on) {
-                        if ((p.position - d.position).getDistance() < viewConfiguration.touchSlop) continue
-                        if (!Turn.goes(d.position, p.position, c) || !start()) break
-                        on = true; before = p.position; e.changes.forEach { it.consume() }
+                        val gone = (p.position - d.position).getDistance(); val slop = viewConfiguration.touchSlop
+                        if (gone < if (edge) slop * 0.6f else slop) continue
+                        if (!(if (edge) Turn.edges(d.position, p.position, c) else Turn.goes(d.position, p.position, c))) {
+                            // A thumb that wobbles as it lands gets a little longer to show where it goes.
+                            if (edge && gone < slop) continue else break
+                        }
+                        if (!start()) break
+                        on = true; e.changes.forEach { it.consume() }
+                        if (edge) move(Turn.turned(before, p.position, c), (p.position - c).getDistance())
+                        before = p.position
                         continue
                     }
                     e.changes.forEach { it.consume() }
-                    move(Turn.turned(before, p.position, c)); before = p.position
+                    move(Turn.turned(before, p.position, c), (p.position - c).getDistance()); before = p.position
                 }
             } finally { if (on && !done) stop(false) }
         }

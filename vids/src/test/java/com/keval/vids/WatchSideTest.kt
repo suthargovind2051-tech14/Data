@@ -47,7 +47,7 @@ class WatchSideTest {
         ask(Ask(Ask.SLEEP, number = 30)); until("the timer shows") { last()?.sleep == "30 minutes" }
         ask(Ask(Ask.SLEEP, number = -1)); assertNull(app.player.sleep.value)
         ask(Ask(Ask.NEXT)); until("the next one") { app.player.video.value?.id == l[1].id }
-        val before = side.now().volume; ask(Ask(Ask.VOLUME, number = 1)); assertEquals(before + 1, side.now().volume); ask(Ask(Ask.VOLUME, number = -1)); assertEquals(before, side.now().volume)
+        val before = side.now().volume; ask(Ask(Ask.VOLUME, number = 1)); assertEquals(before + 1, side.now().volume); ask(Ask(Ask.VOLUME, number = -1)); assertEquals(before, side.now().volume); ask(Ask(Ask.VOLUME, number = 3)); assertEquals(before + 3, side.now().volume); ask(Ask(Ask.VOLUME, number = -3)); assertEquals(before, side.now().volume)
     }
 
     @Test fun aClosedPhoneSaysSo() {

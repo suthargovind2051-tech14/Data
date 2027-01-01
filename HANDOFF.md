@@ -22,7 +22,7 @@ Duet plays YouTube videos without ads, on phones, tablets, rear seat screens tha
 |---|---|
 | App name | Duet, set once in `gradle.properties` (`appName`). It was Vidzy from 1.0.110 to 1.0.116, Vidzee in 1.0.108 and 1.0.109, Unskip from 1.0.101 to 1.0.107 and Play Pro up to 1.0.100; the code calls it "Vids" and the folder is still PlayPro |
 | Package | `com.keval.vids` (do not change it, or updates stop installing over the old app) |
-| This version | 1.0.132, versionCode 132 |
+| This version | 1.0.133, versionCode 133 |
 | Android | 8.0 and up (minSdk 26, targetSdk 35) |
 | Built with | Kotlin 2.2.0, Jetpack Compose, Media3/ExoPlayer 1.5.1, NewPipeExtractor v0.26.5, Coil 3 |
 | Server | None. No API key. Everything is stored on the device. New versions are read from a public Google Drive folder (section 4a) |
@@ -42,12 +42,13 @@ It started inside the Vibe Music project and shares that project's `core` engine
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening": square pictures from edge to edge, no gaps, no rounded corners; Continue watching with red lines, big videos, Shorts, topics as words with a red line, a flat bar along the bottom. Picture: `docs/design/video-evening-edge.jpg`. No yes to the last preview yet.
 2. **Offered, not chosen:** the features that need a test with the account or real playback (Not interested, liking comments, chat writing, playlist editing, dubbed sound, translated captions, 360, the bell, skipping silence).
 
-**Confirmed list: chosen by the owner, not built yet. Build it only when they say so.**
-1. **Watch: the volume from the edge has to go smoothly** (1 January 2027, after trying watch 1.0.4 on their wrist: "does not work smoothly, its bit hard"). Likely causes in 1.0.4: the strip is narrow (outer 28 dp), the finger must pass the touch slop and go round before anything happens (`Turn.goes`), the volume only moves in whole steps of 14 degrees, and the ring on the screen jumps with it. To do: a wider strip, a start that's sooner and more forgiving, a ring that follows the finger continuously while the volume follows in its steps, and a finger that may drift inwards once it has begun. Swiping right must still go back.
-2. **Lyrics: Hindi first, and a switch between Hindi and English letters** (1 January 2027; the owner sees some songs' words in Urdu and Punjabi letters, and mostly wants Hindi and English). `LyricsApi.fetch` takes the first good match whatever its letters; LRCLIB mostly has several (up to 20 for the three songs looked at). To do: look at all matches that fit the song's name, singer and length, and prefer Hindi letters, then English, then the rest, timed ones before untimed. Keep the others for the switch. `core/Transliterate.kt` already turns Punjabi (Gurmukhi) into Hindi letters and any Indian script into English ones, and isn't used by the app yet. Urdu letters leave vowels out, so turning them into Hindi would often be wrong: there another version is looked for, and the original shown when there's none. The choice is kept. On the phone, the full screen words, shared words, TV and the watch alike.
-   Also then: the `User-Agent` in `core/Lyrics.kt` names a repository of the owner's; make it a plain "Duet".
-3. **Sharing lyrics doesn't work** (1 January 2027, the owner's phone). Likely cause, found by reading: `WordsPicture.make` (`ui/MusicExtras.kt`) asks Coil for the cover without `allowHardware(false)` and draws it on an ordinary canvas. A real phone gives a hardware bitmap, Android throws, `runCatching` hides it, `picture` stays null and "Share picture" does nothing. Robolectric has no hardware bitmaps, so `NewThingsTest` passes. To do: ask for an ordinary bitmap, go on without a cover when it can't be had, say so when a picture can't be made, and offer sharing the lines as text too. Also check the sheet when it's opened from Lyrics and from the full screen words, and choosing lines.
-4. **The Radio button does nothing** (1 January 2027). Cause: it calls `nav.openSong(v, radio = true)` without a list, and `UpNext.open` then keeps the list that's playing when the song is in it. With more than five songs left `growMix` stops at once, and as the song already plays nothing changes. "Start radio" in a song's menu does the same for a song in the list, and the TV's button too. `VidsPlayer.openRadio`, used by the car and the watch, makes a new list and plays on, which is right. To do: use that way everywhere, keep the song playing where it is, say "Similar songs are next", and a clearer name (Similar songs or Start mix; not chosen yet). YouTube Music answers with 50 songs, looked at on 1 January 2027.
+**Confirmed list:** empty. 1.0.133 had all four points of it.
+
+**1.0.133 and watch 1.0.5 (1 January 2027)**
+- **Lyrics in Hindi or English letters** (`Letters`, `Script`, `LyricsApi.all` in `core/Lyrics.kt`). Every LRCLIB entry that fits is kept, and `Letters.best` picks: Hindi letters first, other Indian ones written in Hindi, then English, Urdu last and as it is (it leaves vowels out). English: an entry written that way, else Hindi changed with `Transliterate`. Entries of another length give only their words when one fits to 3 seconds; words without times take them from one with as many lines. The switch (`LettersSwitch`) shows only for songs that have both; the choice is `settings.letters`, used by every place that shows words, the TV's settings too. The watch has its own (`Kept.letters`, a key under the words). "English" means the letters, not a translation; the owner hasn't said whether they'd want the meaning.
+- **Sharing lyrics** (`WordsPicture`): the cover is asked for as an ordinary bitmap, as a hardware one can't be drawn on a canvas and that failed silently on phones. Without a cover there's still a picture, without a picture it says so, and "Share as text" is new. The cause was found by reading: Robolectric has no hardware bitmaps, so only the owner's phone shows whether that was it.
+- **Similar songs**, once Radio (`VidsPlayer.similar`): the list gives way to the song's radio and the song plays on; it says "Similar songs are next". It did nothing before, as `UpNext.open` kept the list.
+- **Watch, volume from the edge** (`Turn.edges`, `Turn.louder`, `Modifier.turns(edge = true)`): the strip is 42 dp wide instead of 28, starts at 0.6 of the touch slop and forgives a slanted start, except straight in from the sides (back, and a video's time line). Silence to loudest is 190 degrees whatever the number of steps (it was 14 a step, more than a whole turn for a phone with 30), the ring follows the finger between steps, and nearer the middle the angle counts less. `Ask.VOLUME` carries several steps at once; an older phone app takes them as one.
 
 **1.0.132 and watch 1.0.4 (1 January 2027)**
 - **The song page: poster and ring** (`Poster`, `RingKeys` in `ui/Song.kt`; `ringTo`, `songRing` in `ui/DockSeek.kt`). Chosen by the owner out of six designs, then three ways to mix two of them: the cover from edge to edge melting into the ground, and the song's place as a ring round pause. The ambient ground is as it was. The ring is pulled round right away, or from the button after a long press; one whole turn is the whole song. Music settings, "Song page", has the old cover and wave (`songLook`). Screens on their side, tablets and nearly square ones keep the old page.
@@ -162,7 +163,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
 - Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.132, on 1 January 2027; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.132 (1.0.133 is being tested), on 1 January 2027; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 
@@ -359,7 +360,7 @@ These use a stand-in for YouTube (`FakeApp.kt`), so no real account or video is 
 A Wear OS app for a round watch, in the phone app's look. It plays songs and videos on the watch by itself, plays your own copied files offline, and steers Duet on the phone.
 
 ```bash
-WEAR_BUILD=4 ./gradlew :wear:assembleRelease      # wear/build/outputs/apk/release/wear-release.apk
+WEAR_BUILD=5 ./gradlew :wear:assembleRelease      # wear/build/outputs/apk/release/wear-release.apk
 ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2 ./gradlew :wear:testDebugUnitTest   # pictures in wear/build/watch-screens
 ```
 

@@ -30,6 +30,72 @@ data class Lyrics(
     }
 }
 
+/** The letters words are written in. */
+enum class Script {
+    HINDI, ENGLISH, /** Punjabi, Gujarati, Bengali and the other Indian ones: they can be shown in Hindi letters. */ INDIAN, /** Leaves vowels out, so it can't be shown in others. */ URDU, OTHER;
+
+    companion object {
+        fun of(text: String): Script {
+            var hindi = 0; var latin = 0; var indian = 0; var urdu = 0; var other = 0
+            text.codePoints().forEach { c ->
+                if (Character.isLetter(c)) when (c) {
+                    in 0x0900..0x097F -> hindi++
+                    in 0x0980..0x0DFF -> indian++
+                    in 0x0600..0x077F, in 0xFB50..0xFDFF, in 0xFE70..0xFEFF -> urdu++
+                    in 0x41..0x24F -> latin++
+                    else -> other++
+                }
+            }
+            val most = maxOf(hindi, latin, indian, maxOf(urdu, other))
+            return when { most == 0 -> OTHER; most == hindi -> HINDI; most == indian -> INDIAN; most == urdu -> URDU; most == latin -> ENGLISH; else -> OTHER }
+        }
+    }
+}
+
+val Lyrics.text: String get() = if (isSynced) synced.joinToString("\n") { it.text } else plain
+val Lyrics.script: Script get() = Script.of(text)
+
+/** Which letters the words are shown in: the same words, only written differently. */
+enum class Letters(val word: String) {
+    HINDI("हिन्दी"), ENGLISH("English");
+
+    /** The version of a song to show, in these letters where that can be done. */
+    fun best(all: List<Lyrics>): Lyrics? {
+        val order = if (this == HINDI) listOf(Script.HINDI, Script.INDIAN, Script.ENGLISH, Script.URDU, Script.OTHER) else listOf(Script.ENGLISH, Script.HINDI, Script.INDIAN, Script.URDU, Script.OTHER)
+        val ready = all.map { it to it.script }
+        // Any Indian letters can become English ones, so there words in time with the song come first.
+        fun rank(p: Pair<Lyrics, Script>): Int {
+            val at = order.indexOf(p.second); val still = if (p.first.isSynced) 0 else 1
+            return if (this == ENGLISH && at < 3) still * 10 + at else if (this == HINDI && at < 2) still * 2 + at else 100 + at * 2 + still
+        }
+        val (l, script) = ready.filter { !it.first.instrumental || it.first.text.isNotBlank() }.minByOrNull(::rank) ?: return all.firstOrNull()
+        return write(if (l.isSynced) l else timed(l, all), script)
+    }
+
+    /** Words without times take them from another version with the same number of lines. */
+    private fun timed(l: Lyrics, all: List<Lyrics>): Lyrics {
+        val lines = l.plain.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val with = all.firstOrNull { o -> o.isSynced && o.synced.count { it.text.isNotBlank() } == lines.size } ?: return l
+        var i = 0
+        return l.copy(synced = with.synced.map { if (it.text.isBlank()) it else it.copy(text = lines[i++]) })
+    }
+
+    private fun write(l: Lyrics, script: Script): Lyrics {
+        val to = when {
+            this == HINDI && script == Script.INDIAN -> Transliterate.Target.HINDI
+            this == ENGLISH && (script == Script.HINDI || script == Script.INDIAN) -> Transliterate.Target.ENGLISH
+            else -> return l
+        }
+        return l.copy(synced = l.synced.map { it.copy(text = Transliterate.convert(it.text, to)) }, plain = Transliterate.convert(l.plain, to))
+    }
+
+    companion object {
+        fun of(n: Int) = entries.getOrElse(n) { HINDI }
+        /** There's something to switch: the song's words can be shown in both. */
+        fun both(all: List<Lyrics>): Boolean = all.any { l -> l.script.let { it == Script.HINDI || it == Script.INDIAN } }
+    }
+}
+
 /** Parses LRC: `[mm:ss.xx] words`, several timestamps per line, and an `[offset:±ms]` tag. */
 object LrcParser {
     private val TIME = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
@@ -72,34 +138,38 @@ class LyricsApi(
         val syncedLyrics: String? = null,
     )
 
-    fun fetch(track: Track): Lyrics? {
+    fun fetch(track: Track): Lyrics? = all(track).firstOrNull()
+
+    /**
+     * Every version of a song's words, the likeliest first: the same song in Hindi, English or
+     * other letters has an entry of its own. [Letters.best] picks among them.
+     */
+    fun all(track: Track): List<Lyrics> {
         val title = cleanTitle(track.title)
         val artist = track.artist.substringBefore(",").substringBefore(" & ").substringBefore(" x ").trim()
-        if (artist.isNotBlank()) {
+        val first = if (artist.isBlank()) null else {
             val url = (base + "get").toHttpUrl().newBuilder()
                 .addQueryParameter("track_name", title)
                 .addQueryParameter("artist_name", artist)
                 .apply { if (track.durationSec > 0) addQueryParameter("duration", track.durationSec.toString()) }
                 .build()
-            get(url.toString())?.let { body ->
-                runCatching { json.decodeFromString(Result.serializer(), body) }.getOrNull()?.let { r -> toLyrics(r)?.let { return it } }
-            }
+            get(url.toString())?.let { body -> runCatching { json.decodeFromString(Result.serializer(), body) }.getOrNull() }
         }
         val search = (base + "search").toHttpUrl().newBuilder()
             .addQueryParameter("q", listOf(artist, title).filter { it.isNotBlank() }.joinToString(" "))
             .build()
-        val body = get(search.toString()) ?: return null
-        val results = runCatching { json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Result.serializer()), body) }
-            .getOrNull().orEmpty()
-        val best = results
+        val results = get(search.toString())?.let { body -> runCatching { json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Result.serializer()), body) }.getOrNull() }.orEmpty()
+        fun off(r: Result) = if (track.durationSec > 0 && r.duration != null) abs(r.duration - track.durationSec) else 0.0
+        val fit = results
             .filter { !it.syncedLyrics.isNullOrBlank() || !it.plainLyrics.isNullOrBlank() || it.instrumental }
             .filter { matches(it.trackName, title) && (artist.isBlank() || matches(it.artistName, artist)) }
-            .sortedWith(
-                compareBy<Result> { if (it.syncedLyrics.isNullOrBlank()) 1 else 0 }
-                    .thenBy { r -> if (track.durationSec > 0 && r.duration != null) abs(r.duration - track.durationSec) else 0.0 },
-            )
-            .firstOrNull { track.durationSec <= 0 || it.duration == null || abs(it.duration - track.durationSec) < 15 }
-        return best?.let(::toLyrics)
+            .filter { off(it) < 15 }
+            .sortedWith(compareBy<Result> { if (it.syncedLyrics.isNullOrBlank()) 1 else 0 }.thenBy(::off))
+        // Another recording's times don't fit this one: with exact matches about, the rest give only their words.
+        val near = (listOfNotNull(first) + fit).any { !it.syncedLyrics.isNullOrBlank() && off(it) <= 3 }
+        return (listOfNotNull(first) + fit).mapNotNull { r ->
+            toLyrics(if (near && off(r) > 3) r.copy(syncedLyrics = null, plainLyrics = r.plainLyrics?.ifBlank { null } ?: LrcParser.parse(r.syncedLyrics.orEmpty()).joinToString("\n") { it.text }) else r)
+        }.distinctBy { l -> if (l.isSynced) l.synced.joinToString("|") { it.text } else l.plain }
     }
 
     private fun toLyrics(r: Result): Lyrics? {
@@ -121,7 +191,7 @@ class LyricsApi(
 
     private fun get(url: String): String? {
         val req = Request.Builder().url(url)
-            .header("User-Agent", "VibeMusic/1.0 (https://github.com/AiClaudeUsers/Keval_AI_Repo)")
+            .header("User-Agent", "Duet/1.0")
             .build()
         return try {
             http.newCall(req).execute().use {

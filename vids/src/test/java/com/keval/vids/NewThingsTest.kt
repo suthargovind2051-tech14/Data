@@ -39,6 +39,7 @@ import com.keval.vids.ui.Root
 import com.keval.vids.ui.SilentStage
 import com.keval.vids.ui.VidsTheme
 import kotlinx.coroutines.MainScope
+import coil3.request.allowHardware
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -199,7 +200,7 @@ class NewThingsTest {
 
     @Test fun lyricsOnTheWholeScreenAndAsAPicture() {
         val song = app.music.song(2)
-        app.songs.known.put(song.id, com.keval.music.core.Lyrics(synced = listOf("Slow train, take me home", "Past the river and the rain", "Every light along the line", "Is a window with a name", "And I count them one by one", "Till the morning finds the sun").mapIndexed { i, t -> com.keval.music.core.LyricLine(i * 8_000L, t) }))
+        app.songs.known.put(song.id, listOf(com.keval.music.core.Lyrics(synced = listOf("Slow train, take me home", "Past the river and the rain", "Every light along the line", "Is a window with a name", "And I count them one by one", "Till the morning finds the sun").mapIndexed { i, t -> com.keval.music.core.LyricLine(i * 8_000L, t) })))
         open(10); rule.runOnUiThread { nav.openSong(song) }; waitFor("the song") { player.watch.value != null }; settle()
         rule.onNodeWithText("Lyrics").performClick(); waitFor("the words") { seen("Full screen") }; shot("lyrics-sheet")
         rule.onNodeWithText("Full screen").performClick(); waitFor("large") { has("Close lyrics") }; rule.runOnUiThread { player.exo.seekTo(17_000) }; settle(1_500); shot("lyrics-full")
@@ -207,6 +208,42 @@ class NewThingsTest {
         rule.onAllNodesWithText("Past the river and the rain").onLast().performClick(); rule.onAllNodesWithText("Is a window with a name").onLast().performClick(); settle()
         rule.onNodeWithText("Share picture").performClick(); waitFor("sent") { shadowOf(app).peekNextStartedActivity() != null || shadowOf(rule.activity).peekNextStartedActivity() != null }
         File(app.cacheDir, "shared/lyrics.png").let { f -> assertTrue(f.length() > 10_000); f.copyTo(File("build/new-things/lyrics-picture.png"), overwrite = true) }
+    }
+
+    /** A phone keeps covers on the graphics chip unless it's told not to, and those can't be drawn into the picture. */
+    @Test fun wordsAsAPictureAskForACoverThatCanBeDrawn() {
+        val song = app.music.song(2)
+        assertEquals(false, with(com.keval.vids.ui.WordsPicture.ask(app, song)) { this.allowHardware })
+        // Without any cover there's still a picture.
+        kotlinx.coroutines.runBlocking { assertEquals(1080, com.keval.vids.ui.WordsPicture.make(app, song.copy(thumb = "https://nowhere.invalid/x.jpg"), listOf("One line", "\u0928\u0926\u0940 \u0915\u0947 \u0915\u093f\u0928\u093e\u0930\u0947")).width) }
+    }
+
+    @Test fun lyricsInHindiOrEnglishLettersAndAsText() {
+        val song = app.music.song(2)
+        fun l(vararg t: String) = com.keval.music.core.Lyrics(synced = t.mapIndexed { i, x -> com.keval.music.core.LyricLine(i * 8_000L, x) })
+        app.songs.known.put(song.id, listOf(l("\u0646\u062f\u06cc \u06a9\u06d2", "\u06a9\u0646\u0627\u0631\u06d2"), l("\u0928\u0926\u0940 \u0915\u0947 \u0915\u093f\u0928\u093e\u0930\u0947", "\u0928\u093e\u0935 \u0938\u094b\u0924\u0940 \u0939\u0948", "\u0930\u093e\u0924 \u092d\u0930")))
+        open(10); rule.runOnUiThread { nav.openSong(song) }; waitFor("the song") { player.watch.value != null }; settle()
+        rule.onNodeWithText("Lyrics").performClick(); waitFor("the switch") { seen("English") }; settle(); shot("lyrics-hindi")
+        assertTrue(rule.onAllNodesWithText("\u0928\u093e\u0935 \u0938\u094b\u0924\u0940 \u0939\u0948").fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithText("English").performClick(); waitFor("English letters") { seen("Raat bhar") }; settle(); shot("lyrics-english"); assertEquals(1, app.settings.letters.value)
+        rule.onNodeWithText("Share").performClick(); waitFor("the sheet") { seen("Share as text") && has("The picture") }; settle(); shot("lyrics-share-english")
+        rule.onNodeWithText("Share as text").performClick(); var sent: android.content.Intent? = null
+        waitFor("sent") { sent = sent ?: shadowOf(app).nextStartedActivity ?: shadowOf(rule.activity).nextStartedActivity; sent != null }
+        @Suppress("DEPRECATION") val text = sent!!.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!.getStringExtra(android.content.Intent.EXTRA_TEXT)!!
+        assertTrue(text, text.startsWith("Nadi ke kinaare") && song.title in text); app.settings.letters.value = 0
+    }
+
+    /** With a list going, its songs give way to ones like this, and the song isn't started again. */
+    @Test fun similarSongsReplaceWhatsNext() {
+        val list = (0 until 20).map { app.music.song(it) }
+        open(10); rule.runOnUiThread { nav.openSong(list[2], list, "Mine") }; waitFor("the song") { player.watch.value != null }
+        rule.runOnUiThread { player.exo.seekTo(40_000) }; settle(); val had = app.music.radios.size; val asked = app.videos.opened.size
+        rule.onAllNodesWithText("Similar songs").onLast().performClick(); waitFor("others") { player.upNext.value.next()?.id?.startsWith("r") == true }
+        assertEquals(list[2].id, app.music.radios.last()); assertEquals(had + 1, app.music.radios.size); assertEquals(list[2].id, player.video.value!!.id)
+        assertTrue("from where it was", player.exo.currentPosition >= 39_000); assertEquals("not opened again", asked, app.videos.opened.size); assertTrue(list.none { s -> player.upNext.value.left.any { it.id == s.id } })
+        waitFor("it's said") { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "Similar songs are next" }
+        // Of another song: that one starts.
+        rule.runOnUiThread { player.similar(list[7]) }; waitFor("the other") { player.video.value?.id == list[7].id && player.upNext.value.next()?.id?.startsWith("r") == true }
     }
 
     @Test fun driveMode() {

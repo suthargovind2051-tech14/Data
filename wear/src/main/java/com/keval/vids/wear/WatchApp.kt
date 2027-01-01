@@ -54,7 +54,7 @@ open class WatchApp : Application() {
     protected open fun way(): Link = RealLink(this, scope)
     protected open fun videos() = VideoCatalog(http, COUNTRY, "en")
     protected open fun songs() = MusicCatalog(http, { null }, COUNTRY)
-    protected open fun words(v: Video): Lyrics? = LyricsApi(http).fetch(Track(v.id, v.title, v.channel, v.durationSec))
+    protected open fun words(v: Video): List<Lyrics> = LyricsApi(http).all(Track(v.id, v.title, v.channel, v.durationSec))
 
     /** A file of words from the web, such as captions. */
     protected open fun text(url: String): String =

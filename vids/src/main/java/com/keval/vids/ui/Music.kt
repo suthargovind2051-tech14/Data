@@ -571,7 +571,7 @@ fun SongMenu(v: Video, nav: Nav, onDismiss: () -> Unit) {
             if (now?.id == v.id) SheetRow(Icons.Outlined.Bedtime, sleepWords(true).let { if (it == "Off") "Sleep timer" else "Sleep timer: $it" }) { sleeping = true }
             if (now?.id == v.id) SheetRow(Icons.Outlined.DirectionsCar, "Drive mode") { onDismiss(); nav.watchOpen = false; nav.drive = true }
             if (now?.id == v.id) SheetRow(Icons.Outlined.GraphicEq, "Equaliser") { onDismiss(); nav.watchOpen = false; nav.push(Page.Sound) }
-            if (!v.local) SheetRow(Icons.Outlined.Radio, "Start radio") { onDismiss(); nav.openSong(v, radio = true) }
+            if (!v.local) SheetRow(Icons.Outlined.Radio, "Play similar songs") { onDismiss(); VidsApp.app.player.similar(v) }
             if (now != null && now?.id != v.id) {
                 SheetRow(Icons.AutoMirrored.Outlined.PlaylistPlay, "Play next") { app.player.playNext(v); onDismiss() }
                 SheetRow(Icons.AutoMirrored.Outlined.QueueMusic, "Add to queue") { app.player.enqueue(listOf(v)); onDismiss() }

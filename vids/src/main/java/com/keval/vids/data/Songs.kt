@@ -1,5 +1,8 @@
 package com.keval.vids.data
 
+import com.keval.music.core.script
+import com.keval.music.core.Script
+import com.keval.music.core.Letters
 import com.keval.music.core.Lyrics
 import com.keval.music.core.LyricsApi
 import com.keval.music.core.Track
@@ -101,15 +104,19 @@ class Songs(val catalog: MusicCatalog, private val library: Library, private val
     val meant = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val beside = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r, "search").apply { isDaemon = true } }
 
-    /** The words of [v], in time with the song where they're known; null when nobody has them. */
-    fun words(v: Video): Lyrics? = known.get(v.id) ?: find(v)?.also { known.put(v.id, it) }
-    internal val known = android.util.LruCache<String, Lyrics>(20)
+    /** The words of [v] in the letters you chose, in time with the song where they're known; null when nobody has them. */
+    fun words(v: Video): Lyrics? = Letters.of(letters()).best(versions(v))
+    /** Whether [v]'s words can be shown in Hindi and in English letters. Only once they've been looked up. */
+    fun both(v: Video): Boolean = known.get(v.id)?.let(Letters::both) == true
+    internal val known = android.util.LruCache<String, List<Lyrics>>(20)
+    var letters: () -> Int = { 0 }
 
-    private fun find(v: Video): Lyrics? {
-        val track = Track(v.id, v.title, v.channel, durationSec = v.durationSec)
-        val timed = runCatching { lyrics.fetch(track) }.getOrNull()
-        if (timed != null && timed.synced.isNotEmpty()) return timed
-        return timed ?: runCatching { if (v.local) null else catalog.words(v.id) }.getOrNull()?.let { Lyrics(plain = it) }
+    private fun versions(v: Video): List<Lyrics> = known.get(v.id) ?: find(v).also { if (it.isNotEmpty()) known.put(v.id, it) }
+    private fun find(v: Video): List<Lyrics> {
+        val all = runCatching { lyrics.all(Track(v.id, v.title, v.channel, durationSec = v.durationSec)) }.getOrDefault(emptyList())
+        // YouTube Music's own words when there are none, or none in letters that can be read as Hindi or English.
+        if (v.local || all.any { it.instrumental || it.script in setOf(Script.HINDI, Script.INDIAN, Script.ENGLISH) }) return all
+        return all + listOfNotNull(runCatching { catalog.words(v.id) }.getOrNull()?.let { Lyrics(plain = it) })
     }
 
     companion object {

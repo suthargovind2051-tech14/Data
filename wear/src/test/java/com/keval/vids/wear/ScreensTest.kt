@@ -11,9 +11,11 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
@@ -27,6 +29,7 @@ import com.keval.music.core.watch.Stopped
 import com.keval.music.core.watch.WatchLists
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -132,20 +135,47 @@ class ScreensTest : Host {
     /** A finger from [a] to [b] degrees round the middle, [r] pixels out (two to a dp). */
     private fun round(r: Float, a: Float, b: Float, cy: Float = 225f, up: Boolean = true) { rule.onRoot().performTouchInput { down(at(r, a, cy)); for (i in 1..30) moveTo(at(r, a + (b - a) * i / 30, cy)); if (up) up() }; rule.waitForIdle() }
 
+    /** A thumb isn't a compass: it starts a little inwards, drifts, and wobbles; the ring goes with it between the steps too. */
+    @Test fun theEdgeForgives() {
+        app.air.volume.value = 5
+        deck.open(song(1), listOf(song(1), song(2)), "", true); nav.player(); until("it plays") { deck.state.value.playing }; deck.toggle(); until("still") { !deck.state.value.playing }
+        rule.onRoot().performTouchInput { down(at(150f, -50f)); for (i in 1..40) moveTo(at(150f + 40f * i / 40, -50f + 70f * i / 40)); up() }; rule.waitForIdle()
+        assertTrue("from further in: ${app.air.volume.value}", app.air.volume.value in 9..11)
+        val v = app.air.volume.value
+        rule.onRoot().performTouchInput { down(at(200f, 60f)); for (i in 1..40) moveTo(at(200f - 120f * i / 40, 60f - 70f * i / 40)); up() }; rule.waitForIdle()
+        assertTrue("drifting inwards: ${app.air.volume.value}", app.air.volume.value in v - 5..v - 3)
+        // Back is still back, from the whole left side.
+        for (y in listOf(130f, 225f, 320f)) { nav.player(); rule.waitForIdle(); val was = app.air.volume.value; rule.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(32f, y), androidx.compose.ui.geometry.Offset(410f, y + 15f), 250) }; until("back from $y") { rule.waitForIdle(); nav.now != Page.Now }; assertEquals(was, app.air.volume.value) }
+    }
+    @Test fun louderSums() {
+        // Straight in from either side is back or the time line; over the top and down the side is the volume.
+        val c = androidx.compose.ui.geometry.Offset(100f, 100f); fun o(x: Int, y: Int) = androidx.compose.ui.geometry.Offset(x.toFloat(), y.toFloat())
+        assertFalse(Turn.edges(o(8, 100), o(30, 102), c)); assertFalse(Turn.edges(o(164, 138), o(140, 138), c)); assertFalse(Turn.edges(o(36, 138), o(60, 138), c))
+        assertTrue(Turn.edges(o(60, 25), o(75, 18), c)); assertTrue(Turn.edges(o(185, 90), o(183, 110), c)); assertTrue(Turn.edges(o(185, 90), o(176, 108), c)); assertTrue(Turn.edges(o(15, 110), o(18, 92), c))
+        // Half a turn is the whole range, with 15 steps and with 150.
+        for (max in listOf(15, 30, 150)) { var l = 0f; repeat(190) { l = Turn.louder(l, 1f, max, 200f, 140f) }; assertEquals(max.toFloat(), l, 0.01f) }
+        assertEquals(2f, Turn.louder(0f, 1f, 380, 200f, 140f), 0.01f); assertEquals(1f, Turn.louder(0f, 1f, 380, 70f, 140f), 0.01f)
+    }
+    @Test fun hindiOrEnglishLetters() {
+        deck.open(song(6), listOf(song(6)), "", true); nav.player(); until("it plays") { deck.state.value.playing }; deck.toggle(); nav.go(Page.Lyrics)
+        until("Hindi") { rule.onAllNodesWithText("\u0928\u0926\u0940 \u0915\u0947 \u0915\u093f\u0928\u093e\u0930\u0947").fetchSemanticsNodes().isNotEmpty() }; shot("72-lyrics-hindi")
+        key("Letters"); until("English") { rule.onAllNodesWithText("Nadi ke kinaare").fetchSemanticsNodes().isNotEmpty() }; shot("73-lyrics-english"); assertEquals(1, app.store.data.value.letters)
+    }
+
     /** The edge of the glass is a volume wheel, for songs and for videos; going back and the buttons stay as they were. */
     private var sofar = 0
     private fun asks() = app.phone.asks.drop(sofar)
     @Test fun theEdgeIsTheVolume() {
         app.air.volume.value = 5
         deck.open(song(1), listOf(song(1), song(2)), "", true); nav.player(); until("it plays") { deck.state.value.playing }; deck.toggle(); until("still") { !deck.state.value.playing }
-        round(208f, -60f, 0f); shot("70-edge-louder"); assertTrue("louder: ${app.air.volume.value}", app.air.volume.value in 8..9)
-        val loud = app.air.volume.value; round(208f, 60f, 0f); assertTrue("quieter", app.air.volume.value in loud - 4..loud - 3); assertEquals("still the player", Page.Now, nav.now)
+        round(208f, -60f, 0f); shot("70-edge-louder"); assertTrue("louder: ${app.air.volume.value}", app.air.volume.value in 9..10)
+        val loud = app.air.volume.value; round(208f, 60f, 0f); assertTrue("quieter", app.air.volume.value in loud - 5..loud - 4); assertEquals("still the player", Page.Now, nav.now)
         // Inward from the left edge is still the way back, and changes nothing.
         val v = app.air.volume.value; rule.onRoot().performTouchInput { swipeRight(startX = 12f, endX = 400f, durationMillis = 250) }; until("back") { rule.waitForIdle(); nav.now != Page.Now }; assertEquals(v, app.air.volume.value)
         deck.open(film(1), listOf(film(1)), "", false); nav.player(); until("the video") { deck.state.value.video?.id == film(1).id && !deck.state.value.song }; val f = app.air.volume.value
         round(208f, 20f, 80f); shot("71-edge-video"); assertTrue("for a video too", app.air.volume.value > f)
         // The phone's volume when it plays there.
-        onPhone(); nav.player(); rule.waitForIdle(); sofar = app.phone.asks.size; round(208f, -60f, 0f); assertTrue(asks().count { it.what == com.keval.music.core.watch.Ask.VOLUME && it.number == 1L } in 3..4)
+        onPhone(); nav.player(); rule.waitForIdle(); sofar = app.phone.asks.size; round(208f, -60f, 0f); assertTrue(asks().filter { it.what == com.keval.music.core.watch.Ask.VOLUME }.sumOf { it.number } in 4..5)
         // Not in lists, where the edge scrolls with the rest.
         nav.home(false); val q = deck.state.value.volume; round(208f, -60f, 0f); assertEquals(q, deck.state.value.volume)
     }
@@ -182,7 +212,7 @@ class ScreensTest : Host {
         val c = androidx.compose.ui.geometry.Offset(0f, 0f); fun o(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x, y)
         assertEquals(90f, Turn.turned(o(0f, -9f), o(9f, 0f), c), .01f); assertEquals(-90f, Turn.turned(o(9f, 0f), o(0f, -9f), c), .01f); assertEquals(2f, Turn.turned(o(-100f, 1.7455f), o(-100f, -1.7455f), c), .01f)
         assertTrue(Turn.goes(o(-100f, 0f), o(-98f, -12f), c)); assertTrue("straight across is the way back", !Turn.goes(o(-100f, 0f), o(-85f, 3f), c))
-        assertEquals(2 to 2f, Turn.steps(30f, 14f)); assertEquals(-1 to -1f, Turn.steps(-15f, 14f)); assertEquals("2:04" to "+1:17", gone(.5f, 47_000, 248_000)); assertEquals("0:10" to "-0:20", gone(.1f, 30_000, 100_000))
+ assertEquals("2:04" to "+1:17", gone(.5f, 47_000, 248_000)); assertEquals("0:10" to "-0:20", gone(.1f, 30_000, 100_000))
     }
 
     @Test fun searchByVoice() {

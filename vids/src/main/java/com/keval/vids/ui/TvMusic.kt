@@ -386,7 +386,7 @@ fun TvSong(nav: Nav) {
                     TvRound(if (loop) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (loop) "Repeat is on" else "Repeat") { player.setLoop(!loop) }
                     val liked = data.likes(v.id)
                     TvRound(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { app.library.toggleLiked(v, song = true) }
-                    TvRound(Icons.Outlined.Radio, "Radio") { nav.openSong(v, radio = true) }
+                    TvRound(Icons.Outlined.Radio, "Similar songs") { player.similar(v) }
                     TvRound(Icons.Outlined.Lyrics, if (words) "Up next" else "Lyrics") { words = !words }
                     if (player.hasVideo.collectAsState().value) TvRound(Icons.Outlined.OndemandVideo, "Video") { player.showPicture(true) }
                 }

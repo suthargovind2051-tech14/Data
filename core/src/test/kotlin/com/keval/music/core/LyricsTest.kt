@@ -45,7 +45,7 @@ class LyricsTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val url = request.requestUrl!!
-                assertTrue(request.getHeader("User-Agent")!!.startsWith("VibeMusic"))
+                assertTrue(request.getHeader("User-Agent")!!.startsWith("Duet/"))
                 return when (url.encodedPath) {
                     "/api/get" -> if (url.queryParameter("track_name") == "Exact")
                         MockResponse().setBody("""{"syncedLyrics":"[00:01.00]Hello\n[00:02.00]there\n[00:03.00]friend","plainLyrics":"Hello"}""")
@@ -72,5 +72,48 @@ class LyricsTest {
 
     @Test fun offlineReturnsNull() {
         assertNull(LyricsApi(base = "http://127.0.0.1:9/api/").fetch(Track("aaaaaaaaaaa", "x", "y")))
+    }
+
+    private fun timed(vararg l: String) = Lyrics(l.mapIndexed { i, t -> LyricLine(i * 5_000L, t) })
+    private val hindi = timed("चाँद को देखूँ", "गंगा के किनारे", "बैठ के")
+    private val punjabi = timed("ਤੇਰਾ ਪਿਆਰ", "ਮੇਰਾ ਦਿਲ", "ਰਾਤ")
+    private val urdu = timed("چاند کو", "گنگا کے", "بیٹھ کے")
+    private val latin = timed("chaand ko dekhoon", "ganga ke kinare", "baith ke")
+
+    @Test
+    fun hindiLettersComeFirst() {
+        assertEquals(listOf(Script.HINDI, Script.INDIAN, Script.URDU, Script.ENGLISH), listOf(hindi, punjabi, urdu, latin).map { it.script })
+        assertEquals(hindi, Letters.HINDI.best(listOf(urdu, latin, punjabi, hindi))); assertEquals(latin, Letters.HINDI.best(listOf(urdu, latin)))
+        // Punjabi becomes Hindi letters; the words stay the same and keep their times.
+        Letters.HINDI.best(listOf(urdu, punjabi, latin))!!.let { assertEquals("तेरा पिआर", it.synced[0].text); assertEquals(5_000, it.synced[1].timeMs) }
+        // Urdu only when there's nothing else, and as it is.
+        assertEquals(urdu, Letters.HINDI.best(listOf(urdu))); assertEquals(urdu, Letters.ENGLISH.best(listOf(urdu))); assertNull(Letters.HINDI.best(emptyList()))
+        // A song in English stays in English.
+        assertEquals(latin, Letters.HINDI.best(listOf(latin)))
+    }
+
+    @Test
+    fun englishLetters() {
+        assertEquals(latin, Letters.ENGLISH.best(listOf(hindi, latin)))
+        Letters.ENGLISH.best(listOf(hindi, urdu))!!.let { assertEquals(Script.ENGLISH, it.script); assertTrue(it.synced[1].text.startsWith("Ganga ke kin"), it.synced[1].text) }
+        assertTrue(Letters.both(listOf(punjabi))); assertTrue(!Letters.both(listOf(latin, urdu)))
+        // Words that move with the song are better than a page of them.
+        assertTrue(Letters.ENGLISH.best(listOf(Lyrics(plain = latin.text), hindi))!!.isSynced)
+    }
+
+    @Test
+    fun wordsWithoutTimesBorrowThem() {
+        val l = Letters.HINDI.best(listOf(latin, Lyrics(plain = hindi.text)))!!
+        assertEquals(hindi.synced, l.synced)
+        assertTrue(!Letters.HINDI.best(listOf(latin, Lyrics(plain = hindi.synced[0].text)))!!.isSynced, "not with another number of lines")
+    }
+
+    @Test
+    fun whatTheServiceHasToday() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(System.getenv("LIVE_TESTS") == "1")
+        for ((t, a, d) in listOf(Triple("Ganga Ke Kinare", "Bunny & Sagar", 227L), Triple("Kesariya", "Arijit Singh", 268L), Triple("Tere Liye", "Atif Aslam", 0L), Triple("Lover", "Diljit Dosanjh", 0L), Triple("Brown Munde", "AP Dhillon", 0L), Triple("Blinding Lights", "The Weeknd", 200L))) {
+            val all = LyricsApi().all(Track("x", t, a, d)); val h = Letters.HINDI.best(all); val e = Letters.ENGLISH.best(all)
+            println("LIVE $t: ${all.map { it.script.name.take(3) + if (it.isSynced) "+" else "" }} both ${Letters.both(all)} | ${h?.script} ${h?.isSynced} ${h?.text?.lines()?.filter { it.isNotBlank() }?.take(2)} | ${e?.script} ${e?.text?.lines()?.filter { it.isNotBlank() }?.take(2)}")
+        }
     }
 }

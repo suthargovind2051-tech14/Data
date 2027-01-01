@@ -137,7 +137,7 @@ class DockSeekTest {
     @Test @Config(qualifiers = "w360dp-h640dp-port-xxhdpi") fun theRingOnASmallPhone() = page("small", true)
     private fun page(name: String, dark: Boolean) {
         val song = app.music.song(2)
-        app.songs.known.put(song.id, com.keval.music.core.Lyrics(synced = listOf(com.keval.music.core.LyricLine(0, "The river keeps the light we left"), com.keval.music.core.LyricLine(900_000, "and carries it a little way"))))
+        app.songs.known.put(song.id, listOf(com.keval.music.core.Lyrics(synced = listOf(com.keval.music.core.LyricLine(0, "The river keeps the light we left"), com.keval.music.core.LyricLine(900_000, "and carries it a little way")))))
         begin(dark); rule.runOnUiThread { player.exo.pause(); player.exo.seekTo(60_000); nav.watchOpen = true }; pass(1_500); shot("page-$name")
         val ring = rule.onNodeWithContentDescription("Seek"); ring.assertIsDisplayed(); val b = ring.fetchSemanticsNode().boundsInRoot; val d = rule.density.density; val c = b.center
         for (t in listOf("Previous", "Next", "Repeat this song", "Shuffle what's next")) rule.onNodeWithContentDescription(t).assertIsDisplayed()

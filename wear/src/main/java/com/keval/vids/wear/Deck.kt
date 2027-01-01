@@ -1,7 +1,10 @@
 package com.keval.vids.wear
 
 import android.os.SystemClock
+import com.keval.music.core.Letters
 import com.keval.music.core.Lyrics
+import com.keval.music.core.Script
+import com.keval.music.core.script
 import com.keval.music.core.LyricLine
 import com.keval.music.core.vids.Hit
 import com.keval.music.core.vids.MusicCatalog
@@ -89,7 +92,7 @@ class Deck(
     private val around: Around,
     private val catalog: VideoCatalog,
     private val music: MusicCatalog,
-    private val words: (Video) -> Lyrics?,
+    private val words: (Video) -> List<Lyrics>,
     private val scope: CoroutineScope,
 ) {
     private val out = MutableStateFlow(Out.WATCH)
@@ -467,16 +470,19 @@ class Deck(
     }
     val canMix get() = store.data.value.lists.let { l -> (l.recent + l.liked).any { !it.own } }
 
-    private var worded: Pair<String, Lyrics>? = null
-    /** The words of [v]; null when there are none. */
+    private var worded: Pair<String, List<Lyrics>>? = null
+    /** The words of [v] in the letters you chose; null when there are none. */
     suspend fun lyrics(v: Video): Lyrics? {
-        worded?.takeIf { it.first == v.id }?.let { return it.second }
-        if (!around.online.value) return null
-        return withContext(Dispatchers.IO) {
-            val timed = async { runCatching { words(v) }.getOrNull()?.takeIf { !it.isEmpty && !it.instrumental } }
-            timed.await() ?: if (v.own) null else runCatching { music.words(v.id) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { Lyrics(emptyList<LyricLine>(), it) }
-        }?.also { worded = v.id to it }
+        val all = worded?.takeIf { it.first == v.id }?.second ?: if (!around.online.value) return null else withContext(Dispatchers.IO) {
+            val found = runCatching { words(v) }.getOrDefault(emptyList()).filter { !it.isEmpty && !it.instrumental }
+            if (v.own || found.any { it.script in setOf(Script.HINDI, Script.INDIAN, Script.ENGLISH) }) found
+            else found + listOfNotNull(runCatching { music.words(v.id) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { Lyrics(emptyList<LyricLine>(), it) })
+        }.also { if (it.isNotEmpty()) worded = v.id to it }
+        return Letters.of(store.data.value.letters).best(all)
     }
+    /** Its words can be shown in Hindi and in English letters. */
+    fun both(v: Video) = worded?.takeIf { it.first == v.id }?.let { Letters.both(it.second) } == true
+    fun letters() = store.letters(1 - store.data.value.letters.coerceIn(0, 1))
 
     private companion object { const val HELLO_MS = 45_000L }
 }

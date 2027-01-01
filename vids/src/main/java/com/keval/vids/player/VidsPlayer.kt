@@ -595,6 +595,19 @@ class VidsPlayer(
     /** The radio of the song playing, from where it is. */
     fun openRadio(v: Video) { if (v.local) return; if (elsewhere(v, null, null, true, "")) return; asked = true; _upNext.value = UpNext().open(v).inMix(emptyList(), "", MusicCatalog.RADIO + v.id); growMix() }
 
+    /**
+     * "Similar songs": what comes next is YouTube Music's radio of [v]. Playing already, it plays on
+     * from where it is; the list that was there goes.
+     */
+    fun similar(v: Video) {
+        if (v.local) return
+        val now = _video.value
+        telling = !toTv()
+        if (_upNext.value.song && now != null && (now.id == v.id || songOf[now.id]?.id == v.id)) openRadio(now) else openSong(v, listOf(v), radio = true)
+    }
+    /** You asked for similar songs, so it's said whether they came. */
+    private var telling = false
+
     /** "Start radio": it goes on also when songs aren't set to go on by themselves. */
     private var asked = false
 
@@ -804,6 +817,7 @@ class VidsPlayer(
             if (_upNext.value.mix == up.mix && more.isNotEmpty()) _upNext.value = _upNext.value.inMix(more.filter { songOf[_upNext.value.current?.id]?.id != it.id }, up.title, up.mix)
             seeVideo()
             mixJob = null
+            if (telling && _upNext.value.mix == up.mix) { telling = false; android.widget.Toast.makeText(context, if (_upNext.value.left.isNotEmpty()) "Similar songs are next" else "YouTube Music has no similar songs right now", android.widget.Toast.LENGTH_SHORT).show() }
             goOn()
         }
     }

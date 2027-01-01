@@ -92,6 +92,7 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
     val songsOnly by s.songsOnly.flow.collectAsState()
     val songWords by s.songWords.flow.collectAsState()
     val sound by s.musicWifi.flow.collectAsState()
+    val letters by s.letters.flow.collectAsState()
     val songsSent by app.account.music.sent.collectAsState()
     val ctx = LocalContext.current
     fun closed() { choice = null; signOut = false; details = false; reached = false; val b = back; scope { delay(60); runCatching { b?.requestFocus() } } }
@@ -120,6 +121,7 @@ fun TvSettings(nav: Nav, music: Boolean = false) {
                 if (music) {
                     item { TvSetting("Autoplay similar songs", "When your list ends, songs like it go on", on = songAutoplay) { s.musicAutoplay.value = !songAutoplay } }
                     item { TvSetting("Sound quality", SOUND_MODES[sound.coerceIn(0, 2)].second) { back = it; choice = Choice("Sound quality", "", SOUND_MODES, sound) { m -> s.musicWifi.value = m; app.player.soundChanged() } } }
+                    item { TvSetting("Lyrics letters", LETTER_LOOKS[letters.coerceIn(0, 1)].second) { back = it; choice = Choice("Lyrics letters", "", LETTER_LOOKS, letters) { l -> s.letters.value = l } } }
                     item { TvSetting("Mix songs together", if (mix == 0) "Off" else "$mix seconds") { back = it; choice = Choice("Mix songs together", "The end of a song fades into the next one.", MIXES.map { m -> m.copy(third = "") }, mix) { m -> s.musicMix.value = m } } }
                     item { TvSetting("Equaliser", if (soundOn) com.keval.music.core.vids.SoundShape.of(soundShape).label else "Off") { back = it; choice = Choice("Equaliser", "Changes the sound of songs.", com.keval.music.core.vids.SoundShape.entries.dropLast(1).map { x -> Triple(x.ordinal, x.label, "") }, if (soundOn) soundShape else 0) { x -> s.soundShape.value = x; s.soundOn.value = x != 0; app.player.retune() } } }
                     item { TvSetting("Songs equally loud", "Quiet songs come up and loud ones go down", on = soundOn && soundEven) { s.soundEven.value = !(soundOn && soundEven); if (s.soundEven.value) { if (!soundOn) s.soundShape.value = 0; s.soundOn.value = true }; app.player.retune() } }

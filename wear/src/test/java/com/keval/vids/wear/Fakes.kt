@@ -120,7 +120,7 @@ class FakeWatch : WatchApp() {
     override fun way(): Link = phone
     override fun videos() = tube
     override fun songs() = tunes
-    override fun words(v: Video) = Lyrics(listOf(LyricLine(0, "The river keeps the light we left"), LyricLine(60_000, "and carries it a little way"), LyricLine(120_000, "Stay until the lamps go out")))
+    override fun words(v: Video): List<Lyrics> = if (v.id == song(6).id) listOf(Lyrics(listOf(LyricLine(0, "\u0928\u0926\u0940 \u0915\u0947 \u0915\u093f\u0928\u093e\u0930\u0947"), LyricLine(60_000, "\u0928\u093e\u0935 \u0938\u094b\u0924\u0940 \u0939\u0948"), LyricLine(120_000, "\u0930\u093e\u0924 \u092d\u0930")))) else listOf(Lyrics(listOf(LyricLine(0, "The river keeps the light we left"), LyricLine(60_000, "and carries it a little way"), LyricLine(120_000, "Stay until the lamps go out"))))
 }
 
 /** The stand-in sound card swallows a whole song at once. Without it the song goes by the clock. */

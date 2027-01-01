@@ -121,7 +121,7 @@ open class VidsApp : Application() {
         }
         if (account.music.wasNowhere) settings.musicHistory.value = false
         feeds = Feeds(catalog, library, account, LastHome(File(filesDir, "home.json"))).also { it.videosOnly = { settings.videosOnly.value } }
-        songs = Songs(musicCatalog(http, country), library, account, LyricsApi(http), country)
+        songs = Songs(musicCatalog(http, country), library, account, LyricsApi(http), country).also { it.letters = { settings.letters.value } }
         pictures(http)
         // Asking Android which videos it can decode takes a moment the first time: done before the first video needs it.
         kotlin.concurrent.thread(name = "warm-up", priority = Thread.MIN_PRIORITY) { com.keval.vids.player.Codecs.warm() }

@@ -1,5 +1,7 @@
 package com.keval.vids.ui
 
+import coil3.toBitmap
+import coil3.request.allowHardware
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -124,6 +126,7 @@ internal fun BigWords(v: Video, onClose: () -> Unit) {
                     Text(v.title, style = Type.rowTitle, color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(v.channel, style = Type.meta, color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                LettersSwitch(Modifier.padding(end = 4.dp))
                 IconButton(onClick = { share = true }) { Icon(Icons.Outlined.Share, "Share lyrics", tint = V.ink, modifier = Modifier.size(22.dp)) }
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close lyrics", tint = V.ink) }
             }
@@ -146,7 +149,8 @@ internal fun ShareWords(v: Video, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var words by remember(v.id) { mutableStateOf<Lyrics?>(null) }
     var looked by remember(v.id) { mutableStateOf(false) }
-    LaunchedEffect(v.id) { words = withContext(Dispatchers.IO) { runCatching { app.songs.words(v) }.getOrNull() }; looked = true }
+    val letters by app.settings.letters.flow.collectAsState()
+    LaunchedEffect(v.id, letters) { words = withContext(Dispatchers.IO) { runCatching { app.songs.words(v) }.getOrNull() }; looked = true }
     val lines = remember(words) { words?.let { w -> if (w.isSynced) w.synced.map { it.text } else w.plain.lines() }.orEmpty().map { it.trim() }.filter { it.isNotEmpty() } }
     val now = remember(words) { words?.takeIf { it.isSynced }?.let { w -> w.synced.getOrNull(w.lineAt(app.player.exo.currentPosition))?.text?.trim()?.let(lines::indexOf) } ?: 0 }
     var from by remember(lines) { mutableIntStateOf(now.coerceAtLeast(0)) }
@@ -155,16 +159,24 @@ internal fun ShareWords(v: Video, onDismiss: () -> Unit) {
     LaunchedEffect(lines) { if (lines.isNotEmpty()) list.scrollToItem((from - 1).coerceAtLeast(0)) }
     val scope = rememberCoroutineScope()
     var picture by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(lines, from, to) { if (lines.isNotEmpty()) picture = withContext(Dispatchers.Default) { runCatching { WordsPicture.make(ctx, v, lines.subList(from, to + 1)) }.getOrNull() } }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(lines, from, to) {
+        if (lines.isEmpty() || to > lines.lastIndex) return@LaunchedEffect
+        val made = withContext(Dispatchers.Default) { runCatching { WordsPicture.make(ctx, v, lines.subList(from, to + 1)) } }
+        made.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        picture = made.getOrNull(); failed = made.isFailure
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = V.sheet) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
-            Text("Share lyrics", style = Type.header, color = V.ink, modifier = Modifier.padding(start = 20.dp))
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) { Text("Share lyrics", style = Type.header, color = V.ink, modifier = Modifier.weight(1f)); LettersSwitch() }
             Text("Tap the first line, then the last. Up to $MOST_LINES lines.", style = Type.meta, color = V.ink2, modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 10.dp))
             when {
                 !looked -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = V.ink2, strokeWidth = 2.dp, modifier = Modifier.size(28.dp)) }
                 lines.isEmpty() -> EmptyBox("No words found for this song", "There's nothing to share.")
                 else -> {
-                    picture?.let { b -> Image(b.asImageBitmap(), "The picture", contentScale = ContentScale.Fit, modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(230.dp)) } ?: Spacer(Modifier.height(230.dp))
+                    picture?.let { b -> Image(b.asImageBitmap(), "The picture", contentScale = ContentScale.Fit, modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(230.dp)) } ?: Box(Modifier.fillMaxWidth().height(if (failed) 64.dp else 230.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                        if (failed) Text("The picture couldn't be made here. You can still share the words as text.", style = Type.body, color = V.ink2, textAlign = TextAlign.Center) else CircularProgressIndicator(color = V.ink2, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+                    }
                     var first by remember { mutableStateOf(true) }
                     LazyColumn(state = list, modifier = Modifier.weight(1f).padding(top = 10.dp)) {
                         itemsIndexed(lines) { i, l ->
@@ -174,7 +186,11 @@ internal fun ShareWords(v: Video, onDismiss: () -> Unit) {
                             }.padding(horizontal = 20.dp, vertical = 10.dp))
                         }
                     }
-                    Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth().press { picture?.let { b -> scope.launch { WordsPicture.send(ctx, b); onDismiss() } } }.height(50.dp).clip(RoundedCornerShape(50)).background(V.on), contentAlignment = Alignment.Center) { Text("Share picture", style = Type.button, color = V.onInk) }
+                    Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        @Composable fun key(t: String, strong: Boolean, go: () -> Unit) = Box(Modifier.weight(1f).press(onClick = go).height(50.dp).clip(RoundedCornerShape(50)).background(if (strong) V.on else V.chip), contentAlignment = Alignment.Center) { Text(t, style = Type.button, color = if (strong) V.onInk else V.ink) }
+                        key("Share as text", picture == null) { WordsPicture.sendText(ctx, v, lines.subList(from, (to + 1).coerceAtMost(lines.size))); onDismiss() }
+                        if (picture != null) key("Share picture", true) { picture?.let { b -> scope.launch { if (WordsPicture.send(ctx, b)) onDismiss() else { picture = null; failed = true } } } }
+                    }
                 }
             }
         }
@@ -187,8 +203,9 @@ internal object WordsPicture {
     /** A square card, 1080 on each side: the cover and names above the lines. */
     suspend fun make(ctx: Context, v: Video, lines: List<String>): Bitmap {
         val n = 1080
-        val ask = coil3.request.ImageRequest.Builder(ctx).data(v.image).size(300, 300).build()
-        val cover = ((coil3.SingletonImageLoader.get(ctx).execute(ask) as? coil3.request.SuccessResult)?.image)?.let { i -> Bitmap.createBitmap(i.width.coerceAtLeast(1), i.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { b -> i.draw(Canvas(b)) } }
+        // Without its cover the picture is still worth sending.
+        val cover = try { (coil3.SingletonImageLoader.get(ctx).execute(ask(ctx, v)) as? coil3.request.SuccessResult)?.image?.toBitmap()?.let(::plain) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
         val dot = cover?.let { Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(it, 8, 8, true), 1, 1, true).getPixel(0, 0) } ?: 0xFF7A35E8.toInt()
         val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(dot, it) }
         // Never so light that white words get lost on it.
@@ -225,12 +242,22 @@ internal object WordsPicture {
         return out
     }
 
-    suspend fun send(ctx: Context, b: Bitmap) {
+    /** A cover that can be drawn on: phones keep pictures on the graphics chip otherwise, and drawing one of those here fails. */
+    internal fun ask(ctx: Context, v: Video) = coil3.request.ImageRequest.Builder(ctx).data(v.image).size(300, 300).allowHardware(false).build()
+    internal fun plain(b: Bitmap): Bitmap = if (b.config == Bitmap.Config.ARGB_8888) b else b.copy(Bitmap.Config.ARGB_8888, false)
+
+    fun sendText(ctx: Context, v: Video, lines: List<String>) {
+        val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, lines.joinToString("\n") + "\n\n" + listOf(v.title, v.channel).filter { it.isNotBlank() }.joinToString(", "))
+        runCatching { ctx.startActivity(android.content.Intent.createChooser(i, "Share lyrics").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    /** False when it couldn't be handed on. */
+    suspend fun send(ctx: Context, b: Bitmap): Boolean = runCatching {
         val f = withContext(Dispatchers.IO) { File(ctx.cacheDir, "shared").apply { mkdirs() }.let { d -> File(d, "lyrics.png").also { f -> f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } } }
         val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "com.keval.vids.files", f)
         val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("image/png").putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri("", uri) }
-        runCatching { ctx.startActivity(android.content.Intent.createChooser(i, "Share lyrics").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
+        ctx.startActivity(android.content.Intent.createChooser(i, "Share lyrics").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
 }
 
 // ---- Drive mode ----------------------------------------------------------------------------------
