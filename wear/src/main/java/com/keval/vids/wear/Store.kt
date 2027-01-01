@@ -30,6 +30,8 @@ data class Kept(
     val owed: List<Ask> = emptyList(),
     /** The song played last on this watch, its list and where it was. */
     val last: LastSong? = null,
+    /** The same for videos: each side goes on with its own. */
+    val film: LastSong? = null,
 )
 
 @Serializable
@@ -66,7 +68,8 @@ class Store(private val dir: File) {
         }
         // Something else was played on the phone since: that's the last one now.
         val first = new.recent.firstOrNull()?.id
-        k.copy(lists = new, last = k.last?.takeIf { first == null || first == k.lists.recent.firstOrNull()?.id || first == it.video.id })
+        k.copy(lists = new, last = k.last?.takeIf { first == null || first == k.lists.recent.firstOrNull()?.id || first == it.video.id },
+            film = k.film?.takeIf { f -> new.stopped.firstOrNull()?.video?.id.let { s -> s == null || s == k.lists.stopped.firstOrNull()?.video?.id || s == f.video.id } })
     }
 
     private fun like(l: WatchLists, v: Video, on: Boolean, song: Boolean) = l.copy(
@@ -83,6 +86,7 @@ class Store(private val dir: File) {
     }
 
     fun last(l: LastSong) = change { it.copy(last = l) }
+    fun film(l: LastSong) = change { it.copy(film = l) }
 
     /** You stopped a video at [ms]; near its end it's finished. */
     fun stopped(v: Video, ms: Long, durMs: Long) = change { k ->

@@ -62,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +86,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -157,7 +160,16 @@ fun App(deck: Deck, nav: Nav, host: Host, dim: Boolean, seen: Boolean) {
         val film = nav.now == Page.Now && !s.song && s.out == Out.WATCH && trouble == null
         LaunchedEffect(film, dim, seen, s.video?.id) { deck.player.picture(film && !dim && seen) }
         LaunchedEffect(film && s.playing) { host.awake(film && s.playing) }
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // Round the edge of the glass with a finger: louder clockwise, as with a bezel that turns.
+        var loud by remember { mutableIntStateOf(0) }
+        var sweep by remember { mutableFloatStateOf(0f) }
+        val tick = rememberTick()
+        LaunchedEffect(loud) { if (loud > 0) { delay(1_300); loud = 0 } }
+        val edge = Modifier.turns(EDGE, 200.dp, begin = { sweep = 0f; (nav.now == Page.Now || nav.now == Page.Volume) && deck.trouble.value == null && !dim && deck.state.value.let { it.video != null && it.out != Out.TV } }, turn = {
+            val (n, left) = Turn.steps(sweep + it, STEP); sweep = left
+            if (n != 0) { repeat(abs(n)) { deck.volume(if (n > 0) 1 else -1) }; tick(); loud++ }
+        }, end = {})
+        Box(Modifier.fillMaxSize().background(Color.Black).then(edge)) {
             val t = trouble
             if (dim) Dim(s) else {
                 val swipe = rememberSwipeToDismissBoxState()
@@ -170,6 +182,7 @@ fun App(deck: Deck, nav: Nav, host: Host, dim: Boolean, seen: Boolean) {
                         when (p) { is Trouble -> TroubleScreen(p, deck, nav, host); is Page -> PageOf(p, s, deck, nav, host, behind); else -> Unit }
                     }
                 }
+                if (loud > 0 && nav.now != Page.Volume) Loudness(s)
             }
         }
     }
@@ -193,6 +206,30 @@ private fun PageOf(p: Page, s: Playing, deck: Deck, nav: Nav, host: Host, behind
         Page.Tvs -> Tvs(s, deck, nav)
     }
 }
+
+/** How near the edge a finger has to be, and how far round one step of the volume is. */
+private val EDGE = 84.dp
+private const val STEP = 14f
+
+/** The volume over what's there, while a finger goes round the edge. */
+@Composable
+private fun Loudness(s: Playing) {
+    val tint = rememberTint(s.video); val part = if (s.volumeMax > 0) s.volume / s.volumeMax.toFloat() else 0f
+    Box(Modifier.fillMaxSize().semantics { contentDescription = "Volume ${s.volume}" }.drawBehind {
+        val w = 7.dp.toPx(); val o = Offset(w, w); val z = Size(size.width - 2 * w, size.height - 2 * w)
+        drawArc(Color(0xB0000000), 0f, 360f, false, o, z, style = Stroke(w * 2.4f))
+        drawArc(Color(0x40FFFFFF), 120f, 300f, false, o, z, style = Stroke(w, cap = StrokeCap.Round))
+        if (part > 0) drawArc(if (s.song) light(tint) else C.red, 120f, 300f * part, false, o, z, style = Stroke(w, cap = StrokeCap.Round))
+    }, Alignment.BottomCenter) {
+        Row(Modifier.padding(bottom = 9.dp).size(112.dp, 46.dp).clip(CircleShape).background(Color(0xFF17141B)), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Rounded.VolumeUp, 20); Words("${s.volume}", 17.sp, weight = FontWeight.SemiBold)
+        }
+    }
+}
+
+private fun clock(ms: Long): String { val s = (ms + 500) / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
+/** "2:04" and "+1:17": where you'd go, and how far that is. */
+internal fun gone(part: Float, from: Long, length: Long): Pair<String, String> { val to = (part * length).toLong(); return clock(to) to (if (to < from) "-" else "+") + clock(abs(to - from)) }
 
 /** The running clock, once a second while [on]. */
 @Composable
@@ -271,7 +308,14 @@ private fun Song(s: Playing, deck: Deck, nav: Nav) {
     val v = s.video
     val tint = rememberTint(v)
     val t = rememberClock(s.playing)
-    Box(Modifier.fillMaxSize().aura(tint).rim { if (s.out != Out.TV) { deck.volume(it); nav.go(Page.Volume) } }) {
+    // Where the finger took the ring, and where it was before: one whole turn is the whole song.
+    var pull by remember(v?.id) { mutableStateOf<Float?>(null) }
+    var was by remember { mutableLongStateOf(0L) }
+    val tick = rememberTick()
+    val ringed = Modifier.turns(27.dp, 55.dp, lift = 1.dp, begin = { if (s.durMs <= 0 || v == null) false else { was = s.now(); pull = s.part(); tick(); true } },
+        turn = { d -> pull?.let { p -> val n = (p + d / 360f).coerceIn(0f, 1f); if ((n * 40).toInt() != (p * 40).toInt()) tick(); pull = n } },
+        end = { ok -> pull?.let { if (ok) deck.seekTo((it * s.durMs).toLong()) }; pull = null })
+    Box(Modifier.fillMaxSize().aura(tint).rim { if (s.out != Out.TV) { deck.volume(it); nav.go(Page.Volume) } }.then(ringed)) {
         Source(s, nav)
         if (v == null) { Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Words("Nothing plays", 17.sp, weight = FontWeight.SemiBold); Box(Modifier.padding(top = 10.dp)) { Pill("Browse") { nav.home(false) } } }; return@Box }
         Column(Modifier.align(Alignment.TopCenter).padding(top = 29.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -280,14 +324,19 @@ private fun Song(s: Playing, deck: Deck, nav: Nav) {
         }
         Box(Modifier.offset(10.dp, 83.dp).size(56.dp, 58.dp).press(if (s.song) "Previous song" else "Back 10 seconds") { if (s.song) deck.previous() else deck.seekBy(-10_000) }, Alignment.Center) { Icon(if (s.song) Icons.Rounded.SkipPrevious else Icons.Rounded.Replay10, 36) }
         Box(Modifier.offset(159.dp, 83.dp).size(56.dp, 58.dp).press(if (s.song) "Next song" else "Forward 10 seconds") { if (s.song) deck.next() else deck.seekBy(10_000) }, Alignment.Center) { Icon(if (s.song) Icons.Rounded.SkipNext else Icons.Rounded.Forward10, 36) }
-        val part = s.part(t); val ring = if (s.song) light(tint) else C.red
+        val part = pull ?: s.part(t); val held = pull != null; val ring = if (s.song) light(tint) else C.red
         Box(Modifier.offset(70.dp, 69.dp).size(85.dp).press(if (s.playing) "Pause" else "Play") { deck.toggle() }.drawBehind {
-            val w = 4.dp.toPx(); val o = Offset(w / 2 + 1, w / 2 + 1); val z = Size(size.width - w - 2, size.height - w - 2)
+            val w = (if (held) 6.dp else 4.dp).toPx(); val o = Offset(w / 2 + 1, w / 2 + 1); val z = Size(size.width - w - 2, size.height - w - 2)
             drawArc(Color(0x38FFFFFF), 0f, 360f, false, o, z, style = Stroke(w))
             if (s.loading) drawArc(ring, (t % 1_000) * .36f - 90f, 70f, false, o, z, style = Stroke(w, cap = StrokeCap.Round))
             else if (part > 0) drawArc(ring, -90f, 360f * part, false, o, z, style = Stroke(w, cap = StrokeCap.Round))
+            // A bead to take hold of.
+            if (s.durMs > 0 && (!s.loading || held)) { val a = (part * 360f - 90f) * Math.PI.toFloat() / 180f; drawCircle(Color.White, (if (held) 6.5f else 4f).dp.toPx(), center + Offset(kotlin.math.cos(a), kotlin.math.sin(a)) * (z.width / 2)) }
         }, Alignment.Center) {
-            Cover(v, 71); Box(Modifier.size(71.dp).clip(CircleShape).background(Color(0x6B000000)), Alignment.Center) { Icon(if (s.playing || s.loading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 38) }
+            Cover(v, 71); Box(Modifier.size(71.dp).clip(CircleShape).background(Color(if (held) 0xC8000000 else 0x6B000000)), Alignment.Center) {
+                val p = pull
+                if (p != null) Column(horizontalAlignment = Alignment.CenterHorizontally) { val (to, by) = gone(p, was, s.durMs); Words(to, 20.sp, weight = FontWeight.Bold); Words(by, 12.sp, color = ring) }
+                else Icon(if (s.playing || s.loading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 38) }
         }
         // The TV keeps its own volume.
         if (!s.song && s.out != Out.TV) Round(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", 28, 151) { nav.go(Page.Volume) }
@@ -301,7 +350,9 @@ private fun Song(s: Playing, deck: Deck, nav: Nav) {
 private fun Film(s: Playing, deck: Deck, nav: Nav, behind: Boolean) {
     var buttons by remember { mutableStateOf(true) }
     var fill by remember { mutableStateOf(false) }
-    LaunchedEffect(buttons, s.playing) { if (buttons && s.playing) { delay(5_000); buttons = false } }
+    var pull by remember(s.video?.id) { mutableStateOf<Float?>(null) }
+    var was by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(buttons, s.playing, pull != null) { if (buttons && s.playing && pull == null) { delay(5_000); buttons = false } }
     val t = rememberClock(s.playing, 500)
     Box(Modifier.fillMaxSize().background(Color.Black).rim { deck.volume(it); nav.go(Page.Volume) }, Alignment.Center) {
         val high = if (fill) 225f else 225f / s.shape.coerceAtLeast(1f)
@@ -316,13 +367,23 @@ private fun Film(s: Playing, deck: Deck, nav: Nav, behind: Boolean) {
             Words(s.video?.title.orEmpty(), 14.sp, Modifier.align(Alignment.TopCenter).padding(top = 30.dp).width(145.dp), weight = FontWeight.SemiBold, align = TextAlign.Center)
             Box(Modifier.offset(10.dp, 83.dp).size(56.dp, 58.dp).press("Back 10 seconds") { deck.seekBy(-10_000) }, Alignment.Center) { Icon(Icons.Rounded.Replay10, 34) }
             Box(Modifier.offset(80.dp, 80.dp).size(65.dp).press(if (s.playing) "Pause" else "Play") { deck.toggle() }.clip(CircleShape).background(Color(0xA6000000)), Alignment.Center) {
-                if (s.loading) Words("Loading", 13.sp) else Icon(if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 40)
+                val p = pull
+                if (p != null) Column(horizontalAlignment = Alignment.CenterHorizontally) { val (to, by) = gone(p, was, s.durMs); Words(to, if (s.durMs >= 3_600_000) 14.sp else 18.sp, weight = FontWeight.Bold); Words(by, 11.sp, color = C.ink2) }
+                else if (s.loading) Words("Loading", 13.sp) else Icon(if (s.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 40)
             }
             Box(Modifier.offset(159.dp, 83.dp).size(56.dp, 58.dp).press("Forward 10 seconds") { deck.seekBy(10_000) }, Alignment.Center) { Icon(Icons.Rounded.Forward10, 34) }
-            Box(Modifier.offset(40.dp, 153.dp).size(145.dp, 4.dp).clip(CircleShape).background(Color(0x4DFFFFFF))) { Box(Modifier.fillMaxWidth(s.part(t)).fillMaxHeight().background(C.red)) }
             Round(if (fill) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (fill) "Whole picture" else "Fill the screen", 28, 158, plain = true) { fill = !fill }
             Places(s, deck, nav, 173, plain = true)
             Round(Icons.Rounded.MoreHoriz, "More", 147, 158, plain = true) { nav.go(Page.More) }
+            // Over the buttons, so that a thumb on the line is never a tap on one of them.
+            Box(Modifier.offset(30.dp, 142.dp).size(165.dp, 26.dp).semantics { contentDescription = "Place in the video" }
+                .pulls(10.dp, begin = { if (s.durMs <= 0) false else { was = s.now(); true } }, move = { pull = it }, end = { ok -> pull?.let { if (ok) deck.seekTo((it * s.durMs).toLong()) }; pull = null })
+                .drawBehind {
+                    val part = pull ?: s.part(t); val x0 = 10.dp.toPx(); val long = size.width - 2 * x0; val h = (if (pull != null) 7.dp else 4.dp).toPx(); val y = size.height / 2
+                    drawLine(Color(0x4DFFFFFF), Offset(x0, y), Offset(x0 + long, y), h, StrokeCap.Round)
+                    if (part > 0) drawLine(C.red, Offset(x0, y), Offset(x0 + long * part, y), h, StrokeCap.Round)
+                    if (s.durMs > 0) drawCircle(Color.White, (if (pull != null) 7.dp else 4.5.dp).toPx(), Offset(x0 + long * part, y))
+                })
         }
     }
 }
@@ -393,7 +454,10 @@ private fun Home(p: Page.Home, s: Playing, deck: Deck, nav: Nav, host: Host) {
             }
         }
         val v = s.video
-        if (v != null) item { Line(v.title, if (s.playing) "Playing now" else "Paused", video = v, wide = !s.song, tint = if (s.song) tint else videoTint, live = s.playing) { nav.go(Page.Now) } }
+        // Each side goes on with its own: after a song, Video still has the last video.
+        val other = if (v != null && s.song == p.video || v == null) (if (p.video) deck.lastFilm() else deck.lastSong()) else null
+        if (other != null) item { Line(other.video.title, if (p.video) "Last video" else "Last song", video = other.video, wide = p.video, tint = if (p.video) C.bg else tint) { if (deck.goOnWith(p.video)) nav.go(Page.Now) } }
+        else if (v != null && s.song != p.video) item { Line(v.title, if (s.playing) "Playing now" else "Paused", video = v, wide = !s.song, tint = if (s.song) tint else videoTint, live = s.playing) { nav.go(Page.Now) } }
         item { Line("Search by voice", icon = Icons.Rounded.Mic) { host.listen { nav.go(Page.Found(it, p.video)) } } }
         if (k.lists.at == 0L) say("Open Duet on your phone once, near the watch, to copy your lists here.")
         fun count(n: Int, one: String, many: String) = if (n == 0) "Empty" else if (n == 1) "1 $one" else "$n $many"

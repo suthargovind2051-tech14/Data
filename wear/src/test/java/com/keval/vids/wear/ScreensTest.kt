@@ -128,6 +128,63 @@ class ScreensTest : Host {
     }
     private class Mem : com.keval.music.core.tv.Keys { override val id = "tv-0000001"; override val name = "Living room TV"; val all = HashMap<String, ByteArray>(); override fun get(id: String) = all[id]; override fun put(id: String, name: String, key: ByteArray) { all[id] = key }; override fun forget(id: String) { all.remove(id) } }
 
+    private fun at(r: Float, deg: Float, cy: Float = 225f) = Math.toRadians(deg.toDouble()).let { androidx.compose.ui.geometry.Offset(225f + r * Math.cos(it).toFloat(), cy + r * Math.sin(it).toFloat()) }
+    /** A finger from [a] to [b] degrees round the middle, [r] pixels out (two to a dp). */
+    private fun round(r: Float, a: Float, b: Float, cy: Float = 225f, up: Boolean = true) { rule.onRoot().performTouchInput { down(at(r, a, cy)); for (i in 1..30) moveTo(at(r, a + (b - a) * i / 30, cy)); if (up) up() }; rule.waitForIdle() }
+
+    /** The edge of the glass is a volume wheel, for songs and for videos; going back and the buttons stay as they were. */
+    private var sofar = 0
+    private fun asks() = app.phone.asks.drop(sofar)
+    @Test fun theEdgeIsTheVolume() {
+        app.air.volume.value = 5
+        deck.open(song(1), listOf(song(1), song(2)), "", true); nav.player(); until("it plays") { deck.state.value.playing }; deck.toggle(); until("still") { !deck.state.value.playing }
+        round(208f, -60f, 0f); shot("70-edge-louder"); assertTrue("louder: ${app.air.volume.value}", app.air.volume.value in 8..9)
+        val loud = app.air.volume.value; round(208f, 60f, 0f); assertTrue("quieter", app.air.volume.value in loud - 4..loud - 3); assertEquals("still the player", Page.Now, nav.now)
+        // Inward from the left edge is still the way back, and changes nothing.
+        val v = app.air.volume.value; rule.onRoot().performTouchInput { swipeRight(startX = 12f, endX = 400f, durationMillis = 250) }; until("back") { rule.waitForIdle(); nav.now != Page.Now }; assertEquals(v, app.air.volume.value)
+        deck.open(film(1), listOf(film(1)), "", false); nav.player(); until("the video") { deck.state.value.video?.id == film(1).id && !deck.state.value.song }; val f = app.air.volume.value
+        round(208f, 20f, 80f); shot("71-edge-video"); assertTrue("for a video too", app.air.volume.value > f)
+        // The phone's volume when it plays there.
+        onPhone(); nav.player(); rule.waitForIdle(); sofar = app.phone.asks.size; round(208f, -60f, 0f); assertTrue(asks().count { it.what == com.keval.music.core.watch.Ask.VOLUME && it.number == 1L } in 3..4)
+        // Not in lists, where the edge scrolls with the rest.
+        nav.home(false); val q = deck.state.value.volume; round(208f, -60f, 0f); assertEquals(q, deck.state.value.volume)
+    }
+
+    @Test fun anyPlaceInASongOrVideo() {
+        onPhone(); app.phone.now.value = PhoneNow(song(1), song = true, playing = false, posMs = 50_000, durMs = 200_000, volume = 7); nav.player(); rule.waitForIdle(); sofar = app.phone.asks.size
+        // A quarter turn of the ring is a quarter of the song.
+        round(84f, 0f, 92f, 223f, up = false); shot("72-ring"); assertTrue("nothing yet", asks().isEmpty())
+        rule.onRoot().performTouchInput { up() }; rule.waitForIdle(); until("it's told") { asks().isNotEmpty() }
+        asks().single().let { assertEquals(com.keval.music.core.watch.Ask.SEEK_BY, it.what); assertTrue("${it.number}", it.number in 35_000..53_000) }
+        sofar = app.phone.asks.size; key("Play"); until("a tap is still a tap") { asks().any { it.what == com.keval.music.core.watch.Ask.PLAY } }
+        // The line under a video, here on the watch.
+        deck.open(film(1), listOf(film(1)), "", false); nav.player(); until("it plays") { deck.state.value.playing }; deck.toggle(); until("still") { !deck.state.value.playing }
+        rule.runOnUiThread { nav.home(true); nav.go(Page.Now) }; rule.waitForIdle()
+        val long = app.player.exo.duration; assertTrue(long > 0)
+        rule.onNodeWithContentDescription("Place in the video").performTouchInput { down(androidx.compose.ui.geometry.Offset(40f, 26f)); for (i in 1..10) moveTo(androidx.compose.ui.geometry.Offset(40f + 12.5f * i, 26f)) }; shot("73-line")
+        rule.onNodeWithContentDescription("Place in the video").performTouchInput { up() }; rule.waitForIdle()
+        until("half way: ${app.player.exo.currentPosition} of $long") { app.player.exo.currentPosition in long * 45 / 100..long * 56 / 100 }
+    }
+
+    /** After a song, Video goes on with the last video; after a video, Music with the last song. */
+    @Test fun eachSideHasItsOwnLast() {
+        deck.open(film(2), listOf(film(2)), "", false); until("a video") { deck.state.value.playing }; deck.toggle(); until("still") { !deck.state.value.playing }
+        deck.open(song(1), listOf(song(1), song(2)), "", true); until("a song") { deck.state.value.playing && deck.state.value.song }
+        rule.runOnUiThread { nav.home(true) }; rule.waitForIdle(); shot("74-video-after-song")
+        rule.onNodeWithText("Last video", useUnmergedTree = true).assertIsDisplayed(); rule.onNodeWithText("Paper Boats").assertDoesNotExist()
+        assertEquals(film(2).id, deck.lastFilm()!!.video.id)
+        rule.onNodeWithText(film(2).title, useUnmergedTree = true).performClick(); until("the video") { !deck.state.value.song && deck.state.value.video?.id == film(2).id }; assertEquals(Page.Now, nav.now)
+        until("it plays") { deck.state.value.playing }
+        rule.runOnUiThread { nav.home(false) }; rule.waitForIdle(); rule.onNodeWithText("Last song", useUnmergedTree = true).assertIsDisplayed(); assertTrue(deck.goOnWith(false)); until("the song again") { deck.state.value.song && deck.state.value.video?.id == song(1).id }
+    }
+
+    @Test fun theSums() {
+        val c = androidx.compose.ui.geometry.Offset(0f, 0f); fun o(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x, y)
+        assertEquals(90f, Turn.turned(o(0f, -9f), o(9f, 0f), c), .01f); assertEquals(-90f, Turn.turned(o(9f, 0f), o(0f, -9f), c), .01f); assertEquals(2f, Turn.turned(o(-100f, 1.7455f), o(-100f, -1.7455f), c), .01f)
+        assertTrue(Turn.goes(o(-100f, 0f), o(-98f, -12f), c)); assertTrue("straight across is the way back", !Turn.goes(o(-100f, 0f), o(-85f, 3f), c))
+        assertEquals(2 to 2f, Turn.steps(30f, 14f)); assertEquals(-1 to -1f, Turn.steps(-15f, 14f)); assertEquals("2:04" to "+1:17", gone(.5f, 47_000, 248_000)); assertEquals("0:10" to "-0:20", gone(.1f, 30_000, 100_000))
+    }
+
     @Test fun searchByVoice() {
         tap("Music"); nav.back(); tap("Search by voice"); assertEquals(Page.Found("paper boats", false), nav.now); until("found") { rule.waitForIdle(); (rule.onNodeWithText("Paper Boats").runCatching { assertIsDisplayed() }).isSuccess }
         shot("30-found"); tap("Paper Boats"); assertEquals(Page.Now, nav.now); assertEquals(song(1).id, deck.state.value.video?.id)

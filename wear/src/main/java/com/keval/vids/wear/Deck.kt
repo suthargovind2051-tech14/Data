@@ -301,6 +301,13 @@ class Deck(
         phoneAt = SystemClock.elapsedRealtime(); told.update { it?.copy(posMs = (s.now() + ms).coerceIn(0, maxOf(s.durMs, 0))) }
         ask(Ask(Ask.SEEK_BY, number = ms))
     }
+    /** To [ms] in what shows, wherever it plays. A song that only rests stays at rest, and begins there. */
+    fun seekTo(ms: Long) {
+        val r = resting(); val s = state.value
+        if (r != null) { rest.value = r.copy(posMs = ms, durMs = s.durMs); return }
+        if (out.value == Out.WATCH) { player.seekTo(ms); return }
+        seekBy(ms - s.now())
+    }
     fun pick(v: Video) {
         if (out.value == Out.TV) { open(v, sent.value, "", state.value.song); return }
         if (wake(v)) return
@@ -394,6 +401,22 @@ class Deck(
     }
     /** The song you played last, without touching what plays. */
     fun lastSong(): LastSong? = store.data.value.let { k -> k.last ?: k.lists.recent.firstOrNull()?.let { LastSong(it, k.lists.recent) } }
+    /** The video you watched last: what's still loaded here, else the last one on this watch or the phone. */
+    fun lastFilm(): LastSong? {
+        player.state.value.let { h -> val v = h.video; if (v != null && !h.song && !v.own) return LastSong(v, listOf(v) + h.up.left, h.up.title, player.now(), h.durMs) }
+        return store.data.value.let { k -> k.film ?: k.lists.stopped.firstOrNull()?.let { LastSong(it.video, listOf(it.video), posMs = it.posMs, durMs = it.video.durationSec * 1000) } }
+    }
+    /** Goes on with the last video, or the last song, whatever the other side plays. False when there's none. */
+    fun goOnWith(film: Boolean): Boolean {
+        val s = state.value
+        if (s.video != null && s.song != film) return true
+        if (!film && !s.playing && !s.loading) return music()
+        val l = (if (film) lastFilm() else lastSong()) ?: return false
+        val h = player.state.value
+        if (film && out.value == Out.WATCH && h.video?.id == l.video.id && !h.song) { rest.value = null; here(l.video.own, film = true) { player.play() }; return true }
+        open(l.video, l.list.ifEmpty { listOf(l.video) }, l.title, !film, l.posMs.takeIf { it > 0 && (l.durMs <= 0 || it < l.durMs - 5_000) })
+        return true
+    }
     fun liked() { val m = store.data.value.lists.liked.shuffled(); if (m.isNotEmpty()) open(m[0], m, "Liked songs", true) }
 
     /** Why the last one didn't play. */

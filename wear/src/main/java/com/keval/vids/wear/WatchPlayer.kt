@@ -263,6 +263,12 @@ class WatchPlayer(
         exo.seekTo((exo.currentPosition + ms).coerceIn(0, d)); mark()
     }
 
+    /** To [ms] in it; before it's loaded it will begin there. */
+    fun seekTo(ms: Long) {
+        val d = if (made.isInitialized()) exo.duration.takeIf { it > 0 && watch != null && exo.playbackState != Player.STATE_IDLE } else null
+        if (d == null) _state.update { it.copy(posMs = ms, atMs = SystemClock.elapsedRealtime()) } else { exo.seekTo(ms.coerceIn(0, d)); mark() }
+    }
+
     fun repeat(on: Boolean) { exo.repeatMode = if (on) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF; _state.update { it.copy(repeat = on) } }
 
     fun shuffle(on: Boolean) = _state.update { s ->
@@ -335,7 +341,10 @@ class WatchPlayer(
         val v = s.video ?: return
         if (watch == null) return
         if (s.song) store.last(LastSong(WatchLink.small(v), WatchLink.small(listOf(v) + s.up.left), s.up.title, now(), s.durMs))
-        else if (!v.own && !v.live) store.stopped(WatchLink.small(v), now(), s.durMs)
+        else if (!v.own && !v.live) {
+            store.stopped(WatchLink.small(v), now(), s.durMs)
+            store.film(LastSong(WatchLink.small(v), WatchLink.small(listOf(v) + s.up.left), s.up.title, now(), s.durMs))
+        }
     }
 
     private var from = -1L
