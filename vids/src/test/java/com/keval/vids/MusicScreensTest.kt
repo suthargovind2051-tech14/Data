@@ -4,6 +4,7 @@ import android.content.ComponentName
 import androidx.compose.ui.test.click
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.assertIsDisplayed
@@ -499,7 +500,7 @@ class MusicScreensTest {
 
     @Test @Config(qualifiers = "w412dp-h892dp-port-xxhdpi") fun swipesOnTheSong() {
         tour("swipe", true)
-        rule.onRoot().performTouchInput { swipeLeft(startX = width * 0.8f, endX = width * 0.2f, durationMillis = 200) }
+        rule.onRoot().performTouchInput { val y = height * 0.3f; swipe(androidx.compose.ui.geometry.Offset(width * 0.8f, y), androidx.compose.ui.geometry.Offset(width * 0.2f, y), 200) }
         waitFor("the next song") { player.upNext.value.place == 2 }
         rule.mainClock.advanceTimeBy(800)
         rule.onRoot().performTouchInput { swipeDown(startY = height * 0.2f, endY = height * 0.8f, durationMillis = 300) }

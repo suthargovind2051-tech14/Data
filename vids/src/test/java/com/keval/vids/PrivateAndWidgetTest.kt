@@ -142,7 +142,7 @@ class PrivateAndWidgetTest {
         shadowOf(app).declareComponentUnbindable(android.content.ComponentName(app, com.keval.vids.player.PlaybackService::class.java))
         val a = video("tune", title = "Kesariya", channel = "Arijit Singh - Topic"); val b = video("tune2", title = "Tum Hi Ho", channel = "Arijit Singh")
         MainScope().launch { app.player.openSong(a, listOf(a, b)) }
-        until("the song playing") { text(R.id.record_title) == "Kesariya" }; assertEquals("Arijit Singh", text(R.id.record_by)); assertEquals("its length", "5:00", text(R.id.record_length)); assertEquals("0:00", text(R.id.record_at))
+        until("the song playing") { text(R.id.record_title) == "Kesariya" }; assertEquals("Arijit Singh", text(R.id.record_by)); until("its real length") { text(R.id.record_length) == "5:00" }; assertEquals("0:00", text(R.id.record_at))
         fun press(what: String) = app.sendBroadcast(Intent("com.keval.vids.widget.record.$what").setClass(app, R1))
         press("NEXT"); until("the next") { text(R.id.record_title) == "Tum Hi Ho" }; press("PREVIOUS"); until("and back") { text(R.id.record_title) == "Kesariya" }
         MainScope().launch { app.player.exo.pause() }; until("paused") { !app.player.exo.playWhenReady }; press("TOGGLE"); until("it goes on") { app.player.exo.playWhenReady }

@@ -74,7 +74,7 @@ class RecordWidget : AppWidgetProvider() {
         /** Keeps it in step with the player for as long as the app runs. */
         fun follow(app: VidsApp, player: VidsPlayer, scope: CoroutineScope) {
             scope.launch {
-                combine(player.video, player.playing) { v, p -> Triple(v?.id, v?.title, p) }.distinctUntilChanged().collectLatest { (_, _, playing) ->
+                combine(player.video, player.playing) { v, p -> Triple(v?.id, v?.title to v?.durationSec, p) }.distinctUntilChanged().collectLatest { (_, _, playing) ->
                     if (ids(app).isEmpty()) return@collectLatest
                     show(app, PlayerWidget.shownNow())
                     val screen = app.getSystemService(PowerManager::class.java)
