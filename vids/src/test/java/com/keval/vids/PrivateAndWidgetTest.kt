@@ -133,6 +133,39 @@ class PrivateAndWidgetTest {
         java.io.File("build/music-screens").mkdirs(); java.io.FileOutputStream("build/music-screens/widget.png").use { out.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @Test fun theRecordWidgetFollowsTheSong() {
+        val shadow = shadowOf(AppWidgetManager.getInstance(app)); val R1 = com.keval.vids.widget.RecordWidget::class.java
+        app.library.played(video("last", title = "Last song"))
+        val id = shadow.createWidget(R1, R.layout.record_widget)
+        fun text(i: Int) = shadow.getViewFor(id).findViewById<TextView>(i).text.toString()
+        until("the last song") { text(R.id.record_title) == "Last song" }; assertNull("the player isn't made for it", app.playerNow)
+        shadowOf(app).declareComponentUnbindable(android.content.ComponentName(app, com.keval.vids.player.PlaybackService::class.java))
+        val a = video("tune", title = "Kesariya", channel = "Arijit Singh - Topic"); val b = video("tune2", title = "Tum Hi Ho", channel = "Arijit Singh")
+        MainScope().launch { app.player.openSong(a, listOf(a, b)) }
+        until("the song playing") { text(R.id.record_title) == "Kesariya" }; assertEquals("Arijit Singh", text(R.id.record_by)); assertEquals("its length", "5:00", text(R.id.record_length)); assertEquals("0:00", text(R.id.record_at))
+        fun press(what: String) = app.sendBroadcast(Intent("com.keval.vids.widget.record.$what").setClass(app, R1))
+        press("NEXT"); until("the next") { text(R.id.record_title) == "Tum Hi Ho" }; press("PREVIOUS"); until("and back") { text(R.id.record_title) == "Kesariya" }
+        MainScope().launch { app.player.exo.pause() }; until("paused") { !app.player.exo.playWhenReady }; press("TOGGLE"); until("it goes on") { app.player.exo.playWhenReady }
+    }
+
+    /** As a home screen draws it: usual, wide and tall, small, and with nothing to play. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test @Config(qualifiers = "xxhdpi") fun theRecordsPicture() {
+        val cover = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888).also { b -> android.graphics.Canvas(b).apply { drawColor(0xFFB5482E.toInt()); drawCircle(150f, 130f, 80f, android.graphics.Paint().apply { color = 0xFFF2C66D.toInt() }); drawRect(0f, 200f, 300f, 300f, android.graphics.Paint().apply { color = 0xFF3A1F35.toInt() }) } }
+        val d = app.resources.displayMetrics.density; val W = com.keval.vids.widget.RecordWidget
+        val out = android.graphics.Bitmap.createBitmap((400 * d).toInt(), (760 * d).toInt(), android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(out); c.drawColor(0xFF7C93A8.toInt()); var y = 12
+        val long = PlayerWidget.Shown(video("a", title = "Long Way From Home and Back Again", channel = "Anny and Cyril"), true); val p = com.keval.vids.widget.RecordWidget.Place(87_000, 208_000)
+        for ((s, w, h) in listOf(Triple(long, 344, 166), Triple(long, 380, 210), Triple(long.copy(playing = false), 250, 112), Triple(PlayerWidget.Shown(null, false), 344, 166))) {
+            val pic = W.draw(w, h, if (s.video == null) null else cover); assertTrue("every home screen takes it", pic.byteCount < 3_500_000)
+            val v = W.views(app, s, p, pic, w, h).apply(app, android.widget.FrameLayout(app)); fun px(n: Int) = android.view.View.MeasureSpec.makeMeasureSpec((n * d).toInt(), android.view.View.MeasureSpec.EXACTLY)
+            v.measure(px(w), px(h)); v.layout(0, 0, v.measuredWidth, v.measuredHeight); c.save(); c.translate(10 * d, y * d); v.draw(c); c.restore()
+            val next = v.findViewById<android.view.View>(R.id.record_next); if (s.video != null) { assertTrue("nothing is cut off at $w x $h", next.height > 0 && (next.parent as android.view.View).bottom <= v.height); assertTrue("Next is whole at $w", next.width >= 44 * d.toInt()) }
+            if (y == 12) { val one = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(one)); java.io.File("build/music-screens").mkdirs(); java.io.FileOutputStream("build/music-screens/record-preview.png").use { one.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+            y += h + 14
+        }
+        java.io.FileOutputStream("build/music-screens/record-widget.png").use { out.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test fun itsColourSuitsWhiteWords() {
         val b = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
         for (c in listOf(android.graphics.Color.WHITE, android.graphics.Color.YELLOW, android.graphics.Color.BLACK)) { b.eraseColor(c); assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(android.graphics.Color.WHITE, PlayerWidget.deep(b)) > 7.0) }

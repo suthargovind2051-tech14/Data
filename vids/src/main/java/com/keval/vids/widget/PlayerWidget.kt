@@ -54,11 +54,6 @@ class PlayerWidget : AppWidgetProvider() {
         }
     }
 
-    /** Nothing is loaded: the last song goes on, as with the play button of a headset. */
-    private fun resume(context: Context) {
-        context.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(ComponentName(context, "androidx.media3.session.MediaButtonReceiver")).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)))
-    }
-
     internal data class Shown(val video: Video?, val playing: Boolean)
 
     companion object {
@@ -70,6 +65,11 @@ class PlayerWidget : AppWidgetProvider() {
 
         fun canAdd(context: Context): Boolean = runCatching { AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported }.getOrDefault(false)
         fun add(context: Context) { runCatching { AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, PlayerWidget::class.java), null, null) } }
+
+        /** Nothing is loaded: the last song goes on, as with the play button of a headset. */
+        internal fun resume(context: Context) {
+            context.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(ComponentName(context, "androidx.media3.session.MediaButtonReceiver")).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)))
+        }
 
         /** What plays, else the last song; in private mode nothing stays on it. */
         internal fun shownNow(): Shown {
@@ -92,13 +92,17 @@ class PlayerWidget : AppWidgetProvider() {
             if (all.isEmpty()) return
             val manager = AppWidgetManager.getInstance(context)
             // The words and buttons at once; the cover as soon as it's there.
-            val kept = cover?.takeIf { it.first == s.video?.image }?.second
+            val kept = keptCover(s.video)
             put(manager, all, context, s, kept)
             if (kept != null || s.video == null) return
-            val ask = ImageRequest.Builder(context).data(s.video.image).size(COVER_PX * 2).allowHardware(false).build()
-            val got = runCatching { (SingletonImageLoader.get(context).execute(ask) as? SuccessResult)?.image?.toBitmap() }.getOrNull() ?: return
-            cover = s.video.image to got
-            put(manager, all, context, s, got)
+            put(manager, all, context, s, loadCover(context, s.video) ?: return)
+        }
+        /** The cover of [v], if it's the one at hand. Both widgets share it. */
+        internal fun keptCover(v: Video?): Bitmap? = cover?.takeIf { it.first == v?.image }?.second
+        internal suspend fun loadCover(context: Context, v: Video): Bitmap? {
+            keptCover(v)?.let { return it }
+            val ask = ImageRequest.Builder(context).data(v.image).size(COVER_PX * 2).allowHardware(false).build()
+            return runCatching { (SingletonImageLoader.get(context).execute(ask) as? SuccessResult)?.image?.toBitmap() }.getOrNull()?.also { cover = v.image to it }
         }
         private var cover: Pair<String, Bitmap>? = null
 

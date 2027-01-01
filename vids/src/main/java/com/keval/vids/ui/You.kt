@@ -490,6 +490,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                 item { ValueRow("Time watched", "How long you watch, and reminders to take a break") { nav.push(Page.Time) } }
             }
             if (com.keval.vids.widget.PlayerWidget.canAdd(ctx)) item { ValueRow("Home screen widget", "Cover, pause and next, in the colours of what plays. Tap to add it") { com.keval.vids.widget.PlayerWidget.add(ctx) } }
+            if (com.keval.vids.widget.PlayerWidget.canAdd(ctx)) item { ValueRow("Record widget", "Larger: a record with the song's cover, its place, and all the buttons. Tap to add it") { com.keval.vids.widget.RecordWidget.add(ctx) } }
             item { Group("General") }
             item { ValueRow("Appearance", listOf("Use device theme", "Light theme", "Dark theme")[theme.coerceIn(0, 2)]) { pick = "theme" } }
             item { ValueRow("Screen layout", LAYOUTS[layout.coerceIn(0, 2)].second) { pick = "layout" } }

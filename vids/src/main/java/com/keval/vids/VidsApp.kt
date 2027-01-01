@@ -79,7 +79,7 @@ open class VidsApp : Application() {
             p.graph = extras::replayed
             p.fetchWords = { url -> http.newCall(okhttp3.Request.Builder().url(url).header("User-Agent", com.keval.vids.player.Sources.USER_AGENT).build()).execute().use { r -> if (!r.isSuccessful) throw java.io.IOException("Captions: ${r.code}"); r.body?.string().orEmpty() } }
             p.ticked = { ms, song -> clock.played(ms, song, android.os.SystemClock.elapsedRealtime()) }
-            com.keval.vids.widget.PlayerWidget.follow(this, p, scope)
+            com.keval.vids.widget.PlayerWidget.follow(this, p, scope); com.keval.vids.widget.RecordWidget.follow(this, p, scope)
             p.toTv = { !p.inCar && remote.on }
             p.elsewhere = { v, l, ms, song, title -> !p.inCar && remote.send(v, l, ms ?: 0, song, title) }
         }
