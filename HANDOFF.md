@@ -42,6 +42,9 @@ It started inside the Vibe Music project and shares that project's `core` engine
 1. **For later, on the owner's word ("Video put for later not now"):** the Video side's new design "Good evening": square pictures from edge to edge, no gaps, no rounded corners; Continue watching with red lines, big videos, Shorts, topics as words with a red line, a flat bar along the bottom. Picture: `docs/design/video-evening-edge.jpg`. No yes to the last preview yet.
 2. **Offered, not chosen:** the features that need a test with the account or real playback (Not interested, liking comments, chat writing, playlist editing, dubbed sound, translated captions, 360, the bell, skipping silence).
 
+**Confirmed list: chosen by the owner, not built yet. Build it only when they say so.**
+1. **4x2 home screen widget "Record"** (chosen 1 January 2027 as number 3 of four; the drawing is `docs/designs/widget-4x2.html`). Sunset colours, a gold edged record on the right with the song's cover as its label, name, singer, place in the song, previous, pause and next. The record stands still and the line moves in small steps, for the battery. The 4x1 widget (`widget/PlayerWidget.kt`) stays beside it.
+
 **1.0.131: one final logo (30 December 2026)**
 - The owner looked at MoneyWise's and Vibe Music's logos, asked for one that says as much, and chose "Sunset": a D whose back is a music note and whose belly is half a record with play in its label, gold edged, on a violet to orange ground. **It's the only logo, with nothing to choose in the app** (`data/Logo.kt` and its setting are gone). The watch app has it too, from 1.0.2.
 - The three entries of the older logos (`.LogoLayers`, `.LogoTwins`, `.LogoDawn`) **stay in the manifest** with the new logo: whoever had chosen one has only that entry on, and would lose the icon without it.
