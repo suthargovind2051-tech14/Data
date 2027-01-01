@@ -163,7 +163,7 @@ It started inside the Vibe Music project and shares that project's `core` engine
 - Bars: `ui/Docks.kt`, `DockLook` (Clear glass, Two islands, One line, Cover in the middle, Sound wave, Quiet edge). Chosen in Music settings, "Bar at the bottom", kept in `musicDock`; Two islands is the first. Clear glass blurs the page on Android 12 and up and is solid below that. The wave is drawn, not measured. All are solid enough that no words of the page come through, which the owner's screenshot showed.
 - Not testable here: the blur's smoothness, the moving wave and the ring with real playback, on a real phone.
 
-**Newest published:** 1.0.132 (1.0.133 is being tested), on 1 January 2027; the public download matches the APK. The owner wants every finished version put there from now on.
+**Newest published:** 1.0.133, on 1 January 2027; the public download matches the APK. The owner wants every finished version put there from now on.
 
 **Also published on 25 December 2026:** 1.0.115, with the owner's yes; its parts were downloaded from outside and match the APK. 1.0.113 and 1.0.114 were never published.
 
