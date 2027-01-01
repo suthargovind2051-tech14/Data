@@ -94,6 +94,12 @@ dependencies {
     implementation("androidx.wear:wear:1.3.0")
     compileOnly("com.google.android.wearable:wearable:2.9.0")
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
+    // The tile, and the song on the watch face.
+    implementation("androidx.wear.tiles:tiles:1.4.1")
+    implementation("androidx.wear.protolayout:protolayout:1.2.1")
+    implementation("androidx.wear.watchface:watchface-complications-data-source-ktx:1.2.1")
+    implementation("androidx.concurrent:concurrent-futures:1.2.0")
+    implementation("com.google.guava:guava:33.3.1-android")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")
@@ -111,6 +117,8 @@ dependencies {
     testImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    // Only to draw the tile in the tests; its resources come along only this way.
+    debugImplementation("androidx.wear.tiles:tiles-renderer:1.4.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.32.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.0")
 }

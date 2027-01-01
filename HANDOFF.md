@@ -351,7 +351,7 @@ These use a stand-in for YouTube (`FakeApp.kt`), so no real account or video is 
 A Wear OS app for a round watch, in the phone app's look. It plays songs and videos on the watch by itself, plays your own copied files offline, and steers Duet on the phone.
 
 ```bash
-WEAR_BUILD=2 ./gradlew :wear:assembleRelease      # wear/build/outputs/apk/release/wear-release.apk
+WEAR_BUILD=3 ./gradlew :wear:assembleRelease      # wear/build/outputs/apk/release/wear-release.apk
 ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2 ./gradlew :wear:testDebugUnitTest   # pictures in wear/build/watch-screens
 ```
 
@@ -359,6 +359,11 @@ ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2 ./
 - **What the two say** is in `core/.../watch/WatchLink.kt`. New fields need a default, so an older app on the other side still understands.
 - **Phone side:** `vids/.../watch/WatchSide.kt` (what plays, commands, lists, copying files) and `WatchService` in the manifest. The capability `duet_phone` is in `res/values/wear.xml`; the watch has `duet_watch`.
 - **Watch side:** `Deck.kt` decides whether the watch or the phone plays and what's in the way, `WatchPlayer.kt` plays, `Store.kt` keeps the lists, `Screens.kt` draws everything for a width of 225 and scales it.
+- **Videos (watch 1.0.3):** one picked on the watch always plays on the watch, also without earbuds; in 1.0.1 it went to the phone whenever that was near. The picture showed on a real watch in 1.0.1, once the watch was chosen under Play on. If only the sound comes, a smaller picture is tried, then the way the phone app gets its videos, and after three tries the watch says why. Open connections are dropped when the watch changes network, because YouTube's links only work from the address that asked.
+- **Where it plays:** the player has an icon for each of the two other places: watch, phone, TV. What is started on the watch plays on the watch, songs and videos, unless the TV is on already; it moves only when an icon is tapped. A song without earbuds on the watch asks first: connect them, use the speaker, or the phone.
+- **Play on TV** (`Tv.kt`): the watch talks to Duet on the TV itself over Wi-Fi, with the phone app's own link (`core/.../tv/Link.kt`), so neither the phone app nor the TV app changed. The first time it asks for the six digits on the TV. The TV lets go when the watch sleeps; the watch connects again when the app is opened.
+- **Tile and watch face** (`Face.kt`): play, pause or go on with the last song, Liked and Your mix; and the song as a small button for watch faces. Play opens the app, because Android lets only an app you can see start the sound. What the phone plays shows there only after the watch has asked the phone.
+- **Music opens on the last song**, ready to go on; nothing is asked of YouTube until play is pressed.
 - **Few requests to YouTube:** the watch asks for links only when something is tapped or its turn has come, two requests each. No previews. No saving of YouTube songs or videos.
 - **Not signed in:** likes and what was played on the watch wait there and go through the phone's account when it's near.
 - **Not tried on a real watch yet:** smoothness of videos, the link over Bluetooth, starting Duet on the phone while it is closed (Android may refuse; the watch then says to open it once), the touch bezel, voice typing, switching earbuds.

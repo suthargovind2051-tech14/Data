@@ -15,6 +15,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** What's around the watch: earbuds, internet, how loud it is. A stand-in in tests. */
 interface Around {
+    /** Called when the watch goes over to another connection. */
+    var moved: () -> Unit
     val buds: StateFlow<Boolean>
     val online: StateFlow<Boolean>
     val volume: StateFlow<Int>
@@ -31,6 +33,7 @@ class RealAround(context: Context) : Around {
     override val buds = MutableStateFlow(false)
     override val online = MutableStateFlow(false)
     override val volume = MutableStateFlow(audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+    @Volatile override var moved: () -> Unit = {}
     override val volumeMax: Int = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
 
     init {
@@ -42,7 +45,7 @@ class RealAround(context: Context) : Around {
         online.value = net.getNetworkCapabilities(net.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
         runCatching {
             net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) { online.value = true }
+                override fun onAvailable(network: Network) { moved(); online.value = true }
                 override fun onLost(network: Network) { online.value = false }
             })
         }
@@ -66,18 +69,18 @@ class RealAround(context: Context) : Around {
         val got = CompletableDeferred<Unit>()
         val cb = object : ConnectivityManager.NetworkCallback() {
             // YouTube's links only work from the address they were asked for from, so everything goes the same way.
-            override fun onAvailable(network: Network) { net.bindProcessToNetwork(network); online.value = true; got.complete(Unit) }
-            override fun onLost(network: Network) { net.bindProcessToNetwork(null); online.value = net.activeNetwork != null }
+            override fun onAvailable(network: Network) { net.bindProcessToNetwork(network); moved(); online.value = true; got.complete(Unit) }
+            override fun onLost(network: Network) { net.bindProcessToNetwork(null); moved(); online.value = net.activeNetwork != null }
             override fun onUnavailable() { got.complete(Unit) }
         }
         asked = cb
         val want = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
         runCatching { net.requestNetwork(want, cb, WAIT_MS.toInt()) }.onFailure { asked = null; return }
-        withTimeoutOrNull(WAIT_MS) { got.await() }
+        withTimeoutOrNull(WAIT_MS + 1_000) { got.await() }
     }
 
     override fun releaseWifi() {
-        asked?.let { runCatching { net.unregisterNetworkCallback(it) }; net.bindProcessToNetwork(null) }
+        asked?.let { runCatching { net.unregisterNetworkCallback(it) }; net.bindProcessToNetwork(null); moved() }
         asked = null
     }
 

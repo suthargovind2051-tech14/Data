@@ -173,4 +173,119 @@ class DeckTest {
         deck.sleep(0); until("at the end") { s.sleep == "End of song" }
         deck.seekBy(290_000); deck.toggle(); until("it stops there") { !s.playing && s.sleep == "" }; assertEquals("not on to the next", v, s.video?.id)
     }
+
+    @Test fun aVideoPickedOnTheWatchPlaysOnTheWatch() {
+        app.phone.near.value = true; app.air.buds.value = false; app.phone.now.value = PhoneNow(song(3), song = true, playing = true, durMs = 240_000); deck.opened(); until("the phone plays") { s.out == Out.PHONE }
+        deck.open(film(1), listOf(film(1)), "Watch later", false)
+        until("it plays here, without earbuds too") { s.playing && s.out == Out.WATCH && !s.song }
+        assertNull(deck.trouble.value); assertTrue(app.phone.asks.none { it.what == Ask.OPEN }); assertTrue("the phone stops", app.phone.asks.any { it.what == Ask.PAUSE })
+        app.phone.now.value = PhoneNow(song(3), song = true, playing = false, durMs = 240_000)
+        deck.toggle(); until("pause") { !s.playing }; deck.toggle(); until("and on, still without asking") { s.playing }
+        deck.closed()
+    }
+
+    @Test fun aVideoOnThePhoneComesToTheWatch() {
+        app.phone.near.value = true; app.air.buds.value = false
+        app.phone.now.value = PhoneNow(film(1), song = false, playing = true, posMs = 33_000, durMs = 760_000); deck.opened()
+        until("the phone's video shows") { s.out == Out.PHONE && s.video != null }
+        deck.moveTo(Out.WATCH); until("it plays here") { s.playing && s.out == Out.WATCH && s.now() >= 33_000 }
+        deck.closed()
+    }
+
+    /** The tests have no picture, as a watch that can't show one: it must not go on with only the sound. */
+    @Test fun soundWithoutAPictureIsNotAVideo() {
+        deck.open(film(1), listOf(film(1), film(2)), "", false); until("the sound") { s.playing }
+        assertFalse(s.pictured)
+        until("it says so", 40_000) { deck.trouble.value == Trouble.FAILED }
+        assertEquals("Sound but no picture", deck.why); assertEquals("not another video instead", film(1).id, s.video?.id)
+        assertEquals("three tries and no more", 3, app.tube.asked.size); assertEquals(2, app.tube.long.size); assertFalse(s.playing)
+    }
+
+    @Test fun aSmallerPictureComesAfterOneThatDoesntShow() {
+        val v = { h: Int -> com.keval.music.core.VideoSource(h, 30, "u$h", "video/mp4", "avc1", false, 0) }
+        val w = app.tube.links("x").copy(sources = listOf(v(1080), v(480), v(360), v(240)))
+        assertEquals(360, Streams.picture(w)?.height); assertEquals(240, Streams.picture(w, 360)?.height); assertEquals("never none", 360, Streams.picture(w, 100)?.height)
+    }
+
+    @Test fun musicOpensOnTheLastSong() {
+        app.store.lists(WatchLists(recent = listOf(song(4), song(5)), at = 1))
+        assertTrue(deck.music()); until("it shows") { s.video?.id == song(4).id }
+        assertFalse(s.playing); assertTrue("nothing is asked yet", app.tube.asked.isEmpty()); assertEquals(song(5).id, s.next.first().id)
+        deck.toggle(); until("play") { s.playing && s.video?.id == song(4).id }
+        deck.open(l[1], l, "Liked songs", true); until("another") { s.playing && s.video?.id == l[1].id }
+        deck.seekBy(40_000); until("some way in") { s.now() > 40_000 }; deck.toggle(); until("pause") { !s.playing }
+        app.store.save()
+        // The app is started again.
+        val again = Store(app.filesDir).data.value.last!!
+        assertEquals(l[1].id, again.video.id); assertTrue(again.posMs > 40_000); assertEquals(l[2].id, again.list[1].id)
+        app.store.lists(WatchLists(recent = listOf(song(6)), at = 2)); assertNull("the phone played something since", app.store.data.value.last.takeIf { app.store.data.value.owed.isEmpty() })
+    }
+
+    @Test fun theLastSongGoesOnWhereItWas() {
+        app.store.last(LastSong(song(3), listOf(song(3), song(4)), "Recent", 60_000, 240_000))
+        assertTrue(deck.music()); until("it shows") { s.video?.id == song(3).id }; assertEquals(60_000, s.now())
+        deck.toggle(); until("on from there") { s.playing && s.now() >= 60_000 }
+        deck.toggle(); until("pause") { !s.playing }
+        app.phone.near.value = true; app.air.buds.value = false; deck.opened()
+        deck.closed()
+    }
+
+    @Test fun nothingPlayedYetOpensTheLists() { assertFalse(deck.music()) }
+
+    @Test fun aTvThatIsSwitchedOffGivesTheWatchBack() {
+        var code: String? = null; val keys = HashMap<String, ByteArray>()
+        val k = object : com.keval.music.core.tv.Keys { override val id = "tv-0000001"; override val name = "TV"; override fun get(id: String) = keys[id]; override fun put(id: String, name: String, key: ByteArray) { keys[id] = key }; override fun forget(id: String) { keys.remove(id) } }
+        val end = com.keval.music.core.tv.TvEnd(k, { c, _ -> if (c != null) code = c }) { }
+        deck.toTv(FoundTv("TV", "127.0.0.1", end.port)); until("the code") { code != null && deck.tv.state.value is Tv.State.Code }; deck.tv.typed(code!!)
+        until("on") { s.out == Out.TV }; assertEquals("TV", deck.tv.last)
+        // Known now: no code the second time.
+        code = null; deck.leaveTv(); until("off") { s.out == Out.WATCH }; deck.toTv(FoundTv("TV", "127.0.0.1", end.port)); until("on again") { s.out == Out.TV }; assertNull(code)
+        end.close(); until("gone", 15_000) { s.out == Out.WATCH && deck.tv.state.value is Tv.State.Failed }
+        deck.open(film(1), listOf(film(1)), "", false); until("it plays here") { s.playing && s.out == Out.WATCH }
+    }
+
+    @Test fun theTileAndTheFaceFollow() {
+        assertNull(deck.glanceNow().video); assertFalse(deck.resume())
+        app.store.last(LastSong(song(3), listOf(song(3), song(4)), "Recent", 60_000, 240_000))
+        val g = deck.glanceNow(); assertEquals(song(3).id, g.video?.id); assertFalse(g.playing)
+        assertTrue(deck.resume()); until("it goes on from there") { s.playing && s.video?.id == song(3).id && s.now() >= 60_000 }
+        assertTrue(deck.glanceNow().playing); assertTrue("nothing happens twice", deck.resume())
+        val c = androidx.wear.watchface.complications.data.ComplicationType.SHORT_TEXT
+        for (t in listOf(c, androidx.wear.watchface.complications.data.ComplicationType.LONG_TEXT, androidx.wear.watchface.complications.data.ComplicationType.SMALL_IMAGE, androidx.wear.watchface.complications.data.ComplicationType.MONOCHROMATIC_IMAGE))
+            assertEquals(t, SongOnFace.data(app, t, deck.glanceNow(), null)?.type)
+        assertEquals("Night", SongOnFace.short("Nightly".take(5) + " Busses")); assertEquals("My song", SongOnFace.short("My song is long")); assertEquals("Kolave…", SongOnFace.short("Kolaveri Di")); assertEquals("", SongOnFace.short(""))
+    }
+
+    @Test fun theTileSaysWhatItsButtonDoes() {
+        app.store.lists(WatchLists(liked = listOf(song(1)), recent = listOf(song(2)), at = 1))
+        val empty = MusicTile.tile("p", Glance(null, false, ""), false, false).toString(); assertTrue(empty.isNotEmpty())
+        val rested = MusicTile.tile("p", deck.glanceNow(), true, true).toString(); assertTrue("MainActivity" in rested && "Slow Train Home" in rested && "Liked" in rested && "Your mix" in rested)
+        deck.resume(); until("playing") { s.playing }
+        val on = MusicTile.tile("p", deck.glanceNow(), true, true).toString(); assertTrue("Pause" in on)
+    }
+
+    @Test fun aSongPickedOnTheWatchStartsOnTheWatchToo() {
+        app.phone.near.value = true; deck.opened()
+        deck.open(l[0], l, "Liked songs", true); until("here") { s.playing && s.out == Out.WATCH }
+        deck.moveTo(Out.PHONE); until("moved by a tap") { app.phone.asks.lastOrNull()?.what == Ask.OPEN && s.out == Out.PHONE }
+        app.phone.now.value = PhoneNow(l[0], song = true, playing = true, durMs = 240_000); until("it plays there") { s.playing }
+        deck.open(l[2], l, "Liked songs", true); until("the next pick starts here again") { s.playing && s.out == Out.WATCH && s.video?.id == l[2].id }
+        assertEquals("the phone stops", Ask.PAUSE, app.phone.asks.last { it.what != Ask.HEARD }.what)
+        deck.closed()
+    }
+
+    @Test fun withoutEarbudsThePhoneIsOneTapAway() {
+        app.phone.near.value = true; app.air.buds.value = false
+        deck.opened(); until("the phone is seen") { s.near }
+        deck.open(l[1], l, "Liked songs", true); until("it asks") { deck.trouble.value == Trouble.NO_BUDS }
+        deck.phoneInstead(); until("asked") { app.phone.asks.any { it.what == Ask.OPEN } }
+        val a = app.phone.asks.last { it.what == Ask.OPEN }; assertEquals(l[1].id, a.video?.id); assertEquals(listOf(l[1].id, l[2].id), a.list.take(2).map { it.id })
+        assertNull(deck.trouble.value); until("shown") { s.out == Out.PHONE && s.video?.id == l[1].id }; assertTrue(app.tube.asked.isEmpty()); deck.closed()
+    }
+
+    @Test fun theLastSongCanGoOnOnThePhone() {
+        app.phone.near.value = true; app.store.last(LastSong(song(3), listOf(song(3), song(4)), "Recent", 60_000, 240_000))
+        assertTrue(deck.music()); until("it shows") { s.video?.id == song(3).id }
+        deck.moveTo(Out.PHONE); until("asked") { app.phone.asks.any { it.what == Ask.OPEN && it.number == 60_000L && it.video?.id == song(3).id } }
+    }
 }

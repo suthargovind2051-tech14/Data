@@ -31,6 +31,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 class FakeAround : Around {
+    override var moved: () -> Unit = {}
     override val buds = MutableStateFlow(true)
     override val online = MutableStateFlow(true)
     override val volume = MutableStateFlow(9)
@@ -57,6 +58,8 @@ class FakeVideos(private val sound: () -> File) : VideoCatalog(OkHttpClient()) {
     val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
     var refuse = false
     val broken = HashSet<String>()
+    /** Videos asked for the long way round, as the phone app does. */
+    val long = java.util.concurrent.CopyOnWriteArrayList<String>()
     override fun links(id: String): Watch {
         asked += id
         if (refuse) throw RefusedException()
@@ -64,8 +67,8 @@ class FakeVideos(private val sound: () -> File) : VideoCatalog(OkHttpClient()) {
         val url = "file://" + sound().path
         return Watch(Video(id, "Title", "By"), "", -1, -1, emptyList(), emptyList(), listOf(VideoSource(360, 30, url, "video/mp4", "avc1", true, 0), VideoSource(1080, 30, "file:///none", "video/mp4", "avc1", true, 0)), url, "", 0, "", emptyList(), 0)
     }
-    override fun watch(id: String): Watch = links(id).copy(related = listOf(film(8), film(9)))
-    override fun related(id: String): List<Video> = watch(id).related
+    override fun watch(id: String): Watch = links(id).also { long += id }.copy(related = listOf(film(8), film(9)))
+    override fun related(id: String): List<Video> = listOf(film(8), film(9))
     override fun search(query: String, filter: SearchFilter): Feed<Hit> = if (refuse) throw RefusedException() else Feed(listOf(Hit.V(film(1)), Hit.V(film(2))))
     override fun playlist(url: String): Feed<Video> = Feed(listOf(song(5), song(6)))
 }
