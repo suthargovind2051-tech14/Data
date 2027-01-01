@@ -45,6 +45,11 @@ It started inside the Vibe Music project and shares that project's `core` engine
 **Confirmed list: chosen by the owner, not built yet. Build it only when they say so.**
 1. **4x2 home screen widget "Record"** (chosen 1 January 2027 as number 3 of four; the drawing is `docs/designs/widget-4x2.html`). Sunset colours, a gold edged record on the right with the song's cover as its label, name, singer, place in the song, previous, pause and next. The record stands still and the line moves in small steps, for the battery. The 4x1 widget (`widget/PlayerWidget.kt`) stays beside it.
 
+For the watch app (1 January 2027; its code is ahead on `claude/duet-watch-app`, watch 1.0.3):
+2. **Go to any place in a song or video** by pulling along it, as on the phone. In 1.0.3 there are only 10 second jumps, and for songs none on the player.
+3. **Volume from the watch's edge**, for songs and videos: sliding a finger round the edge makes it louder or quieter. In 1.0.3 `rim` hears only a turning bezel or crown (rotary events), not a finger on the glass.
+4. **Music and Video each keep their own last one.** Now, after a song, Video still shows that song to go on with. Video should show the last video, and Music the last song.
+
 **1.0.131: one final logo (30 December 2026)**
 - The owner looked at MoneyWise's and Vibe Music's logos, asked for one that says as much, and chose "Sunset": a D whose back is a music note and whose belly is half a record with play in its label, gold edged, on a violet to orange ground. **It's the only logo, with nothing to choose in the app** (`data/Logo.kt` and its setting are gone). The watch app has it too, from 1.0.2.
 - The three entries of the older logos (`.LogoLayers`, `.LogoTwins`, `.LogoDawn`) **stay in the manifest** with the new logo: whoever had chosen one has only that entry on, and would lose the icon without it.
