@@ -1,5 +1,12 @@
 package com.keval.vids.ui
 
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import com.keval.vids.data.local
@@ -211,7 +218,10 @@ fun SongScreen(nav: Nav) {
                     SidePart(nav, Modifier.weight(0.46f)) { menu = it }
                 }
                 else -> Column(Modifier.fillMaxSize()) {
-                    Upright(v, nav, this@BoxWithConstraints.maxWidth, this@BoxWithConstraints.maxHeight - 57.dp, Modifier.weight(1f), onMenu = { menu = v })
+                    val look by VidsApp.app.settings.songLook.flow.collectAsState()
+                    // Nearly square screens have no room for a poster.
+                    if (look == 0 && this@BoxWithConstraints.maxHeight >= 540.dp && this@BoxWithConstraints.maxHeight > this@BoxWithConstraints.maxWidth * 1.35f) Poster(v, nav, this@BoxWithConstraints.maxWidth, this@BoxWithConstraints.maxHeight - 57.dp, Modifier.weight(1f), onMenu = { menu = v })
+                    else Upright(v, nav, this@BoxWithConstraints.maxWidth, this@BoxWithConstraints.maxHeight - 57.dp, Modifier.weight(1f), onMenu = { menu = v })
                     HorizontalDivider(color = V.line, thickness = 0.5.dp)
                     PartTabs(null) { part = it }
                 }
@@ -247,6 +257,31 @@ private fun Upright(v: Video, nav: Nav, width: Dp, height: Dp, modifier: Modifie
     }
 }
 
+/**
+ * The cover from edge to edge, melting into the ground, and the song's place as a ring round the
+ * pause button (the owner chose it on 1 January 2027).
+ */
+@Composable
+private fun Poster(v: Video, nav: Nav, width: Dp, height: Dp, modifier: Modifier, onMenu: () -> Unit) = Box(modifier.fillMaxWidth()) {
+    val words = height >= 690.dp
+    val need = if (words) 352.dp else 284.dp
+    val tall = minOf(width, height - need + 26.dp).coerceAtLeast(190.dp)
+    Cover(v, width, poster = tall)
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        SongTop(nav, onMenu)
+        Spacer(Modifier.height(tall - 56.dp - 30.dp))
+        Spacer(Modifier.weight(0.4f))
+        Column(Modifier.width(minOf(width - 40.dp, 440.dp))) { SongControls(v, nav, words = words, ring = true) }
+        Spacer(Modifier.weight(0.6f))
+    }
+}
+
+/** What's at the top and the bottom fades into the ground. */
+private fun Modifier.melts(): Modifier = graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Transparent, 0.15f to androidx.compose.ui.graphics.Color.Black, 0.6f to androidx.compose.ui.graphics.Color.Black, 1f to androidx.compose.ui.graphics.Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+}
+
 @Composable
 private fun SongTop(nav: Nav, onMenu: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp)) {
@@ -259,7 +294,7 @@ private fun SongTop(nav: Nav, onMenu: () -> Unit) {
 
 /** The cover: it settles back while paused, a swipe goes to the song before or after, and a new song slides in from its side. */
 @Composable
-private fun Cover(v: Video, size: Dp) {
+private fun Cover(v: Video, size: Dp, poster: Dp? = null) {
     val player = VidsApp.app.player
     val up by player.upNext.collectAsState()
     val on by player.playing.collectAsState()
@@ -268,7 +303,7 @@ private fun Cover(v: Video, size: Dp) {
     val scope = rememberCoroutineScope()
     val aside = remember { Animatable(0f) }
     val place = up.place
-    val round = if (size < 180.dp) 22.dp else 32.dp
+    val round = if (poster != null) 0.dp else if (size < 180.dp) 22.dp else 32.dp
     AnimatedContent(
         v to place, contentKey = { it.first.id }, label = "cover",
         transitionSpec = {
@@ -288,15 +323,15 @@ private fun Cover(v: Video, size: Dp) {
     ) { (song, _) ->
         SongCover(
             song,
-            Modifier.size(size).onPlaced { if (song.id == v.id) PictureAt.set(it.boundsInWindow(), round) }
-                .graphicsLayer { translationX = aside.value; rotationZ = aside.value / this.size.width.coerceAtLeast(1f) * 5f; scaleX = rest.value; scaleY = rest.value },
+            (if (poster != null) Modifier.size(size, poster) else Modifier.size(size)).onPlaced { if (song.id == v.id) PictureAt.set(it.boundsInWindow(), round) }
+                .graphicsLayer { translationX = aside.value; if (poster == null) { rotationZ = aside.value / this.size.width.coerceAtLeast(1f) * 5f; scaleX = rest.value; scaleY = rest.value } }.then(if (poster != null) Modifier.melts() else Modifier),
             round, large = true,
         )
     }
 }
 
 @Composable
-private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false, words: Boolean = false) {
+private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false, words: Boolean = false, ring: Boolean = false) {
     val app = VidsApp.app
     val player = app.player
     val data by app.library.data.collectAsState()
@@ -305,7 +340,7 @@ private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false,
     var saving by remember { mutableStateOf(false) }
     val gap = if (tight) 8.dp else 16.dp
     AnimatedContent(v, contentKey = { it.id }, label = "names", transitionSpec = { fadeIn(tween(240, 60)) togetherWith fadeOut(tween(120)) }) { s ->
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (ring) Alignment.CenterHorizontally else Alignment.Start) {
             Text(s.title.ifBlank { "Loading" }, style = Type.header.copy(fontSize = if (tight) 21.sp else 26.sp, lineHeight = 32.sp), color = V.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s.channel, style = Type.cardTitle.copy(fontWeight = FontWeight.Normal), color = V.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         }
@@ -325,7 +360,7 @@ private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false,
         Text(problem, style = Type.body, color = V.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 10.dp))
         OutlinePill("Try again") { player.retry() }
     } else if (v.local) Row(Modifier.padding(top = gap)) { Pill(Icons.Outlined.PhoneAndroid, "On this device") { nav.watchOpen = false; nav.push(Page.OnPhone) } }
-    else Row(Modifier.padding(top = gap), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    else Row(Modifier.fillMaxWidth().padding(top = if (ring) 13.dp else gap), horizontalArrangement = Arrangement.spacedBy(8.dp, if (ring) Alignment.CenterHorizontally else Alignment.Start)) {
         val liked = data.likes(v.id)
         val later = data.later.any { it.id == v.id }
         Pill(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Liked" else "Like") { app.library.toggleLiked(v, song = true) }
@@ -333,9 +368,12 @@ private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false,
         Pill(Icons.Outlined.MusicNote, "Radio") { nav.openSong(v, radio = true) }
     }
     val sung by app.settings.songWords.flow.collectAsState()
-    if (words && sung) LiveWords(v, Modifier.padding(top = 16.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Full screen lyrics") { nav.words = true })
-    SongBar(v, tight, Modifier.padding(top = if (tight) 4.dp else 10.dp))
-    Row(Modifier.fillMaxWidth().padding(top = if (tight) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    val exo = player.exo
+    val pull = remember(v.id) { pullOf(exo) }
+    val held = rememberPulled(pull)
+    if (words && sung) LiveWords(v, Modifier.graphicsLayer { if (ring) alpha = 1f - held().coerceIn(0f, 1f) }.padding(top = 16.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Full screen lyrics") { nav.words = true }, centre = ring)
+    if (ring) RingKeys(v, pull, held) else SongBar(v, tight, Modifier.padding(top = if (tight) 4.dp else 10.dp))
+    if (!ring) Row(Modifier.fillMaxWidth().padding(top = if (tight) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         val loop by player.loop.collectAsState()
         val playing by player.playing.collectAsState()
         val loading by player.loading.collectAsState()
@@ -354,6 +392,63 @@ private fun ColumnScope.SongControls(v: Video, nav: Nav, tight: Boolean = false,
     if (saving) SaveSheet(v, onDismiss = { saving = false })
 }
 
+/** Pause in the middle of the song's ring, the other buttons beside it, and the time below. */
+@Composable
+private fun RingKeys(v: Video, pull: DockPull, held: () -> Float) {
+    val player = VidsApp.app.player
+    val p = rememberPlace()
+    val loop by player.loop.collectAsState()
+    val playing by player.playing.collectAsState()
+    val loading by player.loading.collectAsState()
+    val buffering by player.buffering.collectAsState()
+    val deep = rememberSteadyTint(v.image)?.deep
+    val light = if (deep == null) V.red else if (V.dark) androidx.compose.ui.graphics.lerp(deep, androidx.compose.ui.graphics.Color.White, 0.58f) else deep
+    val at = { pull.to ?: if (p.dur > 0) (p.pos.toFloat() / p.dur).coerceIn(0f, 1f) else 0f }
+    val ink = V.ink
+    Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(152.dp)) {
+        Row(Modifier.align(Alignment.Center).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            var mixed by remember { mutableIntStateOf(0) }
+            val turn = animateFloatAsState(mixed * 180f, spring(dampingRatio = 0.6f, stiffness = 300f), label = "shuffle")
+            Row(Modifier.weight(1f), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                RoundKey(Icons.Rounded.Shuffle, "Shuffle what's next", 24.dp, Modifier.graphicsLayer { rotationX = turn.value }) { player.shuffle(); mixed++ }
+                RoundKey(Icons.Rounded.SkipPrevious, "Previous", 36.dp) { player.previous() }
+            }
+            Spacer(Modifier.width(138.dp))
+            Row(Modifier.weight(1f), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                RoundKey(Icons.Rounded.SkipNext, "Next", 36.dp) { player.next() }
+                RoundKey(if (loop) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (loop) "Repeat is on" else "Repeat this song", 24.dp, Modifier.hop(loop), if (loop) V.red else V.ink) { player.setLoop(!loop) }
+            }
+        }
+        Box(
+            Modifier.align(Alignment.Center).size(152.dp).semantics {
+                contentDescription = "Seek"
+                progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(at(), 0f..1f)
+                setProgress { f -> if (p.dur > 0) player.exo.seekTo((f * p.dur).toLong()); p.dur > 0 }
+            }.ringTo(pull).songRing(light, ink, at, held),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(74.dp).press(to = 0.9f) { player.toggle() }.clip(CircleShape).background(V.on), contentAlignment = Alignment.Center) {
+                if (loading || buffering && !playing) CircularProgressIndicator(color = V.onInk, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+                else PlayPauseIcon(playing, V.onInk, Modifier.size(36.dp))
+            }
+        }
+        val now = ((pull.to?.let { it * p.dur }?.toLong() ?: p.pos) + if (pull.to != null) 500 else 0) / 1000
+        Text(VidsText.duration(now).ifBlank { "0:00" }, style = Type.meta, color = V.ink2, modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp))
+        Text(VidsText.duration(p.dur / 1000).ifBlank { "0:00" }, style = Type.meta, color = V.ink2, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 6.dp))
+        // Where you'd go, over the words while you turn.
+        var said by remember { mutableStateOf("" to "") }
+        if (pull.to != null) said = pull.words()
+        if (held() > 0.02f) Row(
+            Modifier.align(Alignment.TopCenter).offset(y = (-54).dp).graphicsLayer { val k = held(); alpha = k.coerceIn(0f, 1f); scaleX = 0.8f + 0.2f * k; scaleY = scaleX }
+                .clip(CircleShape).background(V.sheet).border(1.dp, V.rim, CircleShape).padding(horizontal = 17.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Text(said.first, style = Type.header.copy(fontSize = 23.sp, fontWeight = FontWeight.Bold), color = ink, maxLines = 1)
+            Text(said.second, style = Type.button, color = light, maxLines = 1)
+        }
+    }
+}
+
 @Composable
 private fun RoundKey(icon: ImageVector, label: String, size: Dp, modifier: Modifier = Modifier, tint: androidx.compose.ui.graphics.Color = V.ink, onClick: () -> Unit) {
     Box(Modifier.press(to = 0.85f, onClick = onClick).size(48.dp).clip(CircleShape), contentAlignment = Alignment.Center) { Icon(icon, label, tint = tint, modifier = modifier.size(size)) }
@@ -361,7 +456,7 @@ private fun RoundKey(icon: ImageVector, label: String, size: Dp, modifier: Modif
 
 /** The line being sung and the one after it, under the name; empty when the times aren't known. */
 @Composable
-internal fun LiveWords(v: Video, modifier: Modifier, size: Float = 16.5f) {
+internal fun LiveWords(v: Video, modifier: Modifier, size: Float = 16.5f, centre: Boolean = false) {
     val app = VidsApp.app
     val watch by app.player.watch.collectAsState()
     var found by remember(v.id) { mutableStateOf<Lyrics?>(null) }
@@ -374,7 +469,7 @@ internal fun LiveWords(v: Video, modifier: Modifier, size: Float = 16.5f) {
         AnimatedContent(at, label = "live words", transitionSpec = {
             (slideInVertically(tween(320, easing = Motion.IN)) { it / 2 } + fadeIn(tween(240))) togetherWith (slideOutVertically(tween(260, easing = Motion.IN)) { -it / 2 } + fadeOut(tween(140)))
         }) { i ->
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = if (centre) Alignment.CenterHorizontally else Alignment.Start) {
                 listOf(i, i + 1).forEachIndexed { n, line ->
                     Text(w.synced.getOrNull(line)?.text.orEmpty(), style = Type.cardTitle.copy(fontSize = size.sp, lineHeight = (size * 1.45f).sp), color = if (n == 0) V.ink else V.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

@@ -421,6 +421,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
     val soundOn by s.soundOn.flow.collectAsState()
     val soundShape by s.soundShape.flow.collectAsState()
     val dock by s.musicDock.flow.collectAsState()
+    val songLook by s.songLook.flow.collectAsState()
     val layout by s.layout.flow.collectAsState()
     val voice by s.voiceLang.flow.collectAsState()
     val speak by s.speak.flow.collectAsState()
@@ -508,6 +509,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
                 item { ValueRow("Mix songs together", if (mix == 0) "Off" else "The last $mix seconds fade into the next song") { pick = "mix" } }
                 item { ValueRow("Equaliser", if (soundOn) com.keval.music.core.vids.SoundShape.of(soundShape).label else "Off") { nav.push(Page.Sound) } }
                 item { SwitchRow("Always open as a song", "Music videos open with their cover. Tap Video on the player to watch them", songsOnly) { s.songsOnly.value = it } }
+                item { ValueRow("Song page", SONG_LOOKS[songLook.coerceIn(0, 1)].second) { pick = "songLook" } }
                 item { SwitchRow("Lyrics in the player", "The line being sung shows under the cover", songWords) { s.songWords.value = it } }
                 item { SwitchRow("Background play", "Keep the music playing with the screen off or in other apps", songBackground) { s.musicBackground.value = it } }
                 item { Group("Sound quality") }
@@ -555,6 +557,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
         "theme" -> Picker("Appearance", listOf(Triple(0, "Use device theme", ""), Triple(1, "Light theme", ""), Triple(2, "Dark theme", "")), theme, onDismiss = { pick = null }) { s.theme.value = it }
         "clearHistory" -> ClearHistorySheet(onDismiss = { pick = null })
         "clearSongs" -> ClearSongsSheet { pick = null }
+        "songLook" -> Picker("Song page", SONG_LOOKS, songLook, onDismiss = { pick = null }) { s.songLook.value = it }
         "songWifi" -> Picker("Sound quality on Wi-Fi", SOUND_MODES, songWifi, onDismiss = { pick = null }) { s.musicWifi.value = it; app.player.soundChanged() }
         "songMobile" -> Picker("Sound quality on mobile networks", SOUND_MODES, songMobile, onDismiss = { pick = null }) { s.musicMobile.value = it; app.player.soundChanged() }
         "sent" -> SentSheet(onDismiss = { pick = null })
@@ -565,6 +568,7 @@ fun SettingsScreen(nav: Nav, music: Boolean = false) {
 
 /** Shown only when songs aren't sent any more, because one also turned up among your videos on YouTube. */
 internal const val SONGS_STOPPED = "Stopped, because a song also showed in your YouTube video history. Tap to choose"
+internal val SONG_LOOKS = listOf(Triple(0, "Poster and ring", "The cover from edge to edge. Pull the ring round pause to jump"), Triple(1, "Cover and wave", "The cover on its own, with the sound wave"))
 internal val MIXES = listOf(Triple(0, "Off", "Each song ends before the next begins"), Triple(4, "4 seconds", ""), Triple(8, "8 seconds", "As on the radio"), Triple(12, "12 seconds", "For a party. Songs of one album still play as they were made"))
 internal const val SPONSOR_WORDS = "Jumps over paid ads inside videos. The places come from SponsorBlock (sponsor.ajay.app), marked by its users, so not every video has them"
 internal const val PRIVATE_WORDS = "Videos you watch and search for aren't kept here or sent to YouTube until you turn this off. Your music goes on as always"

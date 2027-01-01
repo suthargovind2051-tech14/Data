@@ -131,6 +131,29 @@ class DockSeekTest {
         assertTrue("$look: ${at()}", at() in 281_000..283_000); assertEquals(song, player.video.value!!.id); assertEquals("not paused by it", playing, rule.runOnUiThread<Boolean> { player.exo.playWhenReady }); assertFalse(nav.watchOpen); assertFalse("the dial folds away", near("4:41", "4:42"))
     }
 
+    /** The song page: the poster, and the ring round pause. */
+    @Test fun theRingOnTheSongPage() = page("dark", true)
+    @Test fun theRingInTheLight() = page("light", false)
+    @Test @Config(qualifiers = "w360dp-h640dp-port-xxhdpi") fun theRingOnASmallPhone() = page("small", true)
+    private fun page(name: String, dark: Boolean) {
+        val song = app.music.song(2)
+        app.songs.known.put(song.id, com.keval.music.core.Lyrics(synced = listOf(com.keval.music.core.LyricLine(0, "The river keeps the light we left"), com.keval.music.core.LyricLine(900_000, "and carries it a little way"))))
+        begin(dark); rule.runOnUiThread { player.exo.pause(); player.exo.seekTo(60_000); nav.watchOpen = true }; pass(1_500); shot("page-$name")
+        val ring = rule.onNodeWithContentDescription("Seek"); ring.assertIsDisplayed(); val b = ring.fetchSemanticsNode().boundsInRoot; val d = rule.density.density; val c = b.center
+        for (t in listOf("Previous", "Next", "Repeat this song", "Shuffle what's next")) rule.onNodeWithContentDescription(t).assertIsDisplayed()
+        rule.onNodeWithText("Up next").assertIsDisplayed(); rule.onNodeWithText("Liked".takeIf { seen(it) } ?: "Like").assertIsDisplayed()
+        fun on(deg: Float) = Math.toRadians(deg.toDouble()).let { a -> o(c.x + (52 * d * Math.cos(a)).toFloat(), c.y + (52 * d * Math.sin(a)).toFloat()) }
+        // Straight round the ring, no waiting: from the top to the bottom is half the song.
+        touch { down(on(-90f)); for (i in 1..18) moveTo(on(-90f + i * 10f)) }; pass(500); shot("page-$name-turn"); assertEquals("nothing moves until you let go", 60_000L, at())
+        touch { up() }; pass(600); assertTrue("half the song on: ${at()}", at() in 355_000..361_000); assertTrue("still open", nav.watchOpen)
+        // The button is still a button, and held it turns too.
+        val was = rule.runOnUiThread<Boolean> { player.exo.playWhenReady }; touch { down(c); up() }; pass(200); assertEquals(!was, rule.runOnUiThread<Boolean> { player.exo.playWhenReady }); rule.runOnUiThread { player.exo.pause(); player.exo.seekTo(300_000) }; pass(300)
+        touch { down(c) }; pass(700); touch { moveTo(on(0f)); for (i in 1..9) moveTo(on(-i * 10f)); up() }; pass(500); assertTrue("a quarter back: ${at()}", at() in 148_000..152_000)
+        // A pull down beside it still closes the page.
+        touch { down(o(c.x, c.y - 200 * d)); repeat(12) { moveBy(o(0f, 25 * d)) }; up() }; pass(900); assertFalse(nav.watchOpen)
+    }
+    @Test fun theOldPageIsAChoice() { begin(); rule.runOnUiThread { app.settings.songLook.value = 1; nav.watchOpen = true }; pass(1_200); shot("page-wave"); rule.onNodeWithContentDescription("Seek").assertIsDisplayed() }
+
     @Test fun theSums() {
         val p = com.keval.vids.ui.DockPull; fun s(x: Float) = p.slid(0.2f, 300f, x, 1000f, 50f)
         assertEquals(0.2f, s(300f), 0.001f); assertEquals(1f, s(950f), 0.001f); assertEquals(1f, s(2000f), 0.001f); assertEquals(0f, s(50f), 0.001f); assertEquals(0.6f, s(625f), 0.001f)

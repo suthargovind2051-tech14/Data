@@ -317,6 +317,8 @@ class Settings(context: Context) {
     val songsOnly = BoolPref("musicStaysMusic", true)
     /** The line being sung, on the player. */
     val songWords = BoolPref("songWords", true)
+    /** The song page: 0 the poster with its ring, 1 the cover with the wave. */
+    val songLook = IntPref("songLook", 0)
     /** Which bar lies at the bottom of the Music side: its place in [com.keval.vids.ui.DockLook]. */
     val musicDock = IntPref("musicDock", com.keval.vids.ui.DockLook.FIRST)
     /** The sound of songs on Wi-Fi and on mobile networks: 0 High, 1 Normal, 2 Data saver. */

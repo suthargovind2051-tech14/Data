@@ -166,6 +166,70 @@ internal fun Modifier.turnsTo(pull: DockPull, lift: Dp = LIFT): Modifier = compo
     }
 }
 
+/**
+ * The ring round the pause button of the song page: pull it round right away, or hold the button and
+ * then turn. One whole turn is the whole song. A tap on the button stays a tap.
+ */
+internal fun Modifier.ringTo(pull: DockPull): Modifier = composed {
+    val view = LocalView.current
+    pointerInput(pull) {
+        awaitEachGesture {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val far = (down.position - c).getDistance()
+            if (far > 76.dp.toPx()) return@awaitEachGesture
+            val onRing = far >= 37.dp.toPx()
+            val moved = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val p = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                    if (p == null || !p.pressed) return@withTimeoutOrNull false
+                    if ((p.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull onRing
+                }
+                @Suppress("UNREACHABLE_CODE") false
+            }
+            if (moved == false || !pull.begin(true)) return@awaitEachGesture
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            var before = down.position; var notch = (pull.from * NOTCHES).toInt()
+            try {
+                while (true) {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    val p = e.changes.firstOrNull { it.id == down.id }
+                    e.changes.forEach { it.consume() }
+                    if (p == null) break
+                    if (!p.pressed) { pull.end(); view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); break }
+                    pull.move((pull.to ?: 0f) + DockPull.turned(before, p.position, c, 16.dp.toPx())); before = p.position
+                    val k = ((pull.to ?: 0f) * NOTCHES).toInt()
+                    if (k != notch) { notch = k; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+                }
+            } finally { pull.drop() }
+        }
+    }
+}
+
+/** The song's place as a ring with notches, drawn in the middle of whatever it's put on; [at] from 0 to 1, [held] how far it's taken hold of. */
+internal fun Modifier.songRing(light: Color, ink: Color, at: () -> Float, held: () -> Float): Modifier = drawBehind {
+    val h = held().coerceIn(0f, 1.15f); val part = at(); val c = center
+    val w = (7.dp + 2.dp * h).toPx(); val r = (49.dp + 4.dp * h).toPx(); val out = r + w / 2 + (4.dp + 1.5.dp * h).toPx(); val turn = part * 360f - 90f
+    for (i in 0 until 48) {
+        val a = i * 7.5f - 90f; val far = abs((a - turn + 540f) % 360f - 180f) / 57.3f; val near = exp(-far * far * 16f) * h.coerceAtMost(1f)
+        val rad = a / 180f * PI.toFloat(); val d = Offset(cos(rad), sin(rad)); val on = i / 48f <= part && part > 0f
+        drawLine(if (on) light else ink, c + d * out, c + d * (out + (5.dp + 7.dp * near).toPx()), (1.5.dp + 0.8.dp * near).toPx(), StrokeCap.Round, alpha = if (on) 1f else 0.34f)
+    }
+    val o = Offset(c.x - r, c.y - r); val s = Size(2 * r, 2 * r)
+    drawArc(ink, 0f, 360f, false, o, s, alpha = 0.2f, style = Stroke(w))
+    if (part > 0f) {
+        drawArc(light, -90f, 360f * part, false, o, s, alpha = 0.16f + 0.14f * h, style = Stroke(w * 2f, cap = StrokeCap.Round))
+        drawArc(light, -90f, 360f * part, false, o, s, style = Stroke(w, cap = StrokeCap.Round))
+    }
+    val rad = turn / 180f * PI.toFloat()
+    drawCircle(Color.White, w * (0.68f + 0.25f * h), c + Offset(cos(rad), sin(rad)) * r)
+}
+
+/** What's at hand of the song that's loaded, for a dial or a slide to move. */
+internal fun pullOf(exo: androidx.media3.common.Player, went: (Float) -> Unit = {}) = DockPull(
+    { if (exo.isCurrentMediaItemLive) 0 else exo.duration.coerceAtLeast(0) }, { if (exo.duration > 0) (exo.currentPosition.toFloat() / exo.duration).coerceIn(0f, 1f) else 0f },
+) { f -> went(f); if (exo.duration > 0) exo.seekTo((f * exo.duration).toLong()) }
+
 /** 0 to 1 while the song is held, with a little spring. */
 @Composable
 internal fun rememberPulled(pull: DockPull): () -> Float {

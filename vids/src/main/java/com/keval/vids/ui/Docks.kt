@@ -195,13 +195,7 @@ private fun rememberNow(): Now? {
     val watch by player.watch.collectAsState()
     val at = remember { mutableFloatStateOf(0f) }
     val v = video ?: return null
-    val pull = remember(v.id) {
-        val exo = player.exo
-        DockPull({ if (exo.isCurrentMediaItemLive) 0 else exo.duration.coerceAtLeast(0) }, { if (exo.duration > 0) (exo.currentPosition.toFloat() / exo.duration).coerceIn(0f, 1f) else 0f }) { f ->
-            at.floatValue = f
-            if (exo.duration > 0) exo.seekTo((f * exo.duration).toLong())
-        }
-    }
+    val pull = remember(v.id) { pullOf(player.exo) { at.floatValue = it } }
     LaunchedEffect(v.id) {
         while (true) {
             val d = player.exo.duration
